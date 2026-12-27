@@ -65,6 +65,8 @@ final class DockHover {
     @ObservationIgnored private var tracker = HoverTracker()
     @ObservationIgnored private var monitor: Any?
     @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var ownTimer: Timer?
+    @ObservationIgnored private var activeObservers: [any NSObjectProtocol] = []
     @ObservationIgnored private var didLogEvent = false
     @ObservationIgnored private var launchObserver: (any NSObjectProtocol)?
 
@@ -114,6 +116,28 @@ final class DockHover {
             self.monitor = nil
             stop()
         }
+        watchWhileInFront()
+    }
+
+    /// The monitor above only hears of the pointer while another app is in front. While this app is,
+    /// right after applying for example, the pointer is looked at a few times a second instead.
+    private func watchWhileInFront() {
+        if activeObservers.isEmpty {
+            activeObservers = [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification].map {
+                NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.watchWhileInFront() }
+                }
+            }
+        }
+        ownTimer?.invalidate()
+        ownTimer = nil
+        guard isEnabled, NSApp?.isActive == true else { return }
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pointerMoved(isClick: false) }
+        }
+        timer.tolerance = 0.03
+        RunLoop.main.add(timer, forMode: .common)
+        ownTimer = timer
     }
 
     // MARK: Keeping the Dock
