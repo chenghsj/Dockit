@@ -1,0 +1,75 @@
+import Foundation
+
+public enum DockError: LocalizedError {
+    case unreadable, managed, writeFailed, changedMeanwhile, notKept
+
+    public var errorDescription: String? {
+        switch self {
+        case .unreadable: localized("讀不到 Dock 的設定。")
+        case .managed: localized("這台 Mac 的 Dock 由組織的描述檔管理，無法變更。")
+        case .writeFailed: localized("無法寫入 Dock 的設定，Dock 沒有變更。")
+        case .changedMeanwhile: localized("Dock 剛才有變動，已重新載入。請確認後再套用一次。")
+        case .notKept: localized("Dock 重新啟動後沒有保留新的排列。可以再套用一次，或從備份還原。")
+        }
+    }
+}
+
+/// Reads and writes the items people keep in the Dock.
+public struct DockPreferences {
+    public static let systemDomain = "com.apple.dock"
+    private static let apps = "persistent-apps"
+    private static let others = "persistent-others"
+    private static let hides = "autohide"
+    private static let delay = "autohide-delay"
+    private static let duration = "autohide-time-modifier"
+    private static let indicators = "show-process-indicators"
+
+    public let domain: String
+    private var cfDomain: CFString { domain as CFString }
+
+    public init(domain: String = systemDomain) {
+        self.domain = domain
+    }
+
+    public func read() throws -> DockContents {
+        CFPreferencesAppSynchronize(cfDomain)
+        func list(_ key: String) -> CFPropertyList? { CFPreferencesCopyAppValue(key as CFString, cfDomain) }
+        guard let apps = list(Self.apps) as? [[String: Any]],
+              let others = (list(Self.others) ?? [] as CFArray) as? [[String: Any]] else { throw DockError.unreadable }
+        func number(_ key: String) -> Double? { (list(key) as? NSNumber)?.doubleValue }
+        return DockContents(apps: apps, others: others, timing: DockTiming(
+            hides: CFPreferencesGetAppBooleanValue(Self.hides as CFString, cfDomain, nil),
+            delay: number(Self.delay), duration: number(Self.duration),
+            // On unless turned off.
+            showsIndicators: (list(Self.indicators) as? Bool) ?? true
+        ))
+    }
+
+    public func write(_ contents: DockContents) throws {
+        let isLocked = [Self.apps, Self.others].contains { CFPreferencesAppValueIsForced($0 as CFString, cfDomain) }
+            || CFPreferencesGetAppBooleanValue("contents-immutable" as CFString, cfDomain, nil)
+        guard !isLocked else { throw DockError.managed }
+        CFPreferencesSetAppValue(Self.apps as CFString, contents.apps as CFArray, cfDomain)
+        CFPreferencesSetAppValue(Self.others as CFString, contents.others as CFArray, cfDomain)
+        if let timing = contents.timing {
+            CFPreferencesSetAppValue(Self.hides as CFString, timing.hides as CFBoolean, cfDomain)
+            // Removing a value brings back the system's own.
+            CFPreferencesSetAppValue(Self.delay as CFString, timing.delay as CFNumber?, cfDomain)
+            CFPreferencesSetAppValue(Self.duration as CFString, timing.duration as CFNumber?, cfDomain)
+        }
+        if let shows = contents.timing?.showsIndicators {
+            CFPreferencesSetAppValue(Self.indicators as CFString, shows as CFBoolean, cfDomain)
+        }
+        guard CFPreferencesAppSynchronize(cfDomain) else { throw DockError.writeFailed }
+    }
+
+    /// The Dock only reads its preferences at launch. launchd starts it again right away.
+    public func restartDock() throws {
+        guard domain == Self.systemDomain else { return }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
+        process.arguments = ["Dock"]
+        try process.run()
+        process.waitUntilExit()
+    }
+}

@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Usage: build_and_run.sh [run|--build|--test]
+# The version comes from the file VERSION, and where updates come from, from script/release.conf.
+# --test opens a copy that works on a scratch copy of the Dock's settings, never the real Dock.
+set -euo pipefail
+
+MODE="${1:-run}"
+case "$MODE" in run|--build|--test) ;; *) sed -n '2,3p' "$0" >&2; exit 2 ;; esac
+
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP="$PROJECT_DIR/dist/DockSorter.app"
+MACOS_MIN_VERSION="14.0" # Keep in sync with Package.swift.
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+# Record the actual linked SDK so AppKit adopts current system control styles.
+BUILD=(swift build --package-path "$PROJECT_DIR" -c release
+  -Xlinker -platform_version -Xlinker macos -Xlinker "$MACOS_MIN_VERSION" -Xlinker "$SDK_VERSION"
+  -Xlinker -rpath -Xlinker @executable_path/../Frameworks)
+VERSION="$(tr -d '[:space:]' < "$PROJECT_DIR/VERSION")"
+# shellcheck source=release.conf
+source "$PROJECT_DIR/script/release.conf"
+# Without a place to look for new versions, the app leaves updating off.
+UPDATES=""
+if [[ -n "${GITHUB_REPO:-}" ]]; then
+  UPDATES="<key>SUFeedURL</key><string>https://github.com/$GITHUB_REPO/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>$SPARKLE_PUBLIC_KEY</string>
+  <key>SUEnableAutomaticChecks</key><true/>"
+fi
+"${BUILD[@]}"
+
+rm -rf -- "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+# Only the part for this kind of Mac, which is all that the app itself is built for.
+ditto --arch "$(uname -m)" \
+  "$PROJECT_DIR/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "$SPARKLE"
+BIN_DIR="$("${BUILD[@]}" --show-bin-path)"
+install -m 755 "$BIN_DIR/DockSorter" "$BIN_DIR/DockHelper" "$BIN_DIR/DockGroup" "$APP/Contents/MacOS/"
+cp "$PROJECT_DIR/Resources/AppIcon.icns" "$APP/Contents/Resources/"
+cp -R "$PROJECT_DIR/Resources/Localizations/"*.lproj "$APP/Contents/Resources/"
+# Every group in the Dock carries its own copy of DockGroup, so the names kept for debugging are left out.
+strip -x "$APP/Contents/MacOS/DockSorter" "$APP/Contents/MacOS/DockHelper" "$APP/Contents/MacOS/DockGroup"
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hant</string><string>zh-Hans</string><string>ja</string></array>
+  <key>CFBundleDisplayName</key><string>Dock 分類</string>
+  <key>CFBundleExecutable</key><string>DockSorter</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleIdentifier</key><string>local.docksorter.app</string>
+  <key>CFBundleName</key><string>Dock 分類</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <key>LSMinimumSystemVersion</key><string>$MACOS_MIN_VERSION</string>
+  $UPDATES
+</dict>
+</plist>
+PLIST
+# macOS ties the Accessibility permission to the signature. With a certificate it survives new builds;
+# without one ("-"), it has to be granted again each time.
+IDENTITY="$(security find-identity -v -p codesigning | awk '/Apple Development|Developer ID Application/ { print $2; exit }')"
+# The hardened runtime only loads frameworks signed by the same team, which a build without a certificate has not got.
+SIGN=(codesign --force --sign "${IDENTITY:--}")
+if [[ -n "$IDENTITY" ]]; then SIGN+=(--options runtime); fi
+# From the inside out: what Sparkle carries, then Sparkle, then the app's own programs, then the app.
+B="$SPARKLE/Versions/B"
+"${SIGN[@]}" "$B/XPCServices/Installer.xpc"
+"${SIGN[@]}" --preserve-metadata=entitlements "$B/XPCServices/Downloader.xpc"
+"${SIGN[@]}" "$B/Autoupdate" "$B/Updater.app"
+"${SIGN[@]}" "$SPARKLE"
+"${SIGN[@]}" "$APP/Contents/MacOS/DockHelper" "$APP/Contents/MacOS/DockGroup"
+"${SIGN[@]}" "$APP"
+
+case "$MODE" in
+  --build) printf '%s\n' "$APP" ;;
+  run) open "$APP" ;;
+  --test)
+    DATA="$(mktemp -d "${TMPDIR:-/tmp}/docksorter-test.XXXXXX")"
+    DOMAIN="local.docksorter.test"
+    defaults export com.apple.dock "$DATA/dock.plist"
+    defaults import "$DOMAIN" "$DATA/dock.plist"
+    open -n --env "DOCK_SORTER_DOMAIN=$DOMAIN" --env "DOCK_SORTER_DATA_DIR=$DATA" "$APP"
+    printf 'Scratch domain: %s\nData: %s\n' "$DOMAIN" "$DATA"
+    ;;
+esac
