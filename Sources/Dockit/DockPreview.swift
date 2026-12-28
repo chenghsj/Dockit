@@ -1,0 +1,211 @@
+import AppKit
+import DockitCore
+import SwiftUI
+
+/// The whole Dock as it will look: Finder, the apps, then folders and the Trash.
+struct DockPreview: View {
+    let model: DockModel
+    let state: WindowState
+
+    private static let finder = NSWorkspace.shared.icon(forFile: "/System/Library/CoreServices/Finder.app")
+    private static let trash = NSImage(named: NSImage.trashEmptyName) ?? NSImage()
+
+    @Environment(\.displayScale) private var displayScale
+
+    /// Drawn for exactly this size. Scaled down from a larger picture, a thin line turns into a faint blur,
+    /// and changes to its color or thickness can hardly be seen.
+    private func dividerImage(before category: DockCategory, size: CGFloat) -> NSImage {
+        HelperApps.dividerIcon(
+            model.settings.dividerStyle, before: category, points: size, sizes: [Int((size * displayScale).rounded())]
+        )
+    }
+
+    /// Matches the Dock, where a divider or large gap takes the room of a whole app.
+    /// A click on it chooses what goes there, for this one place.
+    @ViewBuilder
+    private func gap(before category: DockCategory, size: CGFloat) -> some View {
+        if category.id != model.expandedCategories.first?.id {
+            GapButton(model: model, category: category, height: size) {
+                switch model.separator(before: category.id) {
+                // Still wide enough to be clicked.
+                case .none: Color.clear.frame(width: 6, height: size)
+                case .small: Color.clear.frame(width: max(size / 2 - 4, 6), height: size)
+                case .regular: Color.clear.frame(width: size - 4, height: size)
+                case .line:
+                    Image(nsImage: dividerImage(before: category, size: size))
+                        .resizable().frame(width: size, height: size).frame(width: max(size / 2 - 4, 6)).accessibilityHidden(true)
+                case .divider:
+                    // The real icon, which fills a whole place in the Dock.
+                    Image(nsImage: dividerImage(before: category, size: size))
+                        .resizable().frame(width: size, height: size).accessibilityHidden(true)
+                }
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            // Shrinks to fit like the real Dock, and scrolls only when that is not enough.
+            ViewThatFits(in: .horizontal) {
+                strip(size: 44)
+                strip(size: 32)
+                strip(size: 24)
+                ScrollView(.horizontal) { strip(size: 24).padding(.horizontal, 20) }
+            }
+            HStack(spacing: 10) {
+                let count = model.changeCount
+                Text(model.hasChanges ? "預覽：有 \(count) 處尚未套用" : "與目前的 Dock 相同")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+                if model.canDiscard {
+                    Button("放棄變更") { model.discardChanges() }
+                        .buttonStyle(.link)
+                        .help("回到目前 Dock 的樣子，可以用 ⌘Z 還原")
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 16)
+    }
+
+    private func strip(size: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            icon(Self.finder, localized("Finder（固定在最左邊）"), size)
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(model.expandedCategories) { category in
+                    gap(before: category, size: size)
+                    underlined(category) {
+                        ForEach(model.items(in: category.id)) { item in
+                            switch item {
+                            case .tile(let tile): app(tile, size)
+                            case .group(let group):
+                                let members = model.tiles(in: group)
+                                if let first = members.first {
+                                    icon(model.icon(for: group, in: category), String(localized: "\(group.name)（子群組）"), size)
+                                        .overlay { ring(members.contains { model.selection.contains($0.id) }, size) }
+                                        .onTapGesture {
+                                            // Its apps, which are what can be selected.
+                                            model.selection = Set(members.map(\.id))
+                                            model.selectionAnchor = first.id
+                                            state.geometry.showCell(first.id)
+                                        }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if model.settings.separatesRunning {
+                line(size).opacity(0.6)
+                RoundedRectangle(cornerRadius: size * 0.22)
+                    .strokeBorder(.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                    .frame(width: size * 0.8, height: size * 0.8).frame(width: size, height: size)
+                    .help("開著但沒有固定在 Dock 上的 app 會出現在這裡")
+            }
+            line(size)
+            ForEach(model.collapsedCategories) { category in
+                underlined(category) {
+                    icon(model.folderIcon(for: category), String(localized: "\(category.name)（資料夾）"), size)
+                        .onTapGesture { state.info = (category.id, .preview) }
+                }
+            }
+            ForEach(model.others) { tile in icon(model.icon(for: tile), tile.label, size) }
+            icon(Self.trash, localized("垃圾桶"), size)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 18))
+        // Behind the bar, like the colour behind the real Dock.
+        .background(Color(nsColor: model.dockTint ?? .clear), in: .rect(cornerRadius: 18))
+    }
+
+    private func icon(_ image: NSImage, _ name: String, _ size: CGFloat) -> some View {
+        Image(nsImage: image).resizable().frame(width: size, height: size).help(name).accessibilityLabel(name)
+    }
+
+    private func line(_ size: CGFloat) -> some View {
+        Rectangle().fill(Color(white: 0.5, opacity: 0.6)).frame(width: 1, height: size * 0.7).frame(height: size)
+    }
+
+    /// An app in the preview. A click selects it and shows it on the board below.
+    private func app(_ tile: DockTile, _ size: CGFloat) -> some View {
+        icon(model.icon(for: tile), tile.label, size)
+            .overlay { ring(model.selection.contains(tile.id), size) }
+            .onTapGesture {
+                let keys = NSApp.currentEvent?.modifierFlags ?? []
+                model.select(tile.id, keys.contains(.command) ? .toggle : keys.contains(.shift) ? .extend : .replace)
+                state.geometry.showCell(tile.id)
+            }
+    }
+
+    @ViewBuilder
+    private func ring(_ isSelected: Bool, _ size: CGFloat) -> some View {
+        if isSelected {
+            RoundedRectangle(cornerRadius: size * 0.26).strokeBorder(Color.accentColor, lineWidth: 2).padding(-2)
+        }
+    }
+
+    private func underlined(_ category: DockCategory, @ViewBuilder icons: () -> some View) -> some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 4) { icons() }
+            Underline(model: model, state: state, category: category)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(category.name)
+    }
+}
+
+/// The line under a category's part of the preview. A click opens the category's settings.
+private struct Underline: View {
+    let model: DockModel
+    let state: WindowState
+    let category: DockCategory
+    @State private var isHovered = false
+
+    var body: some View {
+        Button { state.info = (category.id, .preview) } label: {
+            Capsule().fill(category.color.color).frame(height: isHovered ? 5 : 3)
+                .frame(height: 9)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .help("「\(category.name)」的設定")
+        .accessibilityLabel("「\(category.name)」的設定")
+        .categoryInfo(category, at: .preview, model: model, state: state, arrowEdge: .bottom)
+    }
+}
+
+/// The place between two categories in the preview. A click chooses what goes there.
+private struct GapButton<Content: View>: View {
+    let model: DockModel
+    let category: DockCategory
+    let height: CGFloat
+    @ViewBuilder let content: Content
+    @State private var isOpen = false
+    @State private var isHovered = false
+
+    var body: some View {
+        Button { isOpen = true } label: {
+            content
+                .background(.primary.opacity(isHovered || isOpen ? 0.14 : 0), in: .rect(cornerRadius: 4))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .help("「\(category.name)」前面的分隔，點一下更改")
+        .accessibilityLabel("「\(category.name)」前面的分隔")
+        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("「\(category.name)」前面").font(.headline)
+                SeparatorPicker(model: model, category: category, title: String(localized: "「\(category.name)」前面"),
+                                isMenu: false)
+                    .pickerStyle(.radioGroup)
+                    .labelsHidden()
+            }
+            .padding(14)
+        }
+    }
+}

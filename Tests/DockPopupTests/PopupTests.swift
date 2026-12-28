@@ -17,6 +17,31 @@ import Testing
         #expect(frame(940).maxX == 994)
     }
 
+    @Test @MainActor func theWayToThePopupIsOnlyAsWideAsItsItem() {
+        let item = CGRect(x: 500, y: 0, width: 60, height: 70)
+        let popup = CGRect(x: 430, y: 110, width: 200, height: 90)
+        let way = PopupPresenter.way(from: item, to: popup, side: .bottom)
+        #expect(way == CGRect(x: 500, y: 0, width: 60, height: 200))
+        #expect(!way.contains(CGPoint(x: 450, y: 30)), "The item next to it in the Dock is not on the way")
+        let atLeft = PopupPresenter.way(from: CGRect(x: 0, y: 300, width: 70, height: 60),
+                                        to: CGRect(x: 110, y: 250, width: 90, height: 200), side: .left)
+        #expect(atLeft == CGRect(x: 0, y: 300, width: 200, height: 60))
+    }
+
+    @Test func leavesRoomForTheNameTheDockShows() {
+        let anchor = CGRect(x: 475, y: 0, width: 50, height: 70)
+        let bottom = DockEdge(side: .bottom, thickness: 70)
+        let above = bottom.popupFrame(size: size, anchor: anchor, screen: screen, nameRoom: bottom.nameRoom(for: "Work"))
+        #expect(above == CGRect(x: 400, y: 114, width: 200, height: 120))
+        let left = DockEdge(side: .left, thickness: 70)
+        let short = left.popupFrame(size: size, anchor: CGRect(x: 0, y: 375, width: 70, height: 50), screen: screen,
+                                    nameRoom: left.nameRoom(for: "Work"))
+        let long = left.popupFrame(size: size, anchor: CGRect(x: 0, y: 375, width: 70, height: 50), screen: screen,
+                                   nameRoom: left.nameRoom(for: "Work and everything else"))
+        #expect(short.minX > 76 + 40)
+        #expect(long.minX > short.minX)
+    }
+
     @Test func followsTheDockToTheSides() {
         let left = DockEdge(side: .left, thickness: 70)
         #expect(left.popupFrame(size: size, anchor: CGRect(x: 0, y: 375, width: 70, height: 50), screen: screen)
@@ -74,7 +99,7 @@ import Testing
         try await Task.sleep(for: .milliseconds(700))
         view.layoutSubtreeIfNeeded()
         // Taken from the screen, since drawing the view into a picture leaves out what was just added.
-        if let folder = ProcessInfo.processInfo.environment["DOCK_SORTER_SNAPSHOTS"] {
+        if let folder = ProcessInfo.processInfo.environment["DOCKIT_SNAPSHOTS"] {
             let capture = Process()
             capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
             capture.arguments = ["-x", "-o", "-l", String(window.windowNumber), folder + "/popup-label.png"]

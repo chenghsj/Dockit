@@ -36,10 +36,22 @@ public struct DockEdge: Equatable, Sendable {
         }
     }
 
-    /// Beside the Dock and centered on `anchor`, but always on the screen.
-    func popupFrame(size: CGSize, anchor: CGRect, screen: CGRect) -> CGRect {
-        let gap = 6.0
-        let area = screen.insetBy(dx: gap, dy: gap)
+    /// The room the Dock's own name for an item takes beside it, on the side away from the screen's edge.
+    /// The Dock shows that name for as long as the pointer is on the item, and nothing can turn it off.
+    public func nameRoom(for name: String) -> CGFloat {
+        switch side {
+        case .bottom: 38
+        case .left, .right:
+            ceil((name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width) + 40
+        }
+    }
+
+    /// Beside the Dock and centered on `anchor`, but always on the screen. `nameRoom` is left free between
+    /// the two, so that the popup and the Dock's name for the item never lie over each other.
+    func popupFrame(size: CGSize, anchor: CGRect, screen: CGRect, nameRoom: CGFloat = 0) -> CGRect {
+        let margin = 6.0
+        let gap = margin + nameRoom
+        let area = screen.insetBy(dx: margin, dy: margin)
         var origin = CGPoint(x: anchor.midX - size.width / 2, y: anchor.midY - size.height / 2)
         switch side {
         case .bottom: origin.y = anchor.maxY + gap

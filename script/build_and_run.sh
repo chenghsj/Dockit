@@ -8,7 +8,7 @@ MODE="${1:-run}"
 case "$MODE" in run|--build|--test) ;; *) sed -n '2,3p' "$0" >&2; exit 2 ;; esac
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$PROJECT_DIR/dist/DockSorter.app"
+APP="$PROJECT_DIR/dist/Dockit.app"
 MACOS_MIN_VERSION="14.0" # Keep in sync with Package.swift.
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
 # Record the actual linked SDK so AppKit adopts current system control styles.
@@ -34,11 +34,11 @@ SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
 ditto --arch "$(uname -m)" \
   "$PROJECT_DIR/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "$SPARKLE"
 BIN_DIR="$("${BUILD[@]}" --show-bin-path)"
-install -m 755 "$BIN_DIR/DockSorter" "$BIN_DIR/DockHelper" "$BIN_DIR/DockGroup" "$APP/Contents/MacOS/"
+install -m 755 "$BIN_DIR/Dockit" "$BIN_DIR/DockHelper" "$BIN_DIR/DockGroup" "$APP/Contents/MacOS/"
 cp "$PROJECT_DIR/Resources/AppIcon.icns" "$APP/Contents/Resources/"
 cp -R "$PROJECT_DIR/Resources/Localizations/"*.lproj "$APP/Contents/Resources/"
 # Every group in the Dock carries its own copy of DockGroup, so the names kept for debugging are left out.
-strip -x "$APP/Contents/MacOS/DockSorter" "$APP/Contents/MacOS/DockHelper" "$APP/Contents/MacOS/DockGroup"
+strip -x "$APP/Contents/MacOS/Dockit" "$APP/Contents/MacOS/DockHelper" "$APP/Contents/MacOS/DockGroup"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -46,11 +46,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hant</string><string>zh-Hans</string><string>ja</string></array>
-  <key>CFBundleDisplayName</key><string>Dock 分類</string>
-  <key>CFBundleExecutable</key><string>DockSorter</string>
+  <key>CFBundleDisplayName</key><string>Dockit</string>
+  <key>CFBundleExecutable</key><string>Dockit</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIdentifier</key><string>local.docksorter.app</string>
-  <key>CFBundleName</key><string>Dock 分類</string>
+  <key>CFBundleName</key><string>Dockit</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
@@ -79,11 +79,11 @@ case "$MODE" in
   --build) printf '%s\n' "$APP" ;;
   run) open "$APP" ;;
   --test)
-    DATA="$(mktemp -d "${TMPDIR:-/tmp}/docksorter-test.XXXXXX")"
+    DATA="$(mktemp -d "${TMPDIR:-/tmp}/dockit-test.XXXXXX")"
     DOMAIN="local.docksorter.test"
     defaults export com.apple.dock "$DATA/dock.plist"
     defaults import "$DOMAIN" "$DATA/dock.plist"
-    open -n --env "DOCK_SORTER_DOMAIN=$DOMAIN" --env "DOCK_SORTER_DATA_DIR=$DATA" "$APP"
+    open -n --env "DOCKIT_DOMAIN=$DOMAIN" --env "DOCKIT_DATA_DIR=$DATA" "$APP"
     printf 'Scratch domain: %s\nData: %s\n' "$DOMAIN" "$DATA"
     ;;
 esac

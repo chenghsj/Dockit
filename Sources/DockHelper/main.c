@@ -1,4 +1,4 @@
-// The program behind the small apps that Dock Sorter makes.
+// The program behind the small apps that Dockit makes.
 // A divider has no target, so it just quits. An app in a folder opens the real app:
 // Resources/target holds its path and, on the next line, its bundle identifier.
 #include <mach-o/dyld.h>

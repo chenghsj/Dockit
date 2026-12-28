@@ -1,0 +1,176 @@
+import AppKit
+import DockPopup
+import DockitCore
+
+/// Knows where the Dock's items are and whether the Dock is on the screen. Needs no permission.
+@MainActor
+final class DockWatcher {
+    private let preferences = DockPreferences()
+    private(set) var geometry: DockGeometry?
+    private(set) var edge = DockEdge.current
+    private var hides = false
+    private var slideTime = DockTiming.systemDuration
+    private var readAt: TimeInterval = -1
+    private var shownSince: TimeInterval?
+    /// Since when the Dock has not been counted as on the screen.
+    private var goneSince: TimeInterval?
+    /// Set while the Dock is kept on the screen with the pointer elsewhere, for an open group.
+    var isHeld = false
+    /// Whether items grow under the pointer, so that their places change as it moves.
+    private(set) var isMagnified = false
+
+    /// What is in the Dock and in which order, as last read. Changes when its user moves something in it.
+    private(set) var arrangement: [String] = []
+    /// When the Dock was last seen on the screen, for `shownGeometry`.
+    private var seenAt: TimeInterval = -1
+    /// Running apps that have no place of their own in the Dock. Asking about every running app takes long,
+    /// so the answer is kept until apps come or go.
+    private var extras: (count: Int, kept: [String], at: TimeInterval)?
+    private var appObservers: [any NSObjectProtocol] = []
+
+    init() {
+        let center = NSWorkspace.shared.notificationCenter
+        appObservers = [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification].map {
+            center.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.extras = nil }
+            }
+        }
+    }
+
+    private static var dock: NSRunningApplication?
+    private static var dockSoughtAt: TimeInterval = -1
+
+    /// The Dock's process. Looked up again only once it has ended, as when the Dock starts again.
+    static var dockPID: pid_t? {
+        if let dock, !dock.isTerminated { return dock.processIdentifier }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - dockSoughtAt > 0.25 else { return nil }
+        dockSoughtAt = now
+        dock = NSRunningApplication.runningApplications(withBundleIdentifier: DockPreferences.systemDomain).first
+        return dock?.processIdentifier
+    }
+
+    /// How old the places may be: they change with every move of the pointer over a Dock that magnifies.
+    var followingAge: TimeInterval { isMagnified && isPointerNearDock ? 0.04 : 1 }
+
+    private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    var isPointerNearDock: Bool {
+        let pointer = NSEvent.mouseLocation
+        return NSScreen.screens.contains { edge.band(of: $0.frame).insetBy(dx: -1, dy: -1).contains(pointer) }
+    }
+
+    /// Reads the Dock's items again, unless that was just done.
+    func refresh(maxAge: TimeInterval = 1) {
+        guard readAt < 0 || now - readAt > maxAge else { return }
+        readAt = now
+        edge = .current
+        geometry = nil
+        func value(_ key: String) -> Any? {
+            CFPreferencesCopyAppValue(key as CFString, DockPreferences.systemDomain as CFString)
+        }
+        guard let contents = try? preferences.read(), let screen = NSScreen.screens.first?.frame else { return }
+        arrangement = DockLayout.signature(contents.apps)
+        hides = contents.timing?.hides ?? false
+        slideTime = contents.timing?.duration ?? DockTiming.systemDuration
+        isMagnified = value("magnification") as? Bool == true
+        // A Dock that is away needs no places. They are read as soon as the pointer comes to it.
+        guard !hides || isPointerNearDock || isHeld else {
+            readAt = -1
+            return
+        }
+        // The Dock's own word is right at any size and on any side, also while items grow under the pointer.
+        if let measure = DockMeasure.read(side: edge.side, screen: screen) {
+            geometry = DockGeometry(
+                measure: measure, side: edge.side, endsWithGap: contents.entries.last == .smallSpacer && extras(contents) > 0,
+                screen: screen
+            )
+            return
+        }
+        // With the permission, the Dock gives no answer while it starts or while something is dragged in it.
+        // Its places are then not known, and asked for again right away: a guess would put lines where
+        // nothing is.
+        guard !AXIsProcessTrusted() else {
+            readAt = -1
+            return
+        }
+        // Without it the places are worked out, which is only close, and only done for a plain Dock at the bottom.
+        // Recent apps add items that are not in the settings. Clicking still works there.
+        guard edge.side == .bottom, !isMagnified, value("show-recents") as? Bool == false else { return }
+        geometry = DockGeometry(contents: contents, extras: extras(contents), tileSize: value("tilesize") as? Double ?? 64, screen: screen)
+    }
+
+    private func extras(_ contents: DockContents) -> Int {
+        let identifiers = contents.bundleIdentifiers
+        // An app can also leave the Dock or come to it while it runs, which nothing tells. So not kept for long.
+        if let extras, extras.kept == identifiers, now - extras.at < 5 { return extras.count }
+        let kept = Set(identifiers + ["com.apple.finder"])
+        let count = NSWorkspace.shared.runningApplications.filter {
+            $0.activationPolicy == .regular && !$0.isTerminated && !kept.contains($0.bundleIdentifier ?? "")
+        }.count
+        extras = (count, identifiers, now)
+        return count
+    }
+
+    /// The Dock only has windows on the screen while the Dock is on the screen.
+    private var isShown: Bool {
+        guard let dock = Self.dockPID,
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return false }
+        return windows.contains {
+            $0[kCGWindowOwnerPID as String] as? pid_t == dock
+                && $0[kCGWindowLayer as String] as? Int ?? 0 > 0
+        }
+    }
+
+    /// Where things are while the Dock is on the screen, and how far it has slid in, from 0 to 1.
+    /// Nil while it is away.
+    func shownGeometry() -> (geometry: DockGeometry, progress: Double)? {
+        // It slides away as soon as the pointer leaves, and gives no sign of that.
+        if hides, !isPointerNearDock, !isHeld {
+            (shownSince, goneSince) = (nil, nil)
+            return nil
+        }
+        // Asking takes a while, and this is asked many times a second. Once the Dock has arrived it is not
+        // asked as often: the pointer leaving is what sends it away, and that is seen above.
+        let hasArrived = shownSince.map { now - $0 > slideTime } ?? false
+        let wasJustSeen = hasArrived && now - seenAt < 0.1
+        if wasJustSeen || isShown {
+            if !wasJustSeen { seenAt = now }
+            goneSince = nil
+            if shownSince == nil { shownSince = now }
+        } else {
+            // While desktops are switched the Dock stays where it is, but is not counted as on the screen
+            // for a moment or two. Only being away for longer is taken as gone.
+            if goneSince == nil { goneSince = now }
+            if shownSince == nil || now - (goneSince ?? now) > 1.2 {
+                shownSince = nil
+                return nil
+            }
+        }
+        guard let geometry, let shownSince else { return nil }
+        guard hides else { return (geometry, 1) }
+        // Measured: sliding in takes about half of the Dock's setting.
+        let time = slideTime * 0.5
+        return (geometry, time > 0 ? min((now - shownSince) / time, 1) : 1)
+    }
+
+    /// Where things are, once the Dock has finished sliding in. Nil while it is away or moving.
+    func settledGeometry() -> DockGeometry? {
+        shownGeometry().flatMap { $0.progress >= 1 ? $0.geometry : nil }
+    }
+
+    var isHiding: Bool { hides }
+
+    /// A place at the Dock's edge of the screen without an item under it, in the coordinates of `CGEvent`.
+    var restingPlace: CGPoint? {
+        guard let bar = geometry?.bar, let screen = NSScreen.screens.first?.frame else { return nil }
+        let place = switch edge.side {
+        case .bottom: CGPoint(x: bar.minX + 2, y: screen.minY + 1)
+        // The top end, in front of the Finder.
+        case .left: CGPoint(x: screen.minX + 1, y: bar.maxY - 1.5)
+        case .right: CGPoint(x: screen.maxX - 1, y: bar.maxY - 1.5)
+        }
+        return CGPoint(x: place.x, y: screen.maxY - place.y)
+    }
+}

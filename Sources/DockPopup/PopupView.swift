@@ -170,13 +170,14 @@ private struct PopupItem: View {
         // This one is for assistive apps.
         Button(action: open) {
             // Only icons, like the Dock itself.
-            VStack(spacing: 3) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: app.url?.path ?? app.path))
-                    .resizable().frame(width: 54, height: 54)
-                Circle().fill(.primary.opacity(isRunning ? 0.55 : 0)).frame(width: 3.5, height: 3.5)
-            }
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Image(nsImage: NSWorkspace.shared.icon(forFile: app.url?.path ?? app.path))
+                .resizable().frame(width: 54, height: 54)
+                .padding(.horizontal, 4)
+                // The icon is in the middle, with the same room above and below. The dot is in the room below.
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .bottom) {
+                    Circle().fill(.primary.opacity(isRunning ? 0.55 : 0)).frame(width: 3.5, height: 3.5).padding(.bottom, 2.5)
+                }
             // Marked like an item in the Dock's own stacks. The corners follow those of the tray.
             .background(.primary.opacity(isHovered ? 0.09 : 0), in: .rect(cornerRadius: 14, style: .continuous))
             .contentShape(.rect)

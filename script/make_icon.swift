@@ -15,14 +15,18 @@ func draw(_ pixels: Int) -> Data {
     NSGradient(starting: NSColor(red: 0.16, green: 0.20, blue: 0.33, alpha: 1),
                ending: NSColor(red: 0.07, green: 0.09, blue: 0.17, alpha: 1))!
         .draw(in: box(100, 100, 824, 824, 186), angle: -90)
+    // A light line just inside the edge, so that the square shows on a dark Dock.
+    NSColor.white.withAlphaComponent(0.28).setStroke()
+    let edge = box(104, 104, 816, 816, 182)
+    edge.lineWidth = 8
+    edge.stroke()
     NSColor.white.withAlphaComponent(0.14).setFill()
-    box(168, 384, 688, 256, 72).fill()
-    // Two, one and two apps: three groups with gaps between them.
-    let groups: [(NSColor, [CGFloat])] = [(.systemBlue, [208, 322]), (.systemOrange, [464]), (.systemPink, [606, 720])]
-    for (color, positions) in groups {
+    box(148, 362, 728, 300, 84).fill()
+    // Three apps, each with the line of its category. More would not be readable at the size of the Dock.
+    for (color, x) in zip([NSColor.systemBlue, .systemOrange, .systemPink], [208, 424, 640] as [CGFloat]) {
         color.setFill()
-        for x in positions { box(x, 476, 96, 96, 26).fill() }
-        box(positions[0], 424, positions.last! + 96 - positions[0], 18, 9).fill()
+        box(x, 446, 176, 176, 46).fill()
+        box(x, 402, 176, 22, 11).fill()
     }
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
