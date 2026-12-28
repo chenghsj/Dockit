@@ -124,7 +124,20 @@ final class DockCover: NSObject {
     private var isChanging = false
     private var hasPicture = false
     private var checkedAt = -Double.infinity
+    /// The Dock's process when its windows were last looked for, and since when it has been that one.
+    private var checkedDock: pid_t?
+    private var dockSince = -Double.infinity
     private var shownPath: CGPath?
+    /// What the cover was last worked out from, and the cover. Working it out takes long for something
+    /// that is asked for as often as the screen is drawn, and the Dock is mostly where it was.
+    private var worked: (from: Shape, path: CGPath)?
+
+    private struct Shape: Equatable {
+        let geometry: DockGeometry
+        let inset: CGFloat
+        let radius: CGFloat
+        let roundsEnds: Bool
+    }
 
     /// Recording the screen needs the user's permission, under Screen Recording.
     static var isAllowed: Bool { CGPreflightScreenCaptureAccess() }
@@ -167,11 +180,15 @@ final class DockCover: NSObject {
         let strip = geometry?.strip(of: screen.frame, margin: Self.margin) ?? recorded ?? Self.strip(of: screen.frame, at: edge)
         keepRecording(strip, on: screen, isQuick: isNear)
         guard let geometry, let recorded, hasPicture, leavesOutItself else { return hide() }
-        let path = geometry.cover(
-            inset: geometry.inset(taking: padding), radius: radius(geometry), margin: Self.margin, roundsEnds: roundsEnds
+        let wanted = Shape(
+            geometry: geometry, inset: geometry.inset(taking: padding), radius: radius(geometry), roundsEnds: roundsEnds
         )
+        if worked?.from != wanted {
+            let path = geometry.cover(inset: wanted.inset, radius: wanted.radius, margin: Self.margin, roundsEnds: roundsEnds)
+            worked = (wanted, path)
+        }
         // Gaps that are too narrow leave nothing to cover.
-        guard !path.isEmpty else { return hide() }
+        guard let path = worked?.path, !path.isEmpty else { return hide() }
         if panel.frame != recorded { panel.setFrame(recorded, display: false) }
         if path != shownPath {
             shownPath = path
@@ -237,9 +254,14 @@ final class DockCover: NSObject {
         guard !isChanging else { return }
         let now = ProcessInfo.processInfo.systemUptime
         var ids = leftOut
-        // The Dock gets a new window when it starts again. Looking for it takes a while, so not every time.
-        // A recording that could not start, as with the screen locked, is tried again as rarely.
-        if now - checkedAt > 2 {
+        let dock = DockWatcher.dockPID
+        if dock != checkedDock { (checkedDock, dockSince) = (dock, now) }
+        // The Dock gets a new window when it starts again. Looking for it takes a while, so not every time,
+        // and seldom while there is a recording, the Dock is away and has been the same for a while:
+        // nothing is covered then. A recording that could not start, as with the screen locked, is tried again
+        // as rarely as the windows are looked for.
+        let isDue = stream == nil || isQuick || now - dockSince < 10
+        if now - checkedAt > (isDue ? 2 : 15) {
             checkedAt = now
             ids = windowsToLeaveOut
         } else if stream == nil {

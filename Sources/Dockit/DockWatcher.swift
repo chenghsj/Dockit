@@ -12,6 +12,8 @@ final class DockWatcher {
     /// The Dock's setting for how long it takes to slide in or out.
     private(set) var slideTime = DockTiming.systemDuration
     private var readAt: TimeInterval = -1
+    /// Whether the places were left out when the settings were last read, as the Dock was away.
+    private var lacksPlaces = false
     private var shownSince: TimeInterval?
     /// Since when the Dock has not been counted as on the screen.
     private var goneSince: TimeInterval?
@@ -103,8 +105,11 @@ final class DockWatcher {
 
     /// Reads the Dock's items again, unless that was just done.
     func refresh(maxAge: TimeInterval = 1) {
-        guard readAt < 0 || now - readAt > maxAge else { return }
+        // Places that were left out are read as soon as the pointer comes to the Dock. Its settings are not
+        // read for that any more often: while this app is in front, this is asked many times a second.
+        guard readAt < 0 || now - readAt > maxAge || lacksPlaces && (isPointerAtDock || isHeld) else { return }
         readAt = now
+        lacksPlaces = false
         edge = .current
         geometry = nil
         func value(_ key: String) -> Any? {
@@ -115,9 +120,9 @@ final class DockWatcher {
         hides = contents.timing?.hides ?? false
         slideTime = contents.timing?.duration ?? DockTiming.systemDuration
         isMagnified = value("magnification") as? Bool == true
-        // A Dock that is away needs no places. They are read as soon as the pointer comes to it.
+        // A Dock that is away needs no places.
         guard !hides || isPointerAtDock || isHeld else {
-            readAt = -1
+            lacksPlaces = true
             return
         }
         // The Dock's own word is right at any size and on any side, also while items grow under the pointer.
