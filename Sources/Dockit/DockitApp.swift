@@ -2,7 +2,6 @@ import AppKit
 import DockitCore
 import SwiftUI
 
-@main
 struct DockitApp: App {
     static let showsMenuBarIcon = "showsMenuBarIcon"
     static let hidesDockIcon = "hidesDockIcon"

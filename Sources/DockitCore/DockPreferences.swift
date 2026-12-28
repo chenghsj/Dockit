@@ -53,7 +53,8 @@ public struct DockPreferences {
         let isLocked = [Self.apps, Self.others].contains { CFPreferencesAppValueIsForced($0 as CFString, cfDomain) }
             || CFPreferencesGetAppBooleanValue("contents-immutable" as CFString, cfDomain, nil)
         guard !isLocked else { throw DockError.managed }
-        CFPreferencesSetAppValue(Self.apps as CFString, contents.apps as CFArray, cfDomain)
+        // Backups and arrangements that wait can be from before this app was renamed.
+        CFPreferencesSetAppValue(Self.apps as CFString, FormerName.updated(contents.apps) as CFArray, cfDomain)
         CFPreferencesSetAppValue(Self.others as CFString, contents.others as CFArray, cfDomain)
         if let timing = contents.timing {
             CFPreferencesSetAppValue(Self.hides as CFString, timing.hides as CFBoolean, cfDomain)

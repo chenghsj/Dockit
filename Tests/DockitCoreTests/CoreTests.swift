@@ -283,6 +283,38 @@ private func deleteDomain(_ domain: String) {
 }
 
 @Suite struct DataFolderTests {
+    @Test func theAppTakesItsCurrentName() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let former = root.appending(path: "DockSorter.app", directoryHint: .isDirectory)
+        let current = root.appending(path: "Dockit.app", directoryHint: .isDirectory)
+        try files.createDirectory(at: former, withIntermediateDirectories: true)
+        func item(_ identifier: String) -> [String: Any] {
+            ["tile-data": [
+                "bundle-identifier": identifier, "file-label": "DockSorter", "book": Data([1]),
+                "file-data": ["_CFURLString": former.absoluteString, "_CFURLStringType": 15] as [String: Any],
+            ] as [String: Any]]
+        }
+        let own = item("local.docksorter.app"), other = item("other")
+        #expect(FormerName.updated([own]) as NSArray == [own] as NSArray)
+
+        #expect(FormerName.rename(former)?.path == current.path)
+        #expect(files.fileExists(atPath: current.path) && !files.fileExists(atPath: former.path))
+        let updated = FormerName.updated([own, other])
+        let data = try #require(updated[0]["tile-data"] as? [String: Any])
+        #expect((data["file-data"] as? [String: Any])?["_CFURLString"] as? String == current.absoluteString)
+        #expect(data["file-label"] as? String == "Dockit")
+        #expect(data["book"] == nil)
+        #expect(updated[1] as NSDictionary == other as NSDictionary)
+
+        #expect(FormerName.rename(current) == nil)
+        // Another copy that has the name already is not touched.
+        try files.createDirectory(at: former, withIntermediateDirectories: true)
+        #expect(FormerName.rename(former) == nil)
+        #expect(files.fileExists(atPath: former.path))
+    }
+
     @Test func theFormerFolderMovesAndItsPathsStillWork() throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appending(path: UUID().uuidString)
