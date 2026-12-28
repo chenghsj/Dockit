@@ -49,8 +49,10 @@ struct DockitApp: App {
             SettingsView(model: model, hover: hover, updater: updater)
         }
 
-        MenuBarExtra("Dockit", systemImage: "dock.rectangle", isInserted: $showsMenuBarIcon) {
+        MenuBarExtra(isInserted: $showsMenuBarIcon) {
             MenuBarMenu(model: model)
+        } label: {
+            Image(nsImage: MenuBarIcon.image).accessibilityLabel("Dockit")
         }
     }
 }
