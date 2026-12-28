@@ -94,7 +94,8 @@ struct DockPreview: View {
                     HStack(alignment: .top, spacing: 4) {
                         ForEach(categories) { category in
                             if category.id != categories.first?.id { gap(before: category, size: size) }
-                            icons(of: category, size: size)
+                            // A block of one category already shows which apps are in it.
+                            icons(of: category, size: size, isQuiet: isSplit && categories.count == 1)
                         }
                     }
                     if isLast { rest(size: size) }
@@ -122,10 +123,12 @@ struct DockPreview: View {
 
     /// A piece of the Dock's bar with `items` on it. The ends of the Dock have more room than those of a block inside it.
     private func bar(isFirst: Bool, isLast: Bool, size: CGFloat, @ViewBuilder items: () -> some View) -> some View {
-        let corner = corner(height: size + 27)
+        // In one piece the bar is as high as with the line under a category, which not every part of it has.
+        // In blocks the line lies in the room under the items, as the real Dock has no line there.
+        let lineRoom: CGFloat = isSplit ? 0 : 11
+        let corner = corner(height: size + lineRoom + 16)
         return HStack(alignment: .top, spacing: 8) { items() }
-            // As high as with the line under a category, which not every block has.
-            .frame(minHeight: size + 11, alignment: .top)
+            .frame(minHeight: size + lineRoom, alignment: .top)
             .padding(.leading, isFirst ? 12 : blockEnd)
             .padding(.trailing, isLast ? 12 : blockEnd)
             .padding(.vertical, 8)
@@ -134,8 +137,8 @@ struct DockPreview: View {
             .background(Color(nsColor: model.dockTint ?? .clear), in: .rect(cornerRadius: corner))
     }
 
-    private func icons(of category: DockCategory, size: CGFloat) -> some View {
-        underlined(category) {
+    private func icons(of category: DockCategory, size: CGFloat, isQuiet: Bool) -> some View {
+        underlined(category, isQuiet: isQuiet) {
             ForEach(model.items(in: category.id)) { item in
                 switch item {
                 case .tile(let tile): app(tile, size)
@@ -168,7 +171,8 @@ struct DockPreview: View {
         }
         line(size)
         ForEach(model.collapsedCategories) { category in
-            underlined(category) {
+            // In blocks the folder's own icon is enough.
+            underlined(category, isQuiet: isSplit) {
                 icon(model.folderIcon(for: category), String(localized: "\(category.name)（資料夾）"), size)
                     .onTapGesture { state.info = (category.id, .preview) }
             }
@@ -203,35 +207,54 @@ struct DockPreview: View {
         }
     }
 
-    private func underlined(_ category: DockCategory, @ViewBuilder icons: () -> some View) -> some View {
-        VStack(spacing: 2) {
-            HStack(spacing: 4) { icons() }
-            Underline(model: model, state: state, category: category)
-        }
-        .fixedSize()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(category.name)
+    private func underlined(_ category: DockCategory, isQuiet: Bool, @ViewBuilder icons: () -> some View) -> some View {
+        Underlined(model: model, state: state, category: category, isInBlock: isSplit, isQuiet: isQuiet, icons: icons)
     }
 }
 
-/// The line under a category's part of the preview. A click opens the category's settings.
-private struct Underline: View {
+/// A category's part of the preview, with a line in the category's color under it.
+/// A click on the line opens the category's settings.
+private struct Underlined<Icons: View>: View {
     let model: DockModel
     let state: WindowState
     let category: DockCategory
+    /// Whether the Dock is in blocks. The line then lies in the room under the items and takes none of its own.
+    let isInBlock: Bool
+    /// Whether the line shows only while the pointer is on the category, or its settings are open.
+    let isQuiet: Bool
+    @ViewBuilder let icons: Icons
     @State private var isHovered = false
+    @State private var isLineHovered = false
+
+    private var isShown: Bool { !isQuiet || isHovered || state.showsInfo(of: category.id, .preview) }
+
+    /// How high the line's part is, which is all of the room under the items of a block.
+    private var room: CGFloat { isInBlock ? 8 : 9 }
 
     var body: some View {
-        Button { state.info = (category.id, .preview) } label: {
-            Capsule().fill(category.color.color).frame(height: isHovered ? 5 : 3)
-                .frame(height: 9)
-                .contentShape(.rect)
+        VStack(spacing: isInBlock ? 0 : 2) {
+            HStack(spacing: 4) { icons }
+            Button { state.info = (category.id, .preview) } label: {
+                Capsule().fill(category.color.color).frame(height: isLineHovered ? 4 : 2)
+                    // Clear of the round corners of a block.
+                    .padding(.horizontal, isInBlock ? 4 : 0)
+                    .opacity(isShown ? 1 : 0)
+                    .animation(.easeOut(duration: 0.15), value: isShown)
+                    .frame(height: room)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .onHover { isLineHovered = $0 }
+            .help("「\(category.name)」的設定")
+            .accessibilityLabel("「\(category.name)」的設定")
+            .categoryInfo(category, at: .preview, model: model, state: state, arrowEdge: .bottom)
         }
-        .buttonStyle(.plain)
+        .fixedSize()
+        // The line too, so that it stays while the pointer goes down to it.
         .onHover { isHovered = $0 }
-        .help("「\(category.name)」的設定")
-        .accessibilityLabel("「\(category.name)」的設定")
-        .categoryInfo(category, at: .preview, model: model, state: state, arrowEdge: .bottom)
+        .padding(.bottom, isInBlock ? -room : 0)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(category.name)
     }
 }
 
