@@ -522,8 +522,10 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(model.settings.splitsDock && !model.hasChanges)
         // How much room the blocks have and how round they are does not touch the Dock.
         model.setBlockPadding(1)
-        model.setBlockCorner(0)
-        #expect(model.settings.blockPadding == 0.375 && model.settings.blockCorner == 0.3 && !model.hasChanges)
+        model.setBlockCorner(-1)
+        #expect(model.settings.blockPadding == 0.375 && model.settings.blockCorner == 0 && !model.hasChanges)
+        model.setBlockCorner(1)
+        #expect(model.settings.blockCorner == 0.5 && SorterSettings().blockCorner == SorterSettings.dockCorner)
     }
 
     @Test func aDockStaysInBlocksWhereItsGapsAreTheSame() async throws {

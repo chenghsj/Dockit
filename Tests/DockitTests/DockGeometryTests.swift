@@ -1,3 +1,4 @@
+import CoreGraphics
 import DockPopup
 import DockitCore
 import Foundation
@@ -119,6 +120,10 @@ import Testing
         #expect(isCovered(414, 35))
         // Nor at the ends of the Dock, which keep the corners the Dock gives them.
         #expect(!isCovered(263, 6) && !isCovered(258, 35) && !isCovered(701, 64))
+        // Blocks with square corners leave nothing free but the gaps themselves.
+        let square = geometry.cover(inset: 5, radius: 0, margin: 6)
+        #expect(square.contains(CGPoint(x: 330, y: 35)) && square.contains(CGPoint(x: 324, y: 70)))
+        #expect(!square.contains(CGPoint(x: 321, y: 64)) && !square.contains(CGPoint(x: 339, y: 6)))
     }
 
     @Test func theEndsOfTheDockCanBeRounder() throws {
@@ -146,6 +151,110 @@ import Testing
         let across = left.cover(inset: 5, radius: 23, margin: 6, roundsEnds: true)
         #expect(across.contains(CGPoint(x: 6, y: 41)) && across.contains(CGPoint(x: 50, y: 1039)) && across.contains(CGPoint(x: 28, y: 36)))
         #expect(!across.contains(CGPoint(x: 28, y: 41)) && !across.contains(CGPoint(x: 28, y: 500)) && !across.contains(CGPoint(x: 28, y: 33)))
+    }
+
+    /// A picture of the screen at a bar whose every row has a grey of its own, on a blue ground, drawn over
+    /// with `fills`. Gives back the colour at a place on the screen.
+    /// What a bar with a grey of its own in each row looks like on blue with `fills` over it, as a way to ask
+    /// for the red, green and blue at a place on the screen. The bar's own corners are round.
+    private func look(
+        of geometry: DockGeometry, ownRadius: CGFloat, with fills: (DockGeometry.ScreenPicture) -> [DockGeometry.EndFill]
+    ) throws -> (CGFloat, CGFloat) -> [UInt8] {
+        let bar = geometry.bar
+        let (width, height) = (Int(bar.width), Int(bar.height))
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue
+        func context() throws -> CGContext {
+            try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                   space: space, bitmapInfo: info))
+        }
+        let drawn = try context()
+        drawn.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+        drawn.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        drawn.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: width, height: height), cornerWidth: ownRadius,
+                             cornerHeight: ownRadius, transform: nil))
+        drawn.clip()
+        let along = geometry.side == .bottom ? height : width
+        for row in 0..<along {
+            let grey = CGFloat(row + 100) / 255
+            drawn.setFillColor(CGColor(srgbRed: grey, green: grey, blue: grey, alpha: 1))
+            drawn.fill(geometry.side == .bottom ? CGRect(x: 0, y: row, width: width, height: 1)
+                : CGRect(x: row, y: 0, width: 1, height: height))
+        }
+        let bytes = try #require(drawn.data).assumingMemoryBound(to: UInt8.self)
+        let picture = DockGeometry.ScreenPicture(
+            bytes: bytes, width: width, height: height, bytesPerRow: drawn.bytesPerRow, rect: bar, space: space, bitmapInfo: info
+        )
+        let result = try context()
+        result.draw(try #require(drawn.makeImage()), in: CGRect(x: 0, y: 0, width: width, height: height))
+        for fill in fills(picture) { result.draw(fill.image, in: fill.frame.offsetBy(dx: -bar.minX, dy: -bar.minY)) }
+        let image = try #require(result.makeImage())
+        let data = try #require(image.dataProvider?.data as Data?)
+        return { x, y in
+            let at = ((height - 1 - Int(y - bar.minY)) * image.bytesPerRow) + Int(x - bar.minX) * 4
+            return Array(data[at..<at + 3])
+        }
+    }
+
+    @Test func theEndsOfTheDockCanBeLessRound() throws {
+        let measure = DockMeasure(start: 100, length: 400, thickness: 70, places: [])
+        let geometry = DockGeometry(measure: measure, endsWithGap: false, screen: screen)
+        #expect(geometry.bar == CGRect(x: 100, y: 5, width: 400, height: 70))
+        func grey(_ row: Int) -> [UInt8] { [UInt8(row + 100), UInt8(row + 100), UInt8(row + 100)] }
+        let blue: [UInt8] = [0, 0, 255]
+        let round = try look(of: geometry, ownRadius: 21) { _ in [] }
+        #expect(round(100, 74) == blue && round(499, 5) == blue && round(110, 40) == grey(35))
+        // Square: the bar goes on into all four corners, each row in its own colour.
+        var count = 0
+        let square = try look(of: geometry, ownRadius: 21) { picture in
+            let fills = geometry.endFills(from: picture, radius: 0, ownRadius: 21)
+            count = fills.count
+            return fills
+        }
+        #expect(count == 4)
+        #expect(square(104, 70) == grey(65) && square(104, 9) == grey(4) && square(495, 70) == grey(65) && square(495, 9) == grey(4))
+        #expect(square(102, 64) == grey(59) && square(497, 15) == grey(10))
+        // At the very corner is the bar's edge, which has some of what is behind the bar.
+        let corner = square(100, 74)
+        #expect(corner != blue && corner[0] > 80 && corner[0] == corner[1])
+        // What was the bar's stays as it was, and so does all that is not a corner.
+        #expect(square(130, 74) == grey(69) && square(115, 60) == grey(55) && square(100, 40) == grey(35))
+        // A little round: the bar goes on up to the new corner, and no further.
+        let less = try look(of: geometry, ownRadius: 21) { picture in
+            geometry.endFills(from: picture, radius: 10, ownRadius: 21)
+        }
+        #expect(less(100, 74) == blue && less(106, 68) == grey(63) && less(102, 62) == grey(57) && less(499, 5) == blue)
+        // As round as the Dock has them or rounder, there is nothing to add.
+        let nothing = try look(of: geometry, ownRadius: 21) { picture in
+            geometry.endFills(from: picture, radius: 21, ownRadius: 21)
+        }
+        #expect(nothing(100, 74) == blue)
+        // At a side, the rows of a corner go across the screen.
+        let left = DockGeometry(measure: DockMeasure(start: 40, length: 400, thickness: 70, places: []), side: .left,
+                                endsWithGap: false, screen: screen)
+        let across = try look(of: left, ownRadius: 21) { picture in
+            left.endFills(from: picture, radius: 0, ownRadius: 21)
+        }
+        #expect(left.bar == CGRect(x: 5, y: 40, width: 70, height: 400))
+        #expect(across(9, 44) == grey(4) && across(70, 435) == grey(65) && across(9, 435) == grey(4) && across(40, 200) == grey(35))
+    }
+
+    @Test func aRowOfTheBarIsDrawnOutToALessRoundCorner() {
+        func source(_ along: CGFloat, _ across: CGFloat, radius: CGFloat = 0) -> CGFloat? {
+            DockGeometry.endSource(along: along, across: across, radius: radius, ownRadius: 18)
+        }
+        // Beside the icons' tops the Dock's own corner begins 6.7 from the bar's end, and its rim goes to the end.
+        #expect(abs(source(0, 4)! - 6.686) < 0.001 && abs(source(2, 4)! - 8.686) < 0.001)
+        // After the rim the row is stretched, up to where it is left as it is.
+        #expect(abs(source(10, 4)! - 14.457) < 0.001 && abs(source(23.99, 4)! - 23.99) < 0.01 && source(24, 4) == nil)
+        // A row in the rim of the bar's long side is stretched from beyond the Dock's own corner and its rim.
+        #expect(abs(source(0, 0)! - 21) < 0.001 && abs(source(12, 0)! - 22.5) < 0.001 && source(24, 0) == nil)
+        // Beside the icons there is less room, and no need for much: the corner is nearly at the end there.
+        #expect(source(7.99, 12)! > 7.9 && source(8, 12) == nil && source(0, 12)! < 1.1)
+        // A corner that is only less round begins further in, and before it nothing changes.
+        #expect(source(2, 1, radius: 10) == nil && source(6, 1, radius: 10) != nil)
+        // Beyond the Dock's own corner, and for one that is as round, there is nothing to do.
+        #expect(source(3, 18) == nil && source(3, 40) == nil && source(3, 2, radius: 18) == nil)
     }
 
     @Test func aDockAtASideIsCutAcross() throws {

@@ -14,6 +14,7 @@ final class DockLines {
     /// Under the Dock, whose bar lets a colour behind it show through.
     private let tintWindow: NSWindow
     private let cover: DockCover
+    private let ends: DockEnds
     /// Where things were when the Dock was last on the screen, for the time it takes to slide away.
     private var lastShown: (geometry: DockGeometry, at: TimeInterval)?
     /// Until when the Dock's items may still be moving to new places, after an app has come or gone.
@@ -35,6 +36,7 @@ final class DockLines {
         tintWindow.contentView?.wantsLayer = true
         tintWindow.contentView?.layer?.cornerCurve = .continuous
         cover = DockCover(window: Self.makeWindow(aboveDockBy: 1))
+        ends = DockEnds(window: Self.makeWindow(aboveDockBy: 1))
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             // Running apps make the Dock wider.
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(appsChanged), name: name, object: nil)
@@ -110,7 +112,7 @@ final class DockLines {
         let lines = splits ? [] : drawn
         // Corners that are rounder than the Dock's own are made at its two ends as well, gaps or not.
         let corner = model.settings.blockCorner
-        let roundsEnds = wantsBlocks && corner > SorterSettings.blockCorners.lowerBound
+        let roundsEnds = wantsBlocks && corner > SorterSettings.dockCorner
         let covers = splits || roundsEnds
         let shown = isNeeded ? watcher.shownGeometry() : nil
         if let shown { lastShown = (shown.geometry, now) }
@@ -121,6 +123,14 @@ final class DockLines {
             isNear: shown != nil || isLeaving || watcher.isPointerAtDock || watcher.isHeld,
             padding: model.settings.blockPadding, roundsEnds: roundsEnds
         ) { Self.cornerRadius(of: $0, share: corner) }
+        // Corners that are less round than the Dock's own need more of its bar at the two ends. Not while items
+        // grow under the pointer, as the bar is then never where it was a moment ago.
+        ends.update(
+            shown?.geometry, edge: watcher.edge, away: shown.map { pow(1 - $0.progress, 2) } ?? 0,
+            isOn: wantsBlocks && corner < SorterSettings.dockCorner && !watcher.isMagnified,
+            isNear: shown != nil || isLeaving || watcher.isPointerAtDock || watcher.isHeld,
+            corner: corner, ownCorner: SorterSettings.dockCorner
+        )
         // The lines come up with the Dock. It slows down as it arrives.
         if let shown { draw(lines, in: shown.geometry, away: pow(1 - shown.progress, 2)) } else { hide() }
         self.tint(tint, in: shown?.geometry, away: shown.map { pow(1 - $0.progress, 2) } ?? 0)
@@ -172,11 +182,8 @@ final class DockLines {
         if !tintWindow.isVisible { tintWindow.orderFrontRegardless() }
     }
 
-    /// As round as `share` of the Dock's thickness. The Dock's own corners are about as round as the least
-    /// that the blocks can have.
-    private static func cornerRadius(
-        of geometry: DockGeometry, share: CGFloat = SorterSettings.blockCorners.lowerBound
-    ) -> CGFloat {
+    /// As round as `share` of the Dock's thickness, which to begin with is what the Dock's own corners are.
+    private static func cornerRadius(of geometry: DockGeometry, share: CGFloat = SorterSettings.dockCorner) -> CGFloat {
         (geometry.side == .bottom ? geometry.bar.height : geometry.bar.width) * share
     }
 

@@ -54,9 +54,8 @@
 "窄" = "Narrow";
 "寬" = "Wide";
 "圓角" = "Corners";
-"原本" = "Original";
 "最圓" = "Roundest";
-"不能比 Dock 原本的小。" = "Cannot be less round than the Dock’s own.";
+"比 Dock 原本更方時，兩端的角是照旁邊的顏色補上去的。" = "When less round than the Dock’s own, the corners at its two ends are filled in with the colour next to them.";
 "間隔處顯示的是 Dock 後面的畫面，所以要錄下螢幕上 Dock 所在的那一條。畫面只用來顯示，不會存下來。用細線分隔時線不會畫出來，用寬線或不放分隔的地方不會斷開。" = "The gaps show what is behind the Dock, so the strip of the screen where the Dock is gets recorded. The recording is only shown, never saved. Thin lines between categories are not drawn, and the Dock is not broken where a wide line or nothing sets categories apart.";
 "圖示底色" = "Icon background";
 "預設" = "Default";

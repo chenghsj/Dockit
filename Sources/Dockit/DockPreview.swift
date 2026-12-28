@@ -111,12 +111,13 @@ struct DockPreview: View {
     /// The room a block has beyond its items where the Dock is cut: more of it leaves less of the gap open.
     private var blockEnd: CGFloat { 3 + 16 * model.settings.blockPadding }
 
-    /// How round the corners of a bar that is `height` high are: as in a Dock in one piece, or up to
-    /// half circles for blocks.
+    /// How round the corners of a bar that is `height` high are: as in a Dock in one piece, or for blocks
+    /// from square to half circles.
     private func corner(height: CGFloat) -> CGFloat {
-        let corners = SorterSettings.blockCorners
-        let extra = isSplit ? (model.settings.blockCorner - corners.lowerBound) / (corners.upperBound - corners.lowerBound) : 0
-        return 18 + max(height / 2 - 18, 0) * extra
+        let own = SorterSettings.dockCorner
+        let corner = isSplit ? model.settings.blockCorner : own
+        guard corner > own else { return 18 * corner / own }
+        return 18 + max(height / 2 - 18, 0) * (corner - own) / (SorterSettings.blockCorners.upperBound - own)
     }
 
     /// A piece of the Dock's bar with `items` on it. The ends of the Dock have more room than those of a block inside it.

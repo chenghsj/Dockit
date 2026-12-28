@@ -123,11 +123,11 @@ struct SeparatorSettings: View {
                 LabeledContent {
                     slider(
                         localized("圓角"), Binding { model.settings.blockCorner } set: { model.setBlockCorner($0) },
-                        in: SorterSettings.blockCorners, from: localized("原本"), to: localized("最圓")
+                        in: SorterSettings.blockCorners, from: localized("無"), to: localized("最圓")
                     )
                 } label: {
                     Text("圓角")
-                    Text("不能比 Dock 原本的小。")
+                    Text("比 Dock 原本更方時，兩端的角是照旁邊的顏色補上去的。")
                 }
             }
         } footer: {

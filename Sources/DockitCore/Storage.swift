@@ -28,10 +28,12 @@ public struct SorterSettings: Codable, Equatable {
     /// It is the same whatever the distance between the blocks.
     public var blockPadding = 0.185
     public static let blockPaddings = 0.0...0.375
-    /// How round the corners of the blocks are, as a share of the Dock's thickness: from about as round
-    /// as the Dock's own, which cannot be made less round, to ends that are half circles.
-    public var blockCorner = 0.3
-    public static let blockCorners = 0.3...0.5
+    /// How round the corners of the blocks are, as a share of the Dock's thickness: from square
+    /// to ends that are half circles. To begin with they are as round as the Dock's own.
+    public var blockCorner = SorterSettings.dockCorner
+    public static let blockCorners = 0.0...0.5
+    /// The Dock's own corners are about this round: 18 points on a bar that is 70 thick.
+    public static let dockCorner = 0.26
 
     public init() {}
 
