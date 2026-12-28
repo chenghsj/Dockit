@@ -104,14 +104,11 @@ struct ContentView: View {
         // and what the app does by itself in its settings.
         ToolbarItemGroup {
             Button("新增類別", systemImage: "plus") { state.newCategory() }
-                .labelStyle(.titleAndIcon)
                 .help("新增類別（⇧⌘N）")
             Button("分隔方式", systemImage: "arrow.left.and.right") { showsDividers.toggle() }
-                .labelStyle(.titleAndIcon)
                 .popover(isPresented: $showsDividers, arrowEdge: .bottom) { DividerEditor(model: model) }
                 .help("類別之間的分隔方式")
             Button("Dock 行為", systemImage: "slider.horizontal.3") { showsBehavior.toggle() }
-                .labelStyle(.titleAndIcon)
                 .popover(isPresented: $showsBehavior, arrowEdge: .bottom) { BehaviorEditor(model: model) }
                 .help("Dock 是否自動隱藏、出現的時間和動畫速度")
             Menu("備份", systemImage: "clock.arrow.circlepath") {
