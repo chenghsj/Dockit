@@ -76,7 +76,6 @@ final class DockHover {
     @ObservationIgnored private var ownTimer: Timer?
     @ObservationIgnored private var activeObservers: [any NSObjectProtocol] = []
     @ObservationIgnored private var didLogEvent = false
-    @ObservationIgnored private var launchObserver: (any NSObjectProtocol)?
 
     /// `folder` is where the groups are kept.
     init(folder: URL, watcher: DockWatcher) {
@@ -110,22 +109,12 @@ final class DockHover {
                 self?.groupChanged(group, isOpen: false)
             }
         })
-        // Watching the pointer from before the app has started keeps its window from ever becoming active
-        // when the app is opened in the background, as it is at login.
         // The system asks once by itself. Its list in System Settings is only opened by the button.
         if keepsDock, !mayKeepDock {
             let prompt = "AXTrustedCheckOptionPrompt" as CFString
             mayKeepDock = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary) || CGRequestPostEventAccess()
         }
-        if NSRunningApplication.current.isFinishedLaunching {
-            update()
-        } else {
-            launchObserver = NotificationCenter.default.addObserver(
-                forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.update() }
-            }
-        }
+        DockWatcher.afterLaunch { [weak self] in self?.update() }
     }
 
     /// The pointer is also watched with hover turned off, to keep the names of groups away.

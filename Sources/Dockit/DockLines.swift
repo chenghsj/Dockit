@@ -32,13 +32,17 @@ final class DockLines {
             // Running apps make the Dock wider.
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(appsChanged), name: name, object: nil)
         }
+        DockWatcher.afterLaunch { [weak self] in self?.watchPointer() }
+        schedule(after: 0, isFast: false)
+    }
+
+    private func watchPointer() {
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, !self.isFast, self.watcher.isPointerAtDock else { return }
                 self.schedule(after: 0, isFast: true)
             }
         }
-        schedule(after: 0, isFast: false)
     }
 
     private static func makeWindow(aboveDockBy steps: Int) -> NSWindow {

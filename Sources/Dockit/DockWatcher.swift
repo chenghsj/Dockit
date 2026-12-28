@@ -41,6 +41,10 @@ final class DockWatcher {
                 MainActor.assumeIsolated { self?.extras = nil }
             }
         }
+        Self.afterLaunch { [weak self] in self?.watchPresses() }
+    }
+
+    private func watchPresses() {
         pressMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -48,6 +52,18 @@ final class DockWatcher {
                 if self.pressBeganAtDock { self.readAt = -1 }
                 self.pressBeganAtDock = event.type == .leftMouseDown && self.isPointerNearDock
             }
+        }
+    }
+
+    /// Runs `start` once the app has started. Everything that watches the pointer has to wait for that: from before,
+    /// it keeps the app from hearing that it comes to the front or leaves it, and its window stays behind others.
+    static func afterLaunch(_ start: @escaping @MainActor () -> Void) {
+        guard !NSRunningApplication.current.isFinishedLaunching else { return start() }
+        // Comes once, so there is no need to stop listening.
+        _ = NotificationCenter.default.addObserver(
+            forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { start() }
         }
     }
 
