@@ -132,6 +132,13 @@ private struct GroupSettings: View {
                             .lineLimit(2).truncationMode(.middle)
                     }
                 }
+            } footer: {
+                HStack {
+                    Spacer()
+                    Button("恢復預設") { hover.reset() }
+                        .controlSize(.small)
+                        .disabled(hover.isStandard)
+                }
             }
         }
         .pane(model)

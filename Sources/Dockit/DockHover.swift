@@ -10,6 +10,7 @@ final class DockHover {
     private static let enabledKey = "opensGroupsOnHover"
     private static let delayKey = "hoverDelay"
     private static let holdKey = "keepsDockWhileOpen"
+    private static let standardDelay = 0.1
 
     var isEnabled: Bool {
         didSet {
@@ -30,6 +31,15 @@ final class DockHover {
             UserDefaults.standard.set(keepsDock, forKey: Self.holdKey)
             if !keepsDock { releaseDock() }
         }
+    }
+
+    /// Whether groups open as they do to begin with.
+    var isStandard: Bool { isEnabled && keepsDock && abs(delay - Self.standardDelay) < 0.001 }
+
+    func reset() {
+        if !isEnabled { isEnabled = true }
+        if delay != Self.standardDelay { delay = Self.standardDelay }
+        if !keepsDock { keepsDock = true }
     }
 
     /// Telling the Dock where the pointer is needs the user's permission, under Accessibility.
@@ -83,7 +93,7 @@ final class DockHover {
         self.folder = folder.standardizedFileURL
         let defaults = UserDefaults.standard
         isEnabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
-        delay = defaults.object(forKey: Self.delayKey) as? Double ?? 0.1
+        delay = defaults.object(forKey: Self.delayKey) as? Double ?? Self.standardDelay
         keepsDock = defaults.object(forKey: Self.holdKey) as? Bool ?? true
         tracker.delay = delay
         presenter.didClose = { [weak self] in

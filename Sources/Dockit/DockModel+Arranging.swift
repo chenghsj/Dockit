@@ -158,6 +158,25 @@ extension DockModel {
         save()
     }
 
+    /// Whether the blocks are as far apart, as roomy and as round as they are to begin with.
+    var hasStandardBlocks: Bool {
+        let standard = SorterSettings()
+        return settings.blockDistance == standard.blockDistance && settings.blockPadding == standard.blockPadding
+            && settings.blockCorner == standard.blockCorner
+    }
+
+    /// Makes the blocks look as they do to begin with. This can be taken back: where a slider stood
+    /// is not found again by hand.
+    func resetBlocks() {
+        guard !hasStandardBlocks else { return }
+        let standard = SorterSettings()
+        recordUndo(localized("恢復區塊預設"))
+        settings.blockDistance = standard.blockDistance
+        settings.blockPadding = standard.blockPadding
+        settings.blockCorner = standard.blockCorner
+        save()
+    }
+
     func resetSeparators() {
         guard !settings.separators.isEmpty else { return }
         recordUndo(localized("變更分隔方式"))

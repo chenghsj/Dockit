@@ -526,6 +526,17 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(model.settings.blockPadding == 0.375 && model.settings.blockCorner == 0 && !model.hasChanges)
         model.setBlockCorner(1)
         #expect(model.settings.blockCorner == 0.5 && SorterSettings().blockCorner == SorterSettings.dockCorner)
+        // Back to how the blocks are to begin with, the distance too, which waits for "apply".
+        // All of it is taken back in one step.
+        #expect(!model.hasStandardBlocks)
+        // Steps that follow each other without a pause, as here, would be taken back together.
+        undo.removeAllActions()
+        model.resetBlocks()
+        #expect(model.hasStandardBlocks && model.hasChanges && model.settings.blockDistance == .small)
+        #expect(model.settings.blockPadding == SorterSettings().blockPadding && model.settings.blockCorner == SorterSettings.dockCorner)
+        undo.undo()
+        #expect(!model.hasChanges && model.settings.blockDistance == .large)
+        #expect(model.settings.blockPadding == 0.375 && model.settings.blockCorner == 0.5)
     }
 
     @Test func aDockStaysInBlocksWhereItsGapsAreTheSame() async throws {

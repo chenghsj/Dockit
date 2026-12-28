@@ -131,7 +131,16 @@ struct SeparatorSettings: View {
                 }
             }
         } footer: {
-            note(localized("間隔處顯示的是 Dock 後面的畫面，所以要錄下螢幕上 Dock 所在的那一條。畫面只用來顯示，不會存下來。用細線分隔時線不會畫出來，用寬線或不放分隔的地方不會斷開。"))
+            HStack(alignment: .top) {
+                note(localized("間隔處顯示的是 Dock 後面的畫面，所以要錄下螢幕上 Dock 所在的那一條。畫面只用來顯示，不會存下來。用細線分隔時線不會畫出來，用寬線或不放分隔的地方不會斷開。"))
+                // The sliders show no numbers, so where they stood to begin with is not found by hand.
+                if model.settings.splitsDock {
+                    Spacer()
+                    Button("恢復預設") { model.resetBlocks() }
+                        .controlSize(.small)
+                        .disabled(model.hasStandardBlocks)
+                }
+            }
         }
     }
 
