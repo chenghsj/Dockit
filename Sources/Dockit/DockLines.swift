@@ -34,7 +34,7 @@ final class DockLines {
         }
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, !self.isFast, self.watcher.isPointerNearDock else { return }
+                guard let self, !self.isFast, self.watcher.isPointerAtDock else { return }
                 self.schedule(after: 0, isFast: true)
             }
         }
@@ -84,7 +84,7 @@ final class DockLines {
         }
         let lines = model.lines
         // Followed closely while a button is down at the Dock: its size may be changing under the pointer.
-        let isDragging = NSEvent.pressedMouseButtons != 0 && watcher.isPointerNearDock
+        let isDragging = NSEvent.pressedMouseButtons != 0 && watcher.isPointerAtDock
         let tint = model.dockTint
         let isNeeded = !lines.isEmpty || tint != nil
         if isNeeded { watcher.refresh(maxAge: isDragging ? 0.05 : watcher.followingAge) }
@@ -100,7 +100,7 @@ final class DockLines {
         }
         // Keep up while the Dock is about to come or go, and save energy otherwise.
         // As often as the screen is drawn: a start seen late shows as lines that lag behind the Dock.
-        let isNear = isNeeded && watcher.isHiding && (watcher.isPointerNearDock || watcher.isHeld)
+        let isNear = isNeeded && watcher.isHiding && (watcher.isPointerAtDock || watcher.isHeld)
         // The monitor does not hear of the pointer while this app is in front, so the pointer is looked at instead.
         // A colour being picked is followed as well.
         let isWatching = isNeeded && (watcher.isHiding || tint != nil) && NSApp.isActive

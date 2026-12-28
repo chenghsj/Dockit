@@ -27,12 +27,26 @@ final class DockWatcher {
     /// so the answer is kept until apps come or go.
     private var extras: (count: Int, kept: [String], at: TimeInterval)?
     private var appObservers: [any NSObjectProtocol] = []
+    /// Whether the button that is down went down at the Dock.
+    private var pressBeganAtDock = false
+    private var pressMonitor: Any?
+    /// How far the Dock reaches in from the screen's edge, by its own word. Its settings only get a new size
+    /// once the button is let go, and keep a size that a full Dock cannot grow to.
+    private var reach: CGFloat?
 
     init() {
         let center = NSWorkspace.shared.notificationCenter
         appObservers = [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification].map {
             center.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.extras = nil }
+            }
+        }
+        pressMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // What was dragged may have changed the Dock's size, which is in its settings from now.
+                if self.pressBeganAtDock { self.readAt = -1 }
+                self.pressBeganAtDock = event.type == .leftMouseDown && self.isPointerNearDock
             }
         }
     }
@@ -56,8 +70,18 @@ final class DockWatcher {
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     var isPointerNearDock: Bool {
+        var edge = edge
+        // Items that grow under the pointer reach further than the Dock says.
+        if let reach { edge.thickness = isMagnified ? max(edge.thickness, reach) : reach }
         let pointer = NSEvent.mouseLocation
         return NSScreen.screens.contains { edge.band(of: $0.frame).insetBy(dx: -1, dy: -1).contains(pointer) }
+    }
+
+    /// Whether the pointer keeps the Dock on the screen: it is at the Dock, or its button went down there and
+    /// is still down. The Dock stays for as long, wherever the pointer goes. Dragging the Dock's own line
+    /// to make it larger takes the pointer far beyond the Dock.
+    var isPointerAtDock: Bool {
+        isPointerNearDock || pressBeganAtDock && NSEvent.pressedMouseButtons & 1 != 0
     }
 
     /// Reads the Dock's items again, unless that was just done.
@@ -75,12 +99,14 @@ final class DockWatcher {
         slideTime = contents.timing?.duration ?? DockTiming.systemDuration
         isMagnified = value("magnification") as? Bool == true
         // A Dock that is away needs no places. They are read as soon as the pointer comes to it.
-        guard !hides || isPointerNearDock || isHeld else {
+        guard !hides || isPointerAtDock || isHeld else {
             readAt = -1
             return
         }
         // The Dock's own word is right at any size and on any side, also while items grow under the pointer.
         if let measure = DockMeasure.read(side: edge.side, screen: screen) {
+            // The row is this far from the screen's edge.
+            reach = measure.thickness + 5
             geometry = DockGeometry(
                 measure: measure, side: edge.side, endsWithGap: contents.entries.last == .smallSpacer && extras(contents) > 0,
                 screen: screen
@@ -94,6 +120,7 @@ final class DockWatcher {
             readAt = -1
             return
         }
+        reach = nil
         // Without it the places are worked out, which is only close, and only done for a plain Dock at the bottom.
         // Recent apps add items that are not in the settings. Clicking still works there.
         guard edge.side == .bottom, !isMagnified, value("show-recents") as? Bool == false else { return }
@@ -127,7 +154,7 @@ final class DockWatcher {
     /// Nil while it is away.
     func shownGeometry() -> (geometry: DockGeometry, progress: Double)? {
         // It slides away as soon as the pointer leaves, and gives no sign of that.
-        if hides, !isPointerNearDock, !isHeld {
+        if hides, !isPointerAtDock, !isHeld {
             (shownSince, goneSince) = (nil, nil)
             return nil
         }
