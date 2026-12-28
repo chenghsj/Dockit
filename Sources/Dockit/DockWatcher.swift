@@ -9,7 +9,8 @@ final class DockWatcher {
     private(set) var geometry: DockGeometry?
     private(set) var edge = DockEdge.current
     private var hides = false
-    private var slideTime = DockTiming.systemDuration
+    /// The Dock's setting for how long it takes to slide in or out.
+    private(set) var slideTime = DockTiming.systemDuration
     private var readAt: TimeInterval = -1
     private var shownSince: TimeInterval?
     /// Since when the Dock has not been counted as on the screen.
@@ -124,7 +125,7 @@ final class DockWatcher {
             // The row is this far from the screen's edge.
             reach = measure.thickness + 5
             geometry = DockGeometry(
-                measure: measure, side: edge.side, endsWithGap: contents.entries.last == .smallSpacer && extras(contents) > 0,
+                measure: measure, side: edge.side, endsWithGap: contents.entries.last?.isGap == true && extras(contents) > 0,
                 screen: screen
             )
             return

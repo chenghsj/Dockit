@@ -4,7 +4,8 @@ import DockitCore
 import os
 
 /// Draws thin lines in the Dock's gaps between categories. The Dock has no such lines of its own,
-/// so they are in a clear window on top of it.
+/// so they are in a clear window on top of it. Follows the Dock for all that this app shows at it:
+/// the lines, the colour behind it, and the cover that makes it look like separate blocks.
 @MainActor
 final class DockLines {
     private let watcher: DockWatcher
@@ -12,6 +13,11 @@ final class DockLines {
     private let window: NSWindow
     /// Under the Dock, whose bar lets a colour behind it show through.
     private let tintWindow: NSWindow
+    private let cover: DockCover
+    /// Where things were when the Dock was last on the screen, for the time it takes to slide away.
+    private var lastShown: (geometry: DockGeometry, at: TimeInterval)?
+    /// Until when the Dock's items may still be moving to new places, after an app has come or gone.
+    private var settlesUntil = -Double.infinity
     private var monitor: Any?
     private var timer: Timer?
     private var images: [String: NSImage] = [:]
@@ -28,6 +34,7 @@ final class DockLines {
         tintWindow = Self.makeWindow(aboveDockBy: -1)
         tintWindow.contentView?.wantsLayer = true
         tintWindow.contentView?.layer?.cornerCurve = .continuous
+        cover = DockCover(window: Self.makeWindow(aboveDockBy: 1))
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             // Running apps make the Dock wider.
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(appsChanged), name: name, object: nil)
@@ -68,6 +75,7 @@ final class DockLines {
     private var isFast: Bool { timer?.isValid == true && timer?.userInfo as? Bool == true }
 
     @objc private func appsChanged() {
+        settlesUntil = ProcessInfo.processInfo.systemUptime + 1.5
         watcher.refresh(maxAge: 0)
         schedule(after: 0, isFast: false)
     }
@@ -86,18 +94,38 @@ final class DockLines {
             if arrangement != nil { model.reload() }
             arrangement = watcher.arrangement
         }
-        let lines = model.lines
+        let wantsBlocks = model.settings.splitsDock && DockCover.isAllowed
+        let drawn = model.lines
         // Followed closely while a button is down at the Dock: its size may be changing under the pointer.
         let isDragging = NSEvent.pressedMouseButtons != 0 && watcher.isPointerAtDock
         let tint = model.dockTint
-        let isNeeded = !lines.isEmpty || tint != nil
-        if isNeeded { watcher.refresh(maxAge: isDragging ? 0.05 : watcher.followingAge) }
+        let isNeeded = !drawn.isEmpty || tint != nil || wantsBlocks
+        let now = ProcessInfo.processInfo.systemUptime
+        // A cover that is not where the gaps are would lie on the items.
+        let isSettling = wantsBlocks && now < settlesUntil
+        if isNeeded { watcher.refresh(maxAge: isDragging || isSettling ? 0.05 : watcher.followingAge) }
+        // Only a Dock with gaps can be in blocks. They are set apart by the gaps alone: a line in a gap
+        // would be under the cover.
+        let splits = wantsBlocks && watcher.arrangement.contains { $0.hasPrefix("spacer:") && $0.hasSuffix("spacer-tile") }
+        let lines = splits ? [] : drawn
+        // Corners that are rounder than the Dock's own are made at its two ends as well, gaps or not.
+        let corner = model.settings.blockCorner
+        let roundsEnds = wantsBlocks && corner > SorterSettings.blockCorners.lowerBound
+        let covers = splits || roundsEnds
         let shown = isNeeded ? watcher.shownGeometry() : nil
+        if let shown { lastShown = (shown.geometry, now) }
+        // The Dock slides away once the pointer has left it, and gives no sign of that.
+        let isLeaving = shown == nil && watcher.isHiding && lastShown.map { now - $0.at < watcher.slideTime + 0.1 } ?? false
+        cover.update(
+            shown?.geometry ?? (isLeaving ? lastShown?.geometry : nil), edge: watcher.edge, isOn: covers,
+            isNear: shown != nil || isLeaving || watcher.isPointerAtDock || watcher.isHeld,
+            padding: model.settings.blockPadding, roundsEnds: roundsEnds
+        ) { Self.cornerRadius(of: $0, share: corner) }
         // The lines come up with the Dock. It slows down as it arrives.
         if let shown { draw(lines, in: shown.geometry, away: pow(1 - shown.progress, 2)) } else { hide() }
         self.tint(tint, in: shown?.geometry, away: shown.map { pow(1 - $0.progress, 2) } ?? 0)
         let isSliding = shown.map { $0.progress < 1 } ?? false
-        let state = "lines=\(lines.count) geometry=\(watcher.geometry != nil) shown=\(shown != nil) visible=\(window.isVisible)"
+        let state = "lines=\(lines.count) splits=\(splits) geometry=\(watcher.geometry != nil) shown=\(shown != nil) visible=\(window.isVisible)"
         if state != lastState {
             lastState = state
             Self.log.info("\(state, privacy: .public)")
@@ -108,7 +136,8 @@ final class DockLines {
         // The monitor does not hear of the pointer while this app is in front, so the pointer is looked at instead.
         // A colour being picked is followed as well.
         let isWatching = isNeeded && (watcher.isHiding || tint != nil) && NSApp.isActive
-        schedule(after: isSliding || isNear ? 1 / 60 : isWatching ? 1 / 30 : 1, isFast: isNear || isSliding)
+        let isFollowing = isWatching || (covers && (isLeaving || isSettling))
+        schedule(after: isSliding || isNear ? 1 / 60 : isFollowing ? 1 / 30 : 1, isFast: isNear || isSliding)
     }
 
     private func hide() {
@@ -137,14 +166,19 @@ final class DockLines {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.backgroundColor = color.cgColor
-        // The Dock's corners are about this round.
-        layer.cornerRadius = thickness * Self.cornerShare
+        layer.cornerRadius = Self.cornerRadius(of: geometry)
         CATransaction.commit()
         if tintWindow.frame != frame { tintWindow.setFrame(frame, display: false) }
         if !tintWindow.isVisible { tintWindow.orderFrontRegardless() }
     }
 
-    private static let cornerShare = 0.3
+    /// As round as `share` of the Dock's thickness. The Dock's own corners are about as round as the least
+    /// that the blocks can have.
+    private static func cornerRadius(
+        of geometry: DockGeometry, share: CGFloat = SorterSettings.blockCorners.lowerBound
+    ) -> CGFloat {
+        (geometry.side == .bottom ? geometry.bar.height : geometry.bar.width) * share
+    }
 
     /// `away` is how much of the Dock is still beyond the screen's edge, from 0 to 1.
     private func draw(_ lines: [DockModel.Line], in geometry: DockGeometry, away: Double) {

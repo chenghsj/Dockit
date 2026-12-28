@@ -464,6 +464,84 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(try fixture.others == ["Downloads"])
     }
 
+    @Test func blocksBeginAtTheGaps() throws {
+        let fixture = try Fixture(apps + [("com.apple.TV", "TV"), ("com.apple.dt.Xcode", "Xcode")])
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        func blocks() -> [[String]] { model.blocks.map { $0.map(\.id) } }
+        // Thin lines are gaps in the Dock.
+        #expect(blocks() == [["browser"], ["communication"], ["development"], ["entertainment"]])
+        // Nothing in front of a category, or a divider that is an app, leaves it with the one before.
+        model.setSeparator(SpacerStyle.none, before: "communication")
+        model.setSeparator(.divider, before: "development")
+        #expect(blocks() == [["browser", "communication", "development"], ["entertainment"]])
+        model.setSpacer(.divider)
+        #expect(blocks() == [["browser", "communication", "development", "entertainment"]])
+        model.setSeparator(.regular, before: "entertainment")
+        #expect(blocks() == [["browser", "communication", "development"], ["entertainment"]])
+    }
+
+    @Test func blocksAreAllAsFarApart() async throws {
+        let fixture = try Fixture(apps + [("com.apple.TV", "TV"), ("com.apple.dt.Xcode", "Xcode")])
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        let undo = UndoManager()
+        model.undoManager = undo
+        model.setSeparator(.regular, before: "development")
+        model.setSeparator(.divider, before: "entertainment")
+        model.setSeparatesRunning(true)
+        await model.apply()
+        let plain = [
+            "app:com.apple.Safari", "app:com.google.Chrome", "spacer:small-spacer-tile", "app:com.apple.mail",
+            "spacer:spacer-tile", "app:com.apple.dt.Xcode", "spacer:local.docksorter.divider.thin.3", "app:com.apple.TV",
+            "spacer:small-spacer-tile",
+        ]
+        #expect(try fixture.dock == plain)
+        // In blocks, every gap is as wide, the one in front of the running apps too. A line that is an app stays.
+        model.setSplitsDock(true)
+        #expect(model.hasChanges && model.gapHalves(.regular) == 1 && model.gapHalves(.divider) == 2)
+        model.setBlockDistance(.large)
+        #expect(model.gapHalves(.line) == 3 && model.gapHalves(.none) == 0)
+        await model.apply()
+        let wide = ["spacer:spacer-tile", "spacer:small-spacer-tile"]
+        #expect(try fixture.dock == ["app:com.apple.Safari", "app:com.google.Chrome"] + wide + ["app:com.apple.mail"] + wide
+            + ["app:com.apple.dt.Xcode", "spacer:local.docksorter.divider.thin.3", "app:com.apple.TV"] + wide)
+        #expect(!model.hasChanges)
+        // The categories are still told apart in a Dock with such gaps.
+        model.reload(force: true)
+        #expect(!model.hasChanges && model.blocks.map { $0.map(\.id) } == [["browser"], ["communication"], ["development", "entertainment"]])
+        // The distance waits for "apply", and can be taken back.
+        model.setBlockDistance(.medium)
+        #expect(model.hasChanges)
+        undo.undo()
+        #expect(!model.hasChanges && model.settings.blockDistance == .large)
+        // Giving up changes goes back to a Dock in blocks, as its gaps were made for one.
+        model.setSplitsDock(false)
+        #expect(model.hasChanges)
+        model.discardChanges()
+        #expect(model.settings.splitsDock && !model.hasChanges)
+        // How much room the blocks have and how round they are does not touch the Dock.
+        model.setBlockPadding(1)
+        model.setBlockCorner(0)
+        #expect(model.settings.blockPadding == 0.375 && model.settings.blockCorner == 0.3 && !model.hasChanges)
+    }
+
+    @Test func aDockStaysInBlocksWhereItsGapsAreTheSame() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        await model.apply()
+        // Small gaps are what blocks have unless they are set further apart, so nothing waits to be applied.
+        model.setSplitsDock(true)
+        #expect(!model.hasChanges)
+        model.setSplitsDock(false)
+        model.setSpacer(.none)
+        model.setSplitsDock(true)
+        #expect(model.hasChanges)
+        model.discardChanges()
+        #expect(model.settings.splitsDock && model.settings.spacer == .line && !model.hasChanges)
+    }
+
     @Test func eachCategoryCanHaveItsOwnSeparator() async throws {
         let fixture = try Fixture(apps + [("com.apple.TV", "TV")])
         defer { fixture.tearDown() }

@@ -23,8 +23,8 @@ struct ContentView: View {
     let model: DockModel
     @Bindable var state: WindowState
     @Environment(\.undoManager) private var undoManager
-    @State private var showsDividers = false
-    @State private var showsBehavior = false
+    @Environment(\.openSettings) private var openSettings
+    @AppStorage(SettingsPane.key) private var settingsPane = SettingsPane.general
     @State private var confirmsOriginal = false
     @State private var restoring: DockBackup?
     @State private var unused: UnusedFiles?
@@ -98,19 +98,22 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange)) { _ in model.refreshUndoState() }
     }
 
+    private func show(_ pane: SettingsPane) {
+        settingsPane = pane
+        openSettings()
+    }
+
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        // Only what changes the arrangement. Undo and redo are in the Edit menu, automatic sorting in "排列",
-        // and what the app does by itself in its settings.
+        // Only what changes the arrangement, and the ways to the settings that go with it.
+        // Undo and redo are in the Edit menu, and automatic sorting in "排列".
         ToolbarItemGroup {
             Button("新增類別", systemImage: "plus") { state.newCategory() }
                 .help("新增類別（⇧⌘N）")
-            Button("分隔方式", systemImage: "arrow.left.and.right") { showsDividers.toggle() }
-                .popover(isPresented: $showsDividers, arrowEdge: .bottom) { DividerEditor(model: model) }
-                .help("類別之間的分隔方式")
-            Button("Dock 行為", systemImage: "slider.horizontal.3") { showsBehavior.toggle() }
-                .popover(isPresented: $showsBehavior, arrowEdge: .bottom) { BehaviorEditor(model: model) }
-                .help("Dock 是否自動隱藏、出現的時間和動畫速度")
+            Button("分隔方式", systemImage: "arrow.left.and.right") { show(.separators) }
+                .help("類別之間的分隔方式、線的樣式和區塊，在設定裡")
+            Button("Dock 設定", systemImage: "slider.horizontal.3") { show(.dock) }
+                .help("Dock 的底色、是否自動隱藏、出現的時間和動畫速度，在設定裡")
             Menu("備份", systemImage: "clock.arrow.circlepath") {
                 Button("還原到使用這個 app 之前…") { confirmsOriginal = true }
                     .disabled(model.originalBackup == nil)

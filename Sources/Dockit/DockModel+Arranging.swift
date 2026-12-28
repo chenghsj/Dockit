@@ -130,6 +130,34 @@ extension DockModel {
         save()
     }
 
+    func setSplitsDock(_ splits: Bool) {
+        guard splits != settings.splitsDock else { return }
+        settings.splitsDock = splits
+        save()
+    }
+
+    /// The Dock's gaps get another width, which waits for "apply" like any change to them.
+    func setBlockDistance(_ distance: BlockDistance) {
+        guard distance != settings.blockDistance else { return }
+        recordUndo(localized("變更區塊距離"))
+        settings.blockDistance = distance
+        save()
+    }
+
+    func setBlockPadding(_ padding: Double) {
+        let padding = min(max(padding, SorterSettings.blockPaddings.lowerBound), SorterSettings.blockPaddings.upperBound)
+        guard padding != settings.blockPadding else { return }
+        settings.blockPadding = padding
+        save()
+    }
+
+    func setBlockCorner(_ corner: Double) {
+        let corner = min(max(corner, SorterSettings.blockCorners.lowerBound), SorterSettings.blockCorners.upperBound)
+        guard corner != settings.blockCorner else { return }
+        settings.blockCorner = corner
+        save()
+    }
+
     func resetSeparators() {
         guard !settings.separators.isEmpty else { return }
         recordUndo(localized("變更分隔方式"))

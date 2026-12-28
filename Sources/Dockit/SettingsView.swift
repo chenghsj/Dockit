@@ -2,21 +2,39 @@ import DockitCore
 import ServiceManagement
 import SwiftUI
 
-/// What takes effect at once and has nothing to do with the arrangement: the app itself,
-/// and what it adds to the Dock while it runs.
+/// The panes of the Settings window. Every setting is in one of them, by what it is about.
+enum SettingsPane: String {
+    case general, separators, dock, groups
+
+    /// Where the pane to show is kept, so that the main window can open a certain one.
+    static let key = "settingsPane"
+}
+
+/// Everything that can be set: the app itself, what is between the categories, the Dock, and the groups.
+/// Some of it is written to the Dock, which waits for "apply". The bar at the bottom of a pane says when
+/// something does, so that nobody has to know which settings those are.
 struct SettingsView: View {
     let model: DockModel
     let hover: DockHover
     let updater: Updater
+    @AppStorage(SettingsPane.key) private var pane = SettingsPane.general
 
     var body: some View {
-        TabView {
+        TabView(selection: $pane) {
             GeneralSettings(model: model, updater: updater)
                 .tabItem { Label("一般", systemImage: "gearshape") }
-            DockSettings(model: model, hover: hover)
+                .tag(SettingsPane.general)
+            SeparatorSettings(model: model)
+                .tabItem { Label("分隔", systemImage: "arrow.left.and.right") }
+                .tag(SettingsPane.separators)
+            DockSettings(model: model)
                 .tabItem { Label("Dock", systemImage: "dock.rectangle") }
+                .tag(SettingsPane.dock)
+            GroupSettings(model: model, hover: hover)
+                .tabItem { Label("子群組", systemImage: "square.grid.2x2") }
+                .tag(SettingsPane.groups)
         }
-        .frame(width: 460)
+        .frame(width: 520)
     }
 }
 
@@ -34,6 +52,10 @@ private struct GeneralSettings: View {
             Section {
                 Toggle("登入時自動開啟", isOn: Binding { opensAtLogin } set: { setOpensAtLogin($0) })
                 if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
+            } footer: {
+                note(localized("要開著，子群組和分隔細線才有效果。關掉視窗沒關係。"))
+            }
+            Section {
                 Toggle("顯示選單列圖示", isOn: $showsMenuBarIcon)
                 Toggle(isOn: $hidesDockIcon) {
                     Text("不在 Dock 顯示圖示")
@@ -53,8 +75,6 @@ private struct GeneralSettings: View {
                         }
                     }
                 }
-            } footer: {
-                note(localized("要開著，子群組和分隔細線才有效果。關掉視窗沒關係。"))
             }
             Section {
                 Toggle(isOn: Binding { model.settings.leavesDockPlain } set: { model.setLeavesDockPlain($0) }) {
@@ -67,7 +87,7 @@ private struct GeneralSettings: View {
                 Button("檢查更新…") { updater.check() }.disabled(!updater.canCheck)
             }
         }
-        .formStyle(.grouped)
+        .pane(model)
     }
 
     private func setOpensAtLogin(_ isOn: Bool) {
@@ -81,26 +101,14 @@ private struct GeneralSettings: View {
     }
 }
 
-private struct DockSettings: View {
+/// How the groups in the Dock open.
+private struct GroupSettings: View {
     let model: DockModel
     let hover: DockHover
 
     var body: some View {
         Form {
             Section {
-                LabeledContent("Dock 底色") {
-                    HStack {
-                        ColorPicker("Dock 底色", selection: Binding {
-                            Color(nsColor: model.dockTint ?? NSColor.gray.withAlphaComponent(0.5))
-                        } set: { model.setDockTint(NSColor($0)) }, supportsOpacity: true)
-                        .labelsHidden()
-                        Button("不上色") { model.setDockTint(nil) }.disabled(model.dockTint == nil)
-                    }
-                }
-            } footer: {
-                note(localized("顏色和不透明度都在色塊裡調。墊在 Dock 後面，這個 app 開著時才有。"))
-            }
-            Section("子群組") {
                 Toggle("滑鼠移上去就彈出", isOn: Binding { hover.isEnabled } set: { hover.isEnabled = $0 })
                 if hover.isEnabled {
                     LabeledContent("彈出前等待") {
@@ -111,11 +119,13 @@ private struct DockSettings: View {
                                 : String(localized: "\(hover.delay.formatted(.number.precision(.fractionLength(2)))) 秒"))
                                 .monospacedDigit().foregroundStyle(.secondary).frame(width: 56, alignment: .trailing)
                         }
+                        .frame(width: settingsControlWidth)
                     }
                     Toggle("清單開著時 Dock 不收起", isOn: Binding { hover.keepsDock } set: { hover.keepsDock = $0 })
                     if hover.keepsDock, !hover.mayKeepDock {
                         HStack(alignment: .firstTextBaseline) {
                             note(localized("需要系統允許。按「允許…」會打開系統設定的「覆蓋系統與 App 防護」，在那裡按「加入」並選這個 app，再重新打開它。"))
+                            Spacer()
                             Button("允許…") { hover.askToKeepDock() }.controlSize(.small)
                         }
                         Text(Bundle.main.bundlePath).font(.caption2).foregroundStyle(.tertiary).textSelection(.enabled)
@@ -124,11 +134,52 @@ private struct DockSettings: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .pane(model)
         .onAppear { hover.checkPermission() }
     }
 }
 
-private func note(_ text: String) -> some View {
+/// Sliders and what is as wide as one are all this wide, so that they line up down a pane.
+let settingsControlWidth: CGFloat = 220
+
+extension View {
+    /// A pane of the Settings window: as high as what is in it, with what waits for "apply" below.
+    func pane(_ model: DockModel) -> some View {
+        VStack(spacing: 0) {
+            formStyle(.grouped).fixedSize(horizontal: false, vertical: true)
+            PendingBar(model: model)
+        }
+    }
+}
+
+/// Says that something waits to be written to the Dock, and writes it. The main window does the same,
+/// but a setting is changed here.
+private struct PendingBar: View {
+    let model: DockModel
+
+    var body: some View {
+        if model.hasChanges || model.isApplying {
+            Divider()
+            HStack(spacing: 10) {
+                if case .failure(let text) = model.status {
+                    Label(text, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                } else {
+                    let count = model.changeCount
+                    Text("有 \(count) 處尚未套用").foregroundStyle(.secondary).contentTransition(.numericText())
+                }
+                Spacer()
+                Button("放棄變更") { model.discardChanges() }.disabled(!model.canDiscard)
+                Button("套用到 Dock") { Task { await model.apply() } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!model.canApply)
+            }
+            .font(.callout)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+        }
+    }
+}
+
+func note(_ text: String) -> some View {
     Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 }

@@ -75,6 +75,21 @@ private func divider(_ index: Int) -> DockSection.Gap {
             == ["app:a", "app:b", "spacer:local.docksorter.divider.thin.2", "app:c", "spacer:small-spacer-tile", "app:d"])
     }
 
+    @Test func wideGapsAreSeveralSideBySide() {
+        let tiles = DockTile.tiles(from: ["a", "b", "c"].map { app($0, $0) })
+        let gaps: [DockSection.Gap] = [.none, .blank(halves: 3), .blank(halves: 2)]
+        let apps = DockLayout.compose(zip(gaps, tiles).map { DockSection(gap: $0, tiles: [$1]) }, trailingGap: 3)
+        #expect(DockLayout.signature(apps) == [
+            "app:a", "spacer:spacer-tile", "spacer:small-spacer-tile", "app:b", "spacer:spacer-tile", "app:c",
+            "spacer:spacer-tile", "spacer:small-spacer-tile",
+        ])
+        #expect(BlockDistance.allCases.map(\.halves) == [1, 2, 3])
+        // They set apart no more than one gap does, and the last one still closes nothing.
+        #expect(DockContents(apps: apps).sections(folders: URL(fileURLWithPath: "/none")) == [["a"], ["b"], ["c"]])
+        #expect(DockContents(apps: apps).entries.last?.isGap == true)
+        #expect(DockLayout.compose([DockSection(gap: .small, tiles: tiles)], trailingGap: 0).count == 3)
+    }
+
     @Test func composeKeepsOriginalTileData() {
         let original = app("a", "A")
         let result = DockLayout.compose([DockSection(gap: .regular, tiles: DockTile.tiles(from: [original]))])
@@ -210,8 +225,17 @@ private var downloads: [String: Any] {
         settings.groups = [AppGroup(name: "G", category: "ai")]
         settings.grouped = ["a": settings.groups[0].id]
         settings.separators = ["ai": .none]
+        settings.splitsDock = true
+        settings.blockDistance = .large
+        settings.blockPadding = 0.3
+        settings.blockCorner = 0.45
         try storage.save(settings)
         #expect(storage.loadSettings() == settings)
+        // Going back to an earlier arrangement leaves what does not wait for "apply" as it is.
+        // The Dock's gaps depend on whether it is in blocks and how far they are apart, so those do wait.
+        let kept = SorterSettings().keepingPreferences(of: settings)
+        #expect(kept.blockPadding == 0.3 && kept.blockCorner == 0.45)
+        #expect(!kept.splitsDock && kept.blockDistance == .small)
     }
 }
 

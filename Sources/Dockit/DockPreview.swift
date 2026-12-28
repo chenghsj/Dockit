@@ -3,6 +3,7 @@ import DockitCore
 import SwiftUI
 
 /// The whole Dock as it will look: Finder, the apps, then folders and the Trash.
+/// In one piece, or in blocks when the app makes the Dock look that way.
 struct DockPreview: View {
     let model: DockModel
     let state: WindowState
@@ -11,6 +12,9 @@ struct DockPreview: View {
     private static let trash = NSImage(named: NSImage.trashEmptyName) ?? NSImage()
 
     @Environment(\.displayScale) private var displayScale
+
+    /// Whether the Dock is in blocks, which it only is with the permission to record the screen.
+    private var isSplit: Bool { model.settings.splitsDock && DockCover.isAllowed }
 
     /// Drawn for exactly this size. Scaled down from a larger picture, a thin line turns into a faint blur,
     /// and changes to its color or thickness can hardly be seen.
@@ -26,14 +30,16 @@ struct DockPreview: View {
     private func gap(before category: DockCategory, size: CGFloat) -> some View {
         if category.id != model.expandedCategories.first?.id {
             GapButton(model: model, category: category, height: size) {
-                switch model.separator(before: category.id) {
+                let style = model.separator(before: category.id)
+                switch style {
                 // Still wide enough to be clicked.
                 case .none: Color.clear.frame(width: 6, height: size)
-                case .small: Color.clear.frame(width: max(size / 2 - 4, 6), height: size)
-                case .regular: Color.clear.frame(width: size - 4, height: size)
-                case .line:
+                // No line is drawn between blocks.
+                case .line where !isSplit:
                     Image(nsImage: dividerImage(before: category, size: size))
-                        .resizable().frame(width: size, height: size).frame(width: max(size / 2 - 4, 6)).accessibilityHidden(true)
+                        .resizable().frame(width: size, height: size)
+                        .frame(width: blank(model.gapHalves(style), size: size)).accessibilityHidden(true)
+                case .small, .regular, .line: Color.clear.frame(width: blank(model.gapHalves(style), size: size), height: size)
                 case .divider:
                     // The real icon, which fills a whole place in the Dock.
                     Image(nsImage: dividerImage(before: category, size: size))
@@ -42,6 +48,9 @@ struct DockPreview: View {
             }
         }
     }
+
+    /// How wide a gap of so many halves of an item is here, where items have room between them.
+    private func blank(_ halves: Int, size: CGFloat) -> CGFloat { max(size * CGFloat(halves) / 2 - 4, 6) }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -70,54 +79,101 @@ struct DockPreview: View {
     }
 
     private func strip(size: CGFloat) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            icon(Self.finder, localized("Finder（固定在最左邊）"), size)
-            HStack(alignment: .top, spacing: 4) {
-                ForEach(model.expandedCategories) { category in
-                    gap(before: category, size: size)
-                    underlined(category) {
-                        ForEach(model.items(in: category.id)) { item in
-                            switch item {
-                            case .tile(let tile): app(tile, size)
-                            case .group(let group):
-                                let members = model.tiles(in: group)
-                                if let first = members.first {
-                                    icon(model.icon(for: group, in: category), String(localized: "\(group.name)（子群組）"), size)
-                                        .overlay { ring(members.contains { model.selection.contains($0.id) }, size) }
-                                        .onTapGesture {
-                                            // Its apps, which are what can be selected.
-                                            model.selection = Set(members.map(\.id))
-                                            model.selectionAnchor = first.id
-                                            state.geometry.showCell(first.id)
-                                        }
-                                }
-                            }
+        let blocks = isSplit ? model.blocks : [model.expandedCategories]
+        // The gap in front of the running apps sets them apart, with all that follows them.
+        let endsApart = isSplit && model.settings.separatesRunning
+        return HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, categories in
+                // Between two blocks, where the Dock is not seen. What the blocks take more at their ends, it has less.
+                if index > 0, let first = categories.first {
+                    gap(before: first, size: size).padding(.top, 8).padding(.horizontal, 6 - blockEnd)
+                }
+                let isLast = index == blocks.count - 1 && !endsApart
+                bar(isFirst: index == 0, isLast: isLast, size: size) {
+                    if index == 0 { icon(Self.finder, localized("Finder（固定在最左邊）"), size) }
+                    HStack(alignment: .top, spacing: 4) {
+                        ForEach(categories) { category in
+                            if category.id != categories.first?.id { gap(before: category, size: size) }
+                            icons(of: category, size: size)
                         }
+                    }
+                    if isLast { rest(size: size) }
+                }
+            }
+            if endsApart {
+                Color.clear.frame(width: blank(model.gapHalves(.line), size: size), height: size)
+                    .padding(.horizontal, 6 - blockEnd)
+                bar(isFirst: false, isLast: true, size: size) { rest(size: size) }
+            }
+        }
+    }
+
+    /// The room a block has beyond its items where the Dock is cut: more of it leaves less of the gap open.
+    private var blockEnd: CGFloat { 3 + 16 * model.settings.blockPadding }
+
+    /// How round the corners of a bar that is `height` high are: as in a Dock in one piece, or up to
+    /// half circles for blocks.
+    private func corner(height: CGFloat) -> CGFloat {
+        let corners = SorterSettings.blockCorners
+        let extra = isSplit ? (model.settings.blockCorner - corners.lowerBound) / (corners.upperBound - corners.lowerBound) : 0
+        return 18 + max(height / 2 - 18, 0) * extra
+    }
+
+    /// A piece of the Dock's bar with `items` on it. The ends of the Dock have more room than those of a block inside it.
+    private func bar(isFirst: Bool, isLast: Bool, size: CGFloat, @ViewBuilder items: () -> some View) -> some View {
+        let corner = corner(height: size + 27)
+        return HStack(alignment: .top, spacing: 8) { items() }
+            // As high as with the line under a category, which not every block has.
+            .frame(minHeight: size + 11, alignment: .top)
+            .padding(.leading, isFirst ? 12 : blockEnd)
+            .padding(.trailing, isLast ? 12 : blockEnd)
+            .padding(.vertical, 8)
+            .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: corner))
+            // Behind the bar, like the colour behind the real Dock.
+            .background(Color(nsColor: model.dockTint ?? .clear), in: .rect(cornerRadius: corner))
+    }
+
+    private func icons(of category: DockCategory, size: CGFloat) -> some View {
+        underlined(category) {
+            ForEach(model.items(in: category.id)) { item in
+                switch item {
+                case .tile(let tile): app(tile, size)
+                case .group(let group):
+                    let members = model.tiles(in: group)
+                    if let first = members.first {
+                        icon(model.icon(for: group, in: category), String(localized: "\(group.name)（子群組）"), size)
+                            .overlay { ring(members.contains { model.selection.contains($0.id) }, size) }
+                            .onTapGesture {
+                                // Its apps, which are what can be selected.
+                                model.selection = Set(members.map(\.id))
+                                model.selectionAnchor = first.id
+                                state.geometry.showCell(first.id)
+                            }
                     }
                 }
             }
-            if model.settings.separatesRunning {
-                line(size).opacity(0.6)
-                RoundedRectangle(cornerRadius: size * 0.22)
-                    .strokeBorder(.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                    .frame(width: size * 0.8, height: size * 0.8).frame(width: size, height: size)
-                    .help("開著但沒有固定在 Dock 上的 app 會出現在這裡")
-            }
-            line(size)
-            ForEach(model.collapsedCategories) { category in
-                underlined(category) {
-                    icon(model.folderIcon(for: category), String(localized: "\(category.name)（資料夾）"), size)
-                        .onTapGesture { state.info = (category.id, .preview) }
-                }
-            }
-            ForEach(model.others) { tile in icon(model.icon(for: tile), tile.label, size) }
-            icon(Self.trash, localized("垃圾桶"), size)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 18))
-        // Behind the bar, like the colour behind the real Dock.
-        .background(Color(nsColor: model.dockTint ?? .clear), in: .rect(cornerRadius: 18))
+    }
+
+    /// What comes after the apps: the running ones without a place of their own, folders and the Trash.
+    @ViewBuilder
+    private func rest(size: CGFloat) -> some View {
+        if model.settings.separatesRunning {
+            if !isSplit { line(size).opacity(0.6) }
+            RoundedRectangle(cornerRadius: size * 0.22)
+                .strokeBorder(.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                .frame(width: size * 0.8, height: size * 0.8).frame(width: size, height: size)
+                .help("開著但沒有固定在 Dock 上的 app 會出現在這裡")
+        }
+        line(size)
+        ForEach(model.collapsedCategories) { category in
+            underlined(category) {
+                icon(model.folderIcon(for: category), String(localized: "\(category.name)（資料夾）"), size)
+                    .onTapGesture { state.info = (category.id, .preview) }
+            }
+        }
+        ForEach(model.others) { tile in icon(model.icon(for: tile), tile.label, size) }
+        icon(Self.trash, localized("垃圾桶"), size)
     }
 
     private func icon(_ image: NSImage, _ name: String, _ size: CGFloat) -> some View {

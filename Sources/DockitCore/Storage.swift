@@ -20,6 +20,18 @@ public struct SorterSettings: Codable, Equatable {
     /// A colour behind the Dock, as six hexadecimal digits, and how much of it shows. Nil leaves the Dock as it is.
     public var dockColor: String?
     public var dockOpacity = 0.5
+    /// Whether the Dock is made to look like separate blocks, one for each run of items between two gaps.
+    /// Its gaps are then all as wide as `blockDistance` says.
+    public var splitsDock = false
+    public var blockDistance = BlockDistance.small
+    /// How far a block reaches beyond its items where the Dock is cut, as a share of a small gap.
+    /// It is the same whatever the distance between the blocks.
+    public var blockPadding = 0.185
+    public static let blockPaddings = 0.0...0.375
+    /// How round the corners of the blocks are, as a share of the Dock's thickness: from about as round
+    /// as the Dock's own, which cannot be made less round, to ends that are half circles.
+    public var blockCorner = 0.3
+    public static let blockCorners = 0.3...0.5
 
     public init() {}
 
@@ -38,15 +50,22 @@ public struct SorterSettings: Codable, Equatable {
         leavesDockPlain = try values.decodeIfPresent(Bool.self, forKey: .leavesDockPlain) ?? leavesDockPlain
         dockColor = try values.decodeIfPresent(String.self, forKey: .dockColor)
         dockOpacity = try values.decodeIfPresent(Double.self, forKey: .dockOpacity) ?? dockOpacity
+        splitsDock = try values.decodeIfPresent(Bool.self, forKey: .splitsDock) ?? splitsDock
+        blockDistance = try values.decodeIfPresent(BlockDistance.self, forKey: .blockDistance) ?? blockDistance
+        blockPadding = try values.decodeIfPresent(Double.self, forKey: .blockPadding) ?? blockPadding
+        blockCorner = try values.decodeIfPresent(Double.self, forKey: .blockCorner) ?? blockCorner
     }
 
     /// These settings, with what does not wait for "apply" taken from `current`:
     /// going back to an earlier arrangement leaves such choices alone.
+    /// Whether the Dock is in blocks is not among them, as its gaps may depend on that.
     public func keepingPreferences(of current: SorterSettings) -> SorterSettings {
         var settings = self
         settings.leavesDockPlain = current.leavesDockPlain
         settings.dockColor = current.dockColor
         settings.dockOpacity = current.dockOpacity
+        settings.blockPadding = current.blockPadding
+        settings.blockCorner = current.blockCorner
         return settings
     }
 

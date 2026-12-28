@@ -5,10 +5,10 @@ import DockitCore
 extension DockModel {
     private var sections: [DockSection] {
         expandedCategories.enumerated().map { index, category in
-            let gap: DockSection.Gap = switch separator(before: category.id) {
+            let style = separator(before: category.id)
+            let gap: DockSection.Gap = switch style {
             case .none: .none
-            case .small, .line: .small
-            case .regular: .regular
+            case .small, .line, .regular: .blank(halves: gapHalves(style))
             case .divider:
                 .divider(DockDivider(index: index, style: settings.dividerStyle, before: category, in: storage.dividerDirectory))
             }
@@ -22,6 +22,18 @@ extension DockModel {
                                             in: storage.folderDirectory))
                 }
             })
+        }
+    }
+
+    /// How many halves of an item the gap for a kind of separator takes in the Dock.
+    /// In a Dock in blocks all gaps are as wide, so that the blocks are as far apart.
+    func gapHalves(_ style: SpacerStyle) -> Int {
+        let between = settings.splitsDock ? settings.blockDistance.halves : nil
+        return switch style {
+        case .none: 0
+        case .small, .line: between ?? 1
+        case .regular: between ?? 2
+        case .divider: 2
         }
     }
 
@@ -46,7 +58,22 @@ extension DockModel {
         return drawnLines
     }
 
-    private var arrangedApps: [[String: Any]] { DockLayout.compose(sections, trailingGap: settings.separatesRunning) }
+    /// The categories that are in one block together when the Dock is in blocks. A new block begins wherever
+    /// the Dock has a gap in front of a category: a divider that is an app, and no divider at all, are no gap.
+    var blocks: [[DockCategory]] {
+        expandedCategories.reduce(into: [[]]) { blocks, category in
+            let isApart = switch separator(before: category.id) {
+            case .small, .regular, .line: true
+            case .none, .divider: false
+            }
+            if isApart, !blocks[blocks.count - 1].isEmpty { blocks.append([]) }
+            blocks[blocks.count - 1].append(category)
+        }
+    }
+
+    private var arrangedApps: [[String: Any]] {
+        DockLayout.compose(sections, trailingGap: settings.separatesRunning ? gapHalves(.line) : 0)
+    }
 
     private var folders: [DockFolder] { collapsedCategories.map(folder) }
 
@@ -94,15 +121,25 @@ extension DockModel {
         guard canDiscard, let applied = appliedSettings, let contents = try? preferences.read() else { return }
         endRenaming()
         recordUndo(localized("放棄變更"))
+        let splits = settings.splitsDock
         settings = applied.keepingPreferences(of: settings)
         timing = dockTiming
         tiles = contents.tiles(folders: storage.folderDirectory)
         gatherGroups()
         classify()
+        keepSplitting(splits)
         rebuildPool()
         selection = []
         save()
         status = nil
+    }
+
+    /// Whether the Dock is in blocks does not wait for "apply" either, and stays as it was chosen
+    /// wherever the Dock's gaps are the same both ways.
+    private func keepSplitting(_ splits: Bool) {
+        guard splits != settings.splitsDock, !hasChanges else { return }
+        settings.splitsDock = splits
+        if hasChanges { settings.splitsDock = !splits }
     }
 
     func icon(for tile: DockTile) -> NSImage {
@@ -260,9 +297,11 @@ extension DockModel {
             guard case .success = status else { return }
             if let kept = contents.settings {
                 // The arrangement that went with that Dock, so that nothing here waits to be applied again.
+                let splits = settings.splitsDock
                 settings = kept.keepingPreferences(of: settings)
                 gatherGroups()
                 classify()
+                keepSplitting(splits)
                 save()
             } else if hasChanges {
                 // An earlier backup, without the arrangement that went with it. The Dock is now one that no settings

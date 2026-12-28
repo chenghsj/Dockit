@@ -53,6 +53,20 @@ public enum SpacerStyle: String, Codable, CaseIterable, Sendable {
     case none, small, regular, divider, line
 }
 
+/// How far apart the blocks of a Dock in blocks are. The Dock's gaps only come in halves of an item.
+public enum BlockDistance: String, Codable, CaseIterable, Sendable {
+    case small, medium, large
+
+    /// The width of the gap between two blocks, in halves of an item.
+    public var halves: Int {
+        switch self {
+        case .small: 1
+        case .medium: 2
+        case .large: 3
+        }
+    }
+}
+
 /// The Dock has no divider of its own, so each one is a tiny app whose icon is a line.
 /// Every divider needs its own app, since the Dock treats equal apps as the same item.
 public struct DockDivider {
@@ -88,7 +102,11 @@ public struct DockDivider {
 /// Apps that go together in the Dock, and what separates them from the ones before.
 public struct DockSection {
     public enum Gap {
-        case none, small, regular, divider(DockDivider)
+        /// `blank` is an empty place as wide as so many halves of an item.
+        case none, blank(halves: Int), divider(DockDivider)
+
+        public static var small: Gap { .blank(halves: 1) }
+        public static var regular: Gap { .blank(halves: 2) }
     }
 
     /// One place in the Dock: an app, or a group of them.
@@ -131,22 +149,28 @@ public struct DockSection {
 
 public enum DockLayout {
     /// Joins the sections in order, with gaps only between those that contain apps.
-    /// With `trailingGap`, a small gap follows the last app. Running apps without a place of their own come after it.
-    public static func compose(_ sections: [DockSection], trailingGap: Bool = false) -> [[String: Any]] {
+    /// With `trailingGap`, a gap of so many halves of an item follows the last app.
+    /// Running apps without a place of their own come after it.
+    public static func compose(_ sections: [DockSection], trailingGap: Int = 0) -> [[String: Any]] {
         var result: [[String: Any]] = []
         for section in sections where !section.items.isEmpty {
             if !result.isEmpty {
                 switch section.gap {
                 case .none: break
-                case .small: result.append(blank("small-spacer-tile"))
-                case .regular: result.append(blank("spacer-tile"))
+                case .blank(let halves): result += blanks(halves: halves)
                 case .divider(let divider): result.append(divider.tile)
                 }
             }
             result += section.items.map(\.raw)
         }
-        if trailingGap, !result.isEmpty { result.append(blank("small-spacer-tile")) }
+        if !result.isEmpty { result += blanks(halves: trailingGap) }
         return result
+    }
+
+    /// The Dock has gaps as wide as an item and half as wide. Wider ones are several side by side,
+    /// with the half one last.
+    private static func blanks(halves: Int) -> [[String: Any]] {
+        (0..<max(halves, 0) / 2).map { _ in blank("spacer-tile") } + (halves % 2 == 1 ? [blank("small-spacer-tile")] : [])
     }
 
     private static func blank(_ type: String) -> [String: Any] {

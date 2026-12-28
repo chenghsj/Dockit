@@ -121,9 +121,14 @@ extension DockGeometry {
             guard case .item(let url?) = place.kind else { return nil }
             return Item(url: url, frame: rect(place.start, place.length, from: 0, depth: thickness + 5))
         }
+        spaces = Self.joined(measure.places.filter { $0.kind == .spacer }.map {
+            rect($0.start, $0.length, from: 0, depth: thickness + 5)
+        })
         // The last gap among the apps, which are in front of the Dock's own line.
-        let apps = measure.places.prefix { $0.kind != .separator }
-        runningGap = endsWithGap ? apps.last { $0.kind == .spacer }.map { $0.start + $0.length / 2 } : nil
+        let apps = Array(measure.places.prefix { $0.kind != .separator })
+        let gap = apps.lastIndex { $0.kind == .spacer }.map { last in apps[...last].reversed().prefix { $0.kind == .spacer } } ?? []
+        let ends = gap.flatMap { [$0.start, $0.start + $0.length] }
+        runningGap = endsWithGap ? ends.min().flatMap { start in ends.max().map { (start + $0) / 2 } } : nil
     }
 
     /// The middle of the room between two neighbours along the Dock.
