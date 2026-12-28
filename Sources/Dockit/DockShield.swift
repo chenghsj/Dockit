@@ -18,7 +18,7 @@ final class DockShield {
     nonisolated fileprivate static let exited: UInt32 = 9
 
     /// What the thread that changes the events goes by.
-    fileprivate final class Rules: @unchecked Sendable {
+    final class Rules: @unchecked Sendable {
         private let lock = NSLock()
         private var areas: [CGRect] = []
         private var band: CGRect?
@@ -43,6 +43,14 @@ final class DockShield {
                 return true
             }
         }
+    }
+
+    /// Runs on the thread of its own. Written where it is used, it would belong to the main thread like the rest
+    /// of this class, and Swift ends the app when such code runs on another one.
+    nonisolated static let hear: CGEventTapCallBack = { _, type, event, rules in
+        guard let rules else { return Unmanaged.passUnretained(event) }
+        let passes = Unmanaged<Rules>.fromOpaque(rules).takeUnretainedValue().passes(event, of: type)
+        return passes ? Unmanaged.passUnretained(event) : nil
     }
 
     private let rules = Rules()
@@ -110,11 +118,7 @@ final class DockShield {
         let events = CGEventMask(1 << CGEventType.mouseMoved.rawValue) | CGEventMask(1 << DockShield.exited)
         guard let tap = CGEvent.tapCreateForPid(
             pid: dock, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: events,
-            callback: { _, type, event, rules in
-                guard let rules else { return Unmanaged.passUnretained(event) }
-                let passes = Unmanaged<Rules>.fromOpaque(rules).takeUnretainedValue().passes(event, of: type)
-                return passes ? Unmanaged.passUnretained(event) : nil
-            },
+            callback: Self.hear,
             userInfo: Unmanaged.passUnretained(rules).toOpaque()
         ) else { return false }
         CGEvent.tapEnable(tap: tap, enable: false)
