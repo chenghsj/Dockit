@@ -143,7 +143,6 @@
 "小間隔" = "Small Gap";
 "大間隔" = "Large Gap";
 "無" = "None";
-"無法打開「%@」：%@" = "Could not open “%@”: %@";
 "無法建立分隔線或資料夾，Dock 沒有變更：%@" = "Could not make the dividers or folders. The Dock was not changed: %@";
 "已套用到 Dock。" = "Applied to the Dock.";
 "已還原 Dock。" = "The Dock was restored.";

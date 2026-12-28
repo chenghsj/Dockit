@@ -57,25 +57,14 @@ struct DockitApp: App {
     }
 }
 
-/// Opens apps by category, in the order of the Dock, and brings back the window.
-/// What is a setting is left to the Settings window.
+/// Brings back the window and writes what waits to the Dock. Apps are opened from the Dock itself,
+/// and what is a setting is left to the Settings window.
 private struct MenuBarMenu: View {
     let model: DockModel
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        ForEach(model.expandedCategories + model.collapsedCategories) { category in
-            Menu {
-                openers(model.looseTiles(in: category.id))
-                ForEach(model.groups(in: category.id)) { group in
-                    Menu(group.name) { openers(model.tiles(in: group)) }
-                }
-            } label: {
-                Label(category.name, systemImage: category.symbol)
-            }
-        }
-        Divider()
         Button("打開 Dockit") {
             openWindow(id: "main")
             AppDelegate.showWindowed()
@@ -88,21 +77,6 @@ private struct MenuBarMenu: View {
         }
         Divider()
         Button("結束") { NSApp.terminate(nil) }
-    }
-
-    private func openers(_ tiles: [DockTile]) -> some View {
-        ForEach(tiles) { tile in
-            Button { model.open(tile) } label: {
-                Label { Text(tile.label) } icon: { Image(nsImage: menuIcon(for: tile)) }
-            }
-        }
-    }
-
-    /// Menus show images at their full size.
-    private func menuIcon(for tile: DockTile) -> NSImage {
-        let icon = model.icon(for: tile).copy() as? NSImage ?? NSImage()
-        icon.size = NSSize(width: 18, height: 18)
-        return icon
     }
 }
 

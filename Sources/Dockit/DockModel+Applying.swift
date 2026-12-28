@@ -173,15 +173,6 @@ extension DockModel {
         HelperApps.folderIcon(group.tiles.map(icon), color: color, background: group.background)
     }
 
-    func open(_ tile: DockTile) {
-        guard let url = tile.url else { return }
-        let name = tile.label
-        NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, error in
-            guard let message = error?.localizedDescription else { return }
-            Task { @MainActor in self.status = .failure(String(localized: "無法打開「\(name)」：\(message)")) }
-        }
-    }
-
     // MARK: Writing
 
     func apply(backsUp: Bool = true) async {
