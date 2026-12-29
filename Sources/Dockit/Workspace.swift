@@ -14,6 +14,14 @@ struct Workspace: View {
     @State private var escapeMonitor: Any?
     @State private var keyMonitor: Any?
     @GestureState private var isPressed = false
+    @AppStorage("libraryWidth") private var libraryWidth = Workspace.standardLibraryWidth
+    @State private var widthBeforeResize: Double?
+
+    private static let standardLibraryWidth = 236.0
+    /// Two icons side by side at the least.
+    private static let libraryWidths = 180.0...560.0
+    /// What the categories keep, however wide the other side is asked to be.
+    private static let boardMinWidth = 420.0
 
     var geometry: WorkspaceGeometry { state.geometry }
 
@@ -26,16 +34,23 @@ struct Workspace: View {
                 }
                 ScrollView {
                     CategoryBoard(model: model, geometry: geometry, drag: drag, state: state)
-                        .background(ScrollViewFinder { geometry.boardScrollView = $0 })
+                        .background(ScrollViewFinder {
+                            geometry.boardScrollView = $0
+                            // Not while the views are being updated.
+                            Task { state.showAwaited() }
+                        })
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WorkspaceGeometry.root)) } action: {
                     geometry.boardPane = $0
                 }
                 .overlay(alignment: .bottom) { selectionBar }
             }
-            Divider()
+            .frame(minWidth: Self.boardMinWidth)
+            Divider().overlay { libraryResizer }
+            // Asked first for its width, so that a narrow window takes from here and not from the categories.
             AppLibrary(model: model, geometry: geometry, drag: drag, search: $search)
-                .frame(width: 236)
+                .frame(minWidth: Self.libraryWidths.lowerBound, maxWidth: max(libraryWidth, Self.libraryWidths.lowerBound))
+                .layoutPriority(1)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WorkspaceGeometry.root)) } action: {
                     geometry.libraryPane = $0
                 }
@@ -61,6 +76,29 @@ struct Workspace: View {
                 try? await Task.sleep(for: .milliseconds(16))
             }
         }
+    }
+
+    /// The line between the two sides, with some room around it to take hold of. Dragging it changes how
+    /// wide the other apps are, and two clicks give the usual width back.
+    private var libraryResizer: some View {
+        Color.clear
+            .frame(width: 9)
+            .contentShape(.rect)
+            .resizePointer()
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .named(WorkspaceGeometry.root))
+                    .onChanged { value in
+                        // From what shows, which is less than what was asked for in a narrow window.
+                        let start = widthBeforeResize ?? geometry.libraryPane.width
+                        widthBeforeResize = start
+                        let room = geometry.boardPane.width + geometry.libraryPane.width - Self.boardMinWidth
+                        let most = max(Self.libraryWidths.lowerBound, min(Self.libraryWidths.upperBound, room))
+                        libraryWidth = min(max(start - value.translation.width, Self.libraryWidths.lowerBound), most)
+                    }
+                    .onEnded { _ in widthBeforeResize = nil }
+            )
+            .onTapGesture(count: 2) { withAnimation(.snappy(duration: 0.2)) { libraryWidth = Self.standardLibraryWidth } }
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -372,5 +410,17 @@ private struct SelectionBar: View {
         .background(.regularMaterial, in: .capsule)
         .overlay { Capsule().strokeBorder(.primary.opacity(0.12)) }
         .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+    }
+}
+
+private extension View {
+    /// The pointer for moving a line between two columns.
+    @ViewBuilder
+    func resizePointer() -> some View {
+        if #available(macOS 15, *) {
+            pointerStyle(.columnResize)
+        } else {
+            onHover { $0 ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+        }
     }
 }

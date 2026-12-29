@@ -249,8 +249,17 @@ final class DockModel {
     var expandedCategories: [DockCategory] { filledCategories.filter { !settings.collapsed.contains($0.id) } }
     var collapsedCategories: [DockCategory] { filledCategories.filter { settings.collapsed.contains($0.id) } }
 
-    /// What goes in front of a category, unless it comes first.
-    func separator(before categoryID: String) -> SpacerStyle { settings.separators[categoryID] ?? settings.spacer }
+    /// What goes in front of a category. In front of the first one, after the Finder, that is nothing
+    /// unless chosen: it does not follow what goes between categories.
+    func separator(before categoryID: String) -> SpacerStyle {
+        separator(before: categoryID, isFirst: categoryID == expandedCategories.first?.id)
+    }
+
+    /// For where it is known already whether the category comes first.
+    func separator(before categoryID: String, isFirst: Bool) -> SpacerStyle {
+        isFirst ? settings.currentSeparators[SorterSettings.afterFinder] ?? .none
+            : settings.currentSeparators[categoryID] ?? settings.currentSpacer
+    }
 
     /// Without `force`, keeps pending changes unless the Dock itself has changed.
     /// `isOwnChange` is for a Dock that was just written from here, a backup for one: where its apps are
@@ -300,7 +309,7 @@ final class DockModel {
     private func adoptPlaces(in sections: [[String]], of categories: [DockCategory]) -> Bool {
         // Without something between two categories there is no telling where one ends.
         guard sections.count == categories.count,
-              categories.dropFirst().allSatisfy({ separator(before: $0.id) != .none }) else { return false }
+              categories.dropFirst().allSatisfy({ separator(before: $0.id, isFirst: false) != .none }) else { return false }
         let known = Dictionary(tiles.map { ($0.key, placement[$0.id]) }, uniquingKeysWith: { first, _ in first })
         var moved = false
         for (category, keys) in zip(categories, sections) {

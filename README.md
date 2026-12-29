@@ -1,107 +1,47 @@
 # Dockit
 
-把 macOS Dock 上的 app 依類別排好，類別之間加上分隔線或間隔。改的是系統內建的 Dock，不是另一個替代品。
+English · [繁體中文](README.zh-Hant.md) · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md)
 
-## 使用
+Sorts the apps in your macOS Dock into categories, with lines or gaps between them.
+It arranges the Dock that comes with macOS and does not replace it.
 
-1. 打開 app，Dock 上的 app 會自動分好類。
-2. 把 app 拖到其他類別，或在 app 上按右鍵選「移到」。抓住類別標題拖曳可以移動整個類別。
-   拖曳時會即時預覽結果，按 Esc 取消。
-   調整錯了用 ⌘Z、⇧⌘Z 還原與重做。
-3. 上方預覽滿意後，按「套用到 Dock」（⌘S）。Dock 會重新啟動一下。
-   預覽下方會寫有幾處還沒套用，旁邊的「放棄變更」（⌘R）回到目前 Dock 的樣子。
-   套用後反悔，按視窗底部的「退回這次套用」，Dock 和視窗裡的排列會一起回到套用前。
-   還沒套用的排列在結束 app 後仍會留著。
+![The main window: a preview of the Dock, the categories and the apps that are not in the Dock](docs/screenshots/arrange.png)
 
-一次處理多個 app：點一下選取，按住 ⌘ 或 ⇧ 加選，⌘A 選整個類別。拖其中一個，其他的會跟著走；
-視窗下方的選取列、右鍵選單和選單列的「排列」都是對整批下指令，只算一步還原。
-方向鍵移動選取，⌫ 從 Dock 移除，⌘[ 和 ⌘] 在類別裡往前、往後移，⌘G 合成子群組，Esc 取消選取。
+## What it does
 
-類別裡還可以再分子群組：把 app 拖到另一個 app 的圖示上停一下（外框亮起）再放開，就會合成一組，接著輸入名稱。
-沒有停就放開，則是排到它旁邊。也可以先選好幾個 app 再按 ⌘G。app 可以拖進拖出，
-抓住子群組標題可以整組拖到別的類別，按兩下標題重新命名，解散則在標題旁的選單裡。只有一層，子群組裡不能再放子群組。
-子群組可以排在類別裡的任何位置：抓住標題拖到某個 app 的前面，或把 app 拖到子群組的前後，Dock 上的順序就跟著變。
-子群組在 Dock 上只佔一格，滑鼠移上去就會彈出裡面的 app，移開就關閉。Dockit要開著才有效（只留選單列圖示也可以），
-沒開時改用點擊打開。
-子群組圖示的底色可以在標題旁的選單「圖示底色」裡改（跟隨類別、透明、白、灰、深灰、黑或任一類別顏色），「底色不透明度」可以再調淡，改完要再套用一次。
-Dock 設成自動隱藏時，清單開著的期間 Dock 可以不收起（設定 ›「Dock」裡的「清單開著時 Dock 不收起」）。
-這需要在「系統設定 › 隱私權與安全性 › 覆蓋系統與 App 防護」（舊版 macOS 是「輔助使用」）按「加入」選 Dockit；沒有允許時 Dock 會照常收起，清單仍然留著可以點。
-收合類別後，子群組則是資料夾裡的資料夾，選單列的選單也會分層。
-macOS 會把執行中但沒有自己位置的 app 另外顯示在 Dock 上，所以子群組裡的 app 執行時仍會多出一個圖示。
+- **Categories**: apps are sorted when you first open it. Drag apps and categories around, look at the preview, then press **Apply to Dock**.
+- **Separators**: a thin line, a wide line or a gap in three widths, for the whole Dock or one place at a time.
+- **Blocks**: the Dock breaks at its gaps, so each category is a block of its own.
+- **Groups**: several apps in one place of the Dock, which pop up under the pointer.
+- **Folders**: a whole category as one folder at the right of the Dock.
+- **Backups**: the Dock is backed up before every apply, and the Dock from before you used the app is kept for good.
 
-類別的名稱、顏色、圖示、在 Dock 上的樣子、前面的分隔和前後順序都在同一個面板：點類別標題下的「⋯」，
-或點上方預覽裡那個類別底下的色線。按兩下類別名稱可以直接改名。
-面板裡的「收成資料夾」會把整個類別變成一個資料夾，放在 Dock 右側（macOS 只允許資料夾放在那裡），
-視窗裡它也會排到下方的「Dock 右側的資料夾」。資料夾裡是圖示相同的小啟動器，點了會打開原本的 app。
+![The separator settings, with the Dock split into blocks](docs/screenshots/separators.png)
 
-上方的預覽可以點：點 app 會在下方選取它，點兩個類別之間的分隔可以只改那一處放什麼。
+## Install
 
-工具列的「Dock 行為」可以調整 Dock 自動隱藏、出現前的等待時間和動畫長度，和排列一樣要套用才生效。
-立刻生效的選項在設定（⌘,）：登入時開啟、選單列和 Dock 圖示、結束時是否還原 Dock、Dock 底色，
-還有子群組的彈出方式和彈出前的等待時間。
+Download the [latest release](https://github.com/chenghsj/Dockit/releases/latest) and move `Dockit.app` to Applications. It needs macOS 14 or later, and updates itself.
 
-選單列圖示可以依類別打開 app。關掉視窗後 app 仍在選單列，要完全結束請選「結束」。
-結束時 Dock 會變回沒有分隔線、子群組和資料夾的樣子，app 的順序不變；下次打開會自動套用回來。
-不想要的話，在設定裡關掉。
+The app is not notarized yet. The first time, macOS refuses to open it: allow it under System Settings › Privacy & Security › Open Anyway.
 
-右側列出還沒放上 Dock 的 app。拖進類別或按兩下就會加入，把 Dock 上的 app 拖到右側就會移除。
-搜尋也會找已經在 Dock 上的 app，點了就捲到它所在的類別。
+## Good to know
 
-每次套用前都會備份目前的 Dock，保留最近 20 份，可以從工具列的「備份」選單復原。第一次套用前的 Dock 會永久保留，
-選「還原到使用這個 app 之前」就能回到最初的樣子。
-備份會連同當時的類別、子群組和分隔設定一起存，所以還原後視窗裡的排列也會回到那時候；
-較舊的備份和最初的那一份沒有這些，還原後你的排列會留在視窗裡，顯示為尚未套用。
-Dock 本身沒有可以自己加的分隔線，所以有兩種做法，在工具列的 ↔ 選擇，也可以調整樣式、粗細、長度、顏色和透明度：
+- Thin lines, blocks and pop-up groups are drawn by the app, so it has to be running. The menu bar icon is enough.
+- **Accessibility** (optional) tells the app where each item of the Dock is, and where the Dock is while it slides in or out. Without it the places are worked out from the Dock's settings, which only works for a Dock at the bottom without magnification or recent apps.
+- **Screen Recording** is only needed for blocks. The gaps are covered with what is behind the Dock; the recording is shown and never saved.
+- Settings and backups are in `~/Library/Application Support/Dockit`.
+- The interface is in English, Traditional Chinese, Simplified Chinese and Japanese.
 
-- **細線**（預設）：Dock 上放系統的小間隔，中間的線由這個 app 畫上去，看起來和原生的一樣。app 要開著，
-  否則只會看到間隔。
-- **寬線**：每條線是一個圖示為直線的小 app，佔一個 app 的寬度，滑過會顯示名稱，但不需要權限。它們放在
-  `~/Library/Application Support/Dockit/Dividers`，刪掉的話 Dock 上會變成問號。
+## Build
 
-也可以只用空白間隔，或在預覽裡點某一處分隔，只改那個類別前面放什麼。
-
-手動加在 Dock 上的間隔會在套用時被類別間隔取代。Dock 右側的資料夾與垃圾桶不受影響。
-
-設定和備份放在 `~/Library/Application Support/Dockit`。
-每次套用都會留下當時用的分隔線、子群組和資料夾，備份要靠它們才能還原。
-最近 20 份備份和「使用這個 app 之前」的那一份都用不到的，可以從工具列「備份 ›
-清除沒用到的舊檔…」刪掉。
-
-介面有繁體中文、英文、簡體中文和日文，跟著系統語言；其他語言顯示英文。
-預設的類別名稱只在第一次打開時依語言建立，之後是你自己的資料，不會跟著換。
-
-app 選單裡的「檢查更新…」會找新版本並安裝，也可以打開「自動檢查更新」。
-建置時沒有設定發布位置的話（見下方），這兩項不能用。
-
-滑過彈出和細線都要知道 Dock 每一格的位置。有「輔助使用」權限時直接向 Dock 詢問，Dock 的大小、位置（底部或左右兩側）、放大效果、
-顯示最近使用的 app 都能跟上。沒有權限時改用 Dock 的設定和執行中的 app 估算，只適用於放在底部、沒開放大效果、沒顯示最近使用的 app 的 Dock，
-其他情況會停用這兩項。
-同一個權限也用來在清單開著時隱藏子群組在 Dock 上的名稱（名稱會擋在清單和 Dock 中間）；沒有權限時清單會改放在名稱上方。
-沒有權限時，把視窗縮到 Dock 上（沒有開啟「將視窗縮到最小並放入應用程式圖像中」）時，位置會偏掉。
-
-## 開發
-
-以 Xcode 27.3 建置，最低支援 macOS 14。
+Xcode 27.3, macOS 14 or later.
 
 ```sh
-./script/build_and_run.sh          # 建置並打開 dist/Dockit.app
-./script/build_and_run.sh --test   # 使用 Dock 設定的副本，不會動到真正的 Dock
+./script/build_and_run.sh          # build and open dist/Dockit.app
+./script/build_and_run.sh --test   # use a copy of the Dock's settings, not the real Dock
 swift test
 ```
 
-畫面上的文字在程式裡是繁體中文，同時也是翻譯的 key。翻譯放在 `Resources/Localizations/<語言>.lproj/Localizable.strings`。
-改過文字後執行 `./script/check_localizations.py`，會列出少翻、多餘或數值不一致的項目。
-沒有內插值的 `String` 用 `localized("…")`，有的用 `String(localized: "…")`；直接寫在 SwiftUI 元件裡的不用包。
+The texts in the code are Traditional Chinese and are the translation keys as well. Translations are in `Resources/Localizations`; run `./script/check_localizations.py` after changing a text.
 
-更新用 [Sparkle](https://sparkle-project.org)，新版本放在 GitHub Releases：
-
-1. 在 `script/release.conf` 的 `GITHUB_REPO` 填 `owner/name`。空著時建置出來的 app 不會檢查更新。
-2. `./script/release.sh 0.3.0` 會把版本寫進 `VERSION`、建置、壓縮、用鑰匙圈裡的私鑰簽章並產生 `appcast.xml`，
-   問過之後才用 `gh` 發布。
-3. 已安裝的 app 從 `https://github.com/<repo>/releases/latest/download/appcast.xml` 找到新版本。
-
-簽章用的私鑰在登入鑰匙圈（帳號 `docksorter`），公鑰在 `script/release.conf`。私鑰遺失的話，已安裝的 app 就收不到之後的更新。
-目前用開發憑證簽章、沒有公證，所以別台 Mac 第一次打開下載的 app 會被 Gatekeeper 擋下；要給別人用需要 Developer ID 憑證和公證。
-
-自動分類規則在 `Sources/DockitCore/Categorizer.swift`，判斷順序是：已知 app 對照表、app 自己宣告的類別、
-是否為瀏覽器、名稱關鍵字。
+`./script/release.sh <version>` builds, signs and publishes a release for [Sparkle](https://sparkle-project.org). Its settings are in `script/release.conf`.

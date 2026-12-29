@@ -122,10 +122,14 @@ struct CategoryCard: View {
     /// How far the apps in a group are below the top of its box.
     static let groupLead: CGFloat = 30
 
-    /// The part that drags the whole category: its name, without the buttons below it.
+    /// The button for the category's settings, at the end of the row with its name, and its distance from the name.
+    private static let moreWidth: CGFloat = 20
+    private static let moreGap: CGFloat = 2
+
+    /// The part that drags the whole category: the row with its name, without the button at its end.
     static func isHeader(_ point: CGPoint, of card: CGRect?) -> Bool {
         guard let card, card.contains(point) else { return false }
-        return point.y < card.minY + padding + 30 && point.x < card.minX + padding + titleWidth
+        return point.y < card.minY + padding + 30 && point.x < card.minX + padding + titleWidth - moreWidth - moreGap
     }
 
     /// Whether a point in a card is beside the apps, where the name is.
@@ -175,44 +179,60 @@ struct CategoryCard: View {
     }
 
     private var title: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: category.symbol)
-                    .foregroundStyle(category.color.color)
-                    .frame(width: 20)
-                if geometry != nil, model.renamingCategory == category.id {
-                    NameField(model: model, prompt: localized("類別名稱"))
-                } else {
-                    Text(category.name).font(.headline).lineLimit(1)
-                    Text("\(model.tiles(in: category.id).count)")
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                    Spacer(minLength: 0)
-                    // Says that the card can be picked up here.
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Self.moreGap) {
+                handle
+                // Name, look, how it shows in the Dock, what is in front of it and its place: all in one panel.
+                Button("「\(category.name)」的設定", systemImage: "ellipsis") { state?.info = (category.id, .board) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .frame(width: Self.moreWidth, height: 24)
+                    .help("名稱、顏色、圖示、在 Dock 上的樣子和前面的分隔")
+                    .categoryInfo(category, at: .board, model: model, state: state, arrowEdge: .trailing)
+            }
+            // Under the name, past the symbol.
+            let count = model.tiles(in: category.id).count
+            Text(count == 1 ? localized("1 個 app") : String(localized: "\(count) 個 app"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .lineLimit(1)
+                .padding(.leading, 28)
+        }
+    }
+
+    /// The part that the card is picked up by, and that is clicked twice for another name.
+    private var handle: some View {
+        HStack(spacing: 8) {
+            Image(systemName: category.symbol)
+                .foregroundStyle(category.color.color)
+                .frame(width: 20)
+            if geometry != nil, model.renamingCategory == category.id {
+                NameField(model: model, prompt: localized("類別名稱"))
+            } else {
+                Text(category.name).font(.headline).lineLimit(1)
+                Spacer(minLength: 0)
+                // Says that the card can be picked up here, once the pointer is here.
+                if isTitleHovered {
                     Image(systemName: "line.3.horizontal")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(isTitleHovered ? .primary : .secondary)
+                        .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
+                        .transition(.opacity)
                 }
             }
-            .frame(minHeight: 24)
-            .padding(.horizontal, 6)
-            .background(.primary.opacity(isTitleHovered ? 0.06 : 0), in: .rect(cornerRadius: 7))
-            .padding(.horizontal, -6)
-            .contentShape(.rect)
-            .onHover { isTitleHovered = $0 }
-            .grabPointer()
-            .onTapGesture(count: 2) { model.startRenaming(category) }
-            .help("拖曳以移動整個類別，按兩下重新命名")
-            // Name, look, how it shows in the Dock, what is in front of it and its place: all in one panel.
-            Button("「\(category.name)」的設定", systemImage: "ellipsis") { state?.info = (category.id, .board) }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .help("名稱、顏色、圖示、在 Dock 上的樣子和前面的分隔")
-                .padding(.leading, 2)
-                .categoryInfo(category, at: .board, model: model, state: state, arrowEdge: .trailing)
         }
+        .frame(minHeight: 24)
+        .padding(.horizontal, 6)
+        .background(.primary.opacity(isTitleHovered ? 0.06 : 0), in: .rect(cornerRadius: 7))
+        .padding(.leading, -6)
+        .contentShape(.rect)
+        .onHover { isTitleHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isTitleHovered)
+        .grabPointer()
+        .onTapGesture(count: 2) { model.startRenaming(category) }
+        .help("拖曳以移動整個類別，按兩下重新命名")
     }
 
     private func cell(_ tile: DockTile, group: AppGroup?) -> some View {

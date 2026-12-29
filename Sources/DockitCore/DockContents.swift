@@ -142,6 +142,8 @@ public struct DockGroup {
 /// Something that takes room in the app part of the Dock.
 public enum DockEntry: Equatable {
     case item(URL?), smallSpacer, spacer
+
+    public var isGap: Bool { self == .smallSpacer || self == .spacer }
 }
 
 extension DockContents {
@@ -181,17 +183,22 @@ extension DockContents {
     }
 
     /// The apps between the gaps and dividers, by their keys. A group counts with all its apps.
-    /// Gaps at the very end, as in front of running apps, close nothing.
+    /// Gaps at the very end, as in front of running apps, close nothing, and one at the very start,
+    /// after the Finder, opens nothing.
     public func sections(folders root: URL) -> [[String]] {
         var sections: [[String]] = [[]]
-        for raw in apps {
+        for (index, raw) in apps.enumerated() {
             if DockTile.isSpacer(raw) {
+                // A wide gap is made of several side by side, which set apart no more than one does.
+                let isBlank = { (raw: [String: Any]) in DockTile.isSpacer(raw) && !DockTile.isDivider(raw) }
+                if index > 0, isBlank(raw), isBlank(apps[index - 1]) { continue }
                 sections.append([])
             } else {
                 sections[sections.count - 1] += DockTile.tiles(from: DockFolder.parse(raw, in: root)?.apps ?? [raw]).map(\.key)
             }
         }
         while sections.count > 1, sections.last?.isEmpty == true { sections.removeLast() }
+        if sections.count > 1, sections[0].isEmpty { sections.removeFirst() }
         return sections
     }
 

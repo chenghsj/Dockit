@@ -25,7 +25,7 @@ struct DockitApp: App {
 
     var body: some Scene {
         Window("Dockit", id: "main") {
-            ContentView(model: model, state: state)
+            ContentView(model: model, hover: hover, updater: updater, state: state)
                 .frame(minWidth: 820, minHeight: 480)
                 .background(WindowFinder { delegate.track($0) })
         }
@@ -43,66 +43,72 @@ struct DockitApp: App {
                     .disabled(!model.canDiscard)
             }
             ArrangeCommands(model: model, state: state)
-        }
-
-        Settings {
-            SettingsView(model: model, hover: hover, updater: updater)
+            PageCommands(state: state)
         }
 
         MenuBarExtra(isInserted: $showsMenuBarIcon) {
-            MenuBarMenu(model: model)
+            MenuBarMenu(updater: updater, state: state)
         } label: {
             Image(nsImage: MenuBarIcon.image).accessibilityLabel("Dockit")
         }
     }
 }
 
-/// Opens apps by category, in the order of the Dock, and brings back the window.
-/// What is a setting is left to the Settings window.
+/// What is about the app as a whole: its window, its settings, new versions, and quitting. Apps are opened
+/// from the Dock itself, and what waits for "apply" is applied where it was changed.
 private struct MenuBarMenu: View {
-    let model: DockModel
+    let updater: Updater
+    let state: WindowState
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        ForEach(model.expandedCategories + model.collapsedCategories) { category in
-            Menu {
-                openers(model.looseTiles(in: category.id))
-                ForEach(model.groups(in: category.id)) { group in
-                    Menu(group.name) { openers(model.tiles(in: group)) }
-                }
-            } label: {
-                Label(category.name, systemImage: category.symbol)
-            }
-        }
+        Button("打開 Dockit") { show() }
         Divider()
-        Button("打開 Dockit") {
-            openWindow(id: "main")
-            AppDelegate.showWindowed()
-        }
-        Button("套用到 Dock") { Task { await model.apply() } }.disabled(!model.canApply)
         Button("設定…") {
-            // Only in the menu bar, the app is behind the others.
-            NSApp.activate()
-            openSettings()
+            state.showsSettings = true
+            show()
         }
+        Button("檢查更新…") {
+            // Sparkle's window would open behind the others as well.
+            AppDelegate.comeForward()
+            updater.check()
+        }
+        .disabled(!updater.canCheck)
         Divider()
         Button("結束") { NSApp.terminate(nil) }
     }
 
-    private func openers(_ tiles: [DockTile]) -> some View {
-        ForEach(tiles) { tile in
-            Button { model.open(tile) } label: {
-                Label { Text(tile.label) } icon: { Image(nsImage: menuIcon(for: tile)) }
+    private func show() {
+        openWindow(id: "main")
+        AppDelegate.showWindowed()
+    }
+}
+
+/// The pages of the window, in the View menu, and the settings where every app has them.
+private struct PageCommands: Commands {
+    let state: WindowState
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            // The page that was open last, like the switch in the toolbar.
+            Button("設定…") { show(state.settingsPage) }.keyboardShortcut(",")
+        }
+        CommandGroup(before: .toolbar) {
+            Button(WindowPage.arrange.name) { show(.arrange) }.keyboardShortcut("1")
+            Divider()
+            ForEach(Array(WindowPage.settings.enumerated()), id: \.offset) { index, page in
+                Button(page.name) { show(page) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 2)")))
             }
+            Divider()
         }
     }
 
-    /// Menus show images at their full size.
-    private func menuIcon(for tile: DockTile) -> NSImage {
-        let icon = model.icon(for: tile).copy() as? NSImage ?? NSImage()
-        icon.size = NSSize(width: 18, height: 18)
-        return icon
+    /// The window may be closed while the app is still in the menu bar.
+    private func show(_ page: WindowPage) {
+        state.page = page
+        openWindow(id: "main")
     }
 }
 
@@ -117,14 +123,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static func showWindowed() {
         let hides = UserDefaults.standard.bool(forKey: DockitApp.hidesDockIcon)
         let policy: NSApplication.ActivationPolicy = hides ? .accessory : .regular
-        guard NSApp.activationPolicy() != policy else { return NSApp.activate() }
+        guard NSApp.activationPolicy() != policy else { return comeForward() }
         NSApp.setActivationPolicy(policy)
         // Leaving the Dock takes the window off the screen and puts the app behind the others.
         DispatchQueue.main.async {
             shownWindow?.makeKeyAndOrderFront(nil)
-            NSApp.activate()
+            comeForward()
         }
     }
+
+    /// Puts the app in front of the others. Asking the system for that with `activate()` is only granted
+    /// while the app has no window yet: with the main window or the settings open behind another app,
+    /// the other one opened from the menu bar stayed behind as well.
+    static func comeForward() { NSApp.activate(ignoringOtherApps: true) }
 
     /// Opening the app again brings back its window. Out of the Dock, that does not happen by itself.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

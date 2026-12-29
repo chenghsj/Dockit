@@ -75,6 +75,25 @@ private func divider(_ index: Int) -> DockSection.Gap {
             == ["app:a", "app:b", "spacer:local.docksorter.divider.thin.2", "app:c", "spacer:small-spacer-tile", "app:d"])
     }
 
+    @Test func wideGapsAreSeveralSideBySide() {
+        let tiles = DockTile.tiles(from: ["a", "b", "c"].map { app($0, $0) })
+        let gaps: [DockSection.Gap] = [.none, .blank(halves: 3), .blank(halves: 2)]
+        let apps = DockLayout.compose(zip(gaps, tiles).map { DockSection(gap: $0, tiles: [$1]) }, trailingGap: 3)
+        #expect(DockLayout.signature(apps) == [
+            "app:a", "spacer:spacer-tile", "spacer:small-spacer-tile", "app:b", "spacer:spacer-tile", "app:c",
+            "spacer:spacer-tile", "spacer:small-spacer-tile",
+        ])
+        #expect([SpacerStyle.small, .regular, .large].map(\.halves) == [1, 2, 3])
+        // After the Finder there is a gap only where one is asked for, and it sets nothing apart.
+        let led = DockLayout.compose([DockSection(gap: .blank(halves: 3), tiles: tiles)], leads: true)
+        #expect(DockLayout.signature(led) == ["spacer:spacer-tile", "spacer:small-spacer-tile", "app:a", "app:b", "app:c"])
+        #expect(DockContents(apps: led).sections(folders: URL(fileURLWithPath: "/none")) == [["a", "b", "c"]])
+        // They set apart no more than one gap does, and the last one still closes nothing.
+        #expect(DockContents(apps: apps).sections(folders: URL(fileURLWithPath: "/none")) == [["a"], ["b"], ["c"]])
+        #expect(DockContents(apps: apps).entries.last?.isGap == true)
+        #expect(DockLayout.compose([DockSection(gap: .small, tiles: tiles)], trailingGap: 0).count == 3)
+    }
+
     @Test func composeKeepsOriginalTileData() {
         let original = app("a", "A")
         let result = DockLayout.compose([DockSection(gap: .regular, tiles: DockTile.tiles(from: [original]))])
@@ -210,8 +229,41 @@ private var downloads: [String: Any] {
         settings.groups = [AppGroup(name: "G", category: "ai")]
         settings.grouped = ["a": settings.groups[0].id]
         settings.separators = ["ai": .none]
+        settings.splitsDock = true
+        settings.blockSpacer = .large
+        settings.blockSeparators = ["ai": .divider, SorterSettings.afterFinder: .small]
+        settings.blockPadding = 0.3
+        settings.blockCorner = 0.45
         try storage.save(settings)
         #expect(storage.loadSettings() == settings)
+        // Going back to an earlier arrangement leaves what does not wait for "apply" as it is.
+        // The Dock's gaps depend on whether it is in blocks and how far they are apart, so those do wait.
+        let kept = SorterSettings().keepingPreferences(of: settings)
+        #expect(kept.blockPadding == 0.3 && kept.blockCorner == 0.45)
+        #expect(!kept.splitsDock && kept.blockSpacer == .small)
+    }
+
+    @Test func aDockInBlocksKeepsItsLookFromEarlierSettings() throws {
+        // All its gaps were as wide as one setting said, thin lines too. Lines that are apps and places
+        // with nothing stayed as they were.
+        let earlier = """
+            {"spacer": "line", "separators": {"ai": "small", "browser": "divider", "development": "none"},
+             "splitsDock": true, "blockDistance": "medium"}
+            """
+        let settings = try JSONDecoder().decode(SorterSettings.self, from: Data(earlier.utf8))
+        #expect(settings.blockSpacer == .regular)
+        #expect(settings.blockSeparators == ["ai": .regular, "browser": .divider, "development": .none])
+        // A Dock in one piece has what it had.
+        #expect(settings.spacer == .line && settings.separators["ai"] == .small)
+        #expect(settings.currentSpacer == .regular && settings.currentSeparators["ai"] == .regular)
+        // Once saved, the two are apart for good.
+        var changed = settings
+        changed.currentSpacer = .large
+        let saved = try JSONDecoder().decode(SorterSettings.self, from: JSONEncoder().encode(changed))
+        #expect(saved == changed && saved.spacer == .line && saved.blockSpacer == .large)
+        // Without the setting, the gaps were small.
+        let plain = try JSONDecoder().decode(SorterSettings.self, from: Data(#"{"spacer": "regular"}"#.utf8))
+        #expect(plain.blockSpacer == .small && plain.blockSeparators.isEmpty)
     }
 }
 
@@ -341,5 +393,38 @@ private func deleteDomain(_ domain: String) {
         #expect(data["path"] as? String == folder.current.appending(path: "Folders/Work.app").path)
         #expect(data["label"] as? String == "Old Name" && data["book"] as? Data == Data([1]))
         #expect(folder.updated("/Applications/Old Name.app") == "/Applications/Old Name.app")
+    }
+}
+
+@Suite struct DockSlideTests {
+    @Test func theDockSlidesInAsItWasMeasured() {
+        // With the setting the Dock comes with, the slide takes a fifth of a second, a moment after the Dock is there.
+        let setting = DockTiming.systemDuration
+        func away(_ time: TimeInterval) -> Double { DockSlide.away(arrivingFor: time, duration: setting) }
+        #expect(away(0) == 1 && away(DockSlide.delay) == 1)
+        #expect(away(DockSlide.delay + 0.2) == 0 && away(1) == 0)
+        // Heights of the bar, of 79 points, in the pictures after it set off, 60 a second.
+        let measured: [(frame: Double, height: Double)] = [(1.4, 5), (2.4, 13), (3.4, 22), (5.4, 37), (6.4, 47), (7.4, 56), (8.4, 64), (9.4, 71), (11.4, 78)]
+        for (frame, height) in measured {
+            #expect(abs((1 - away(DockSlide.delay + frame / 60)) * 79 - height) < 3)
+        }
+        // Never back the way it came.
+        let steps = (0...60).map { away(Double($0) / 240) }
+        #expect(zip(steps, steps.dropFirst()).allSatisfy { $0 >= $1 })
+        // A longer setting is a longer slide, and none at all is no slide.
+        #expect(DockSlide.away(arrivingFor: 0.2, duration: 1) > 0.4 && DockSlide.away(arrivingFor: 0, duration: 0) == 0)
+    }
+
+    @Test func theDockLeavesAsItCameTheOtherWayRound() {
+        let setting = DockTiming.systemDuration
+        func gone(_ time: TimeInterval) -> Double { DockSlide.away(leavingFor: time, duration: setting) }
+        #expect(gone(0) == 0 && gone(DockSlide.delay + 0.2) == 1 && gone(1) == 1)
+        for time in stride(from: 0.0, through: 0.2, by: 0.02) {
+            let coming = DockSlide.away(arrivingFor: DockSlide.delay + 0.2 - time, duration: setting)
+            #expect(abs(gone(DockSlide.delay + time) - coming) < 0.0001)
+        }
+        // It sets off slowly: after a third of the time it has gone less than a third of the way.
+        #expect(gone(DockSlide.delay + 0.2 / 3) < 0.3)
+        #expect(DockSlide.away(leavingFor: 0, duration: 0) == 1)
     }
 }

@@ -5,10 +5,10 @@ import DockitCore
 extension DockModel {
     private var sections: [DockSection] {
         expandedCategories.enumerated().map { index, category in
-            let gap: DockSection.Gap = switch separator(before: category.id) {
+            let style = separator(before: category.id, isFirst: index == 0)
+            let gap: DockSection.Gap = switch style {
             case .none: .none
-            case .small, .line: .small
-            case .regular: .regular
+            case .small, .line, .regular, .large: .blank(halves: style.halves)
             case .divider:
                 .divider(DockDivider(index: index, style: settings.dividerStyle, before: category, in: storage.dividerDirectory))
             }
@@ -25,6 +25,21 @@ extension DockModel {
         }
     }
 
+    /// The gap in front of the running apps, in halves of an item: a thin line's in a Dock in one piece,
+    /// and as wide as the gaps between the other blocks in a Dock in blocks.
+    var runningGapHalves: Int {
+        let between = settings.currentSpacer
+        return settings.splitsDock && between.isGap ? between.halves : SpacerStyle.line.halves
+    }
+
+    /// Whether the Dock is in blocks, which it only is with the permission to record the screen.
+    var isInBlocks: Bool { settings.splitsDock && DockCover.isAllowed }
+
+    /// What there is to choose from for between two categories. A Dock in blocks has no thin line.
+    var separatorChoices: [SpacerStyle] {
+        settings.splitsDock ? [.small, .regular, .large, .divider, .none] : [.line, .divider, .small, .regular, .large, .none]
+    }
+
     /// A line to draw in the Dock, in front of the item with this URL.
     /// Without one, it goes after the last app, in front of the running apps that have no place of their own.
     struct Line {
@@ -35,8 +50,9 @@ extension DockModel {
 
     var lines: [Line] {
         guard dragOrigin == nil else { return drawnLines }
-        drawnLines = zip(expandedCategories, sections).dropFirst().compactMap { category, section in
-            guard separator(before: category.id) == .line,
+        drawnLines = zip(expandedCategories, sections).enumerated().compactMap { index, pair in
+            let (category, section) = pair
+            guard separator(before: category.id, isFirst: index == 0) == .line,
                   let url = section.items.first?.url else { return nil }
             return Line(url: url, category: category, style: settings.dividerStyle)
         }
@@ -46,7 +62,19 @@ extension DockModel {
         return drawnLines
     }
 
-    private var arrangedApps: [[String: Any]] { DockLayout.compose(sections, trailingGap: settings.separatesRunning) }
+    /// The categories that are in one block together when the Dock is in blocks. A new block begins wherever
+    /// the Dock has a gap in front of a category: a divider that is an app, and no divider at all, are no gap.
+    var blocks: [[DockCategory]] {
+        expandedCategories.reduce(into: [[]]) { blocks, category in
+            let isFirst = blocks[0].isEmpty
+            if !isFirst, separator(before: category.id, isFirst: false).isGap { blocks.append([]) }
+            blocks[blocks.count - 1].append(category)
+        }
+    }
+
+    private var arrangedApps: [[String: Any]] {
+        DockLayout.compose(sections, leads: true, trailingGap: settings.separatesRunning ? runningGapHalves : 0)
+    }
 
     private var folders: [DockFolder] { collapsedCategories.map(folder) }
 
@@ -94,15 +122,25 @@ extension DockModel {
         guard canDiscard, let applied = appliedSettings, let contents = try? preferences.read() else { return }
         endRenaming()
         recordUndo(localized("放棄變更"))
+        let splits = settings.splitsDock
         settings = applied.keepingPreferences(of: settings)
         timing = dockTiming
         tiles = contents.tiles(folders: storage.folderDirectory)
         gatherGroups()
         classify()
+        keepSplitting(splits)
         rebuildPool()
         selection = []
         save()
         status = nil
+    }
+
+    /// Whether the Dock is in blocks does not wait for "apply" either, and stays as it was chosen
+    /// wherever the Dock's gaps are the same both ways.
+    private func keepSplitting(_ splits: Bool) {
+        guard splits != settings.splitsDock, !hasChanges else { return }
+        settings.splitsDock = splits
+        if hasChanges { settings.splitsDock = !splits }
     }
 
     func icon(for tile: DockTile) -> NSImage {
@@ -134,15 +172,6 @@ extension DockModel {
 
     private func groupIcon(_ group: DockFolder.Group, color: CategoryColor) -> NSImage {
         HelperApps.folderIcon(group.tiles.map(icon), color: color, background: group.background)
-    }
-
-    func open(_ tile: DockTile) {
-        guard let url = tile.url else { return }
-        let name = tile.label
-        NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, error in
-            guard let message = error?.localizedDescription else { return }
-            Task { @MainActor in self.status = .failure(String(localized: "無法打開「\(name)」：\(message)")) }
-        }
     }
 
     // MARK: Writing
@@ -260,9 +289,11 @@ extension DockModel {
             guard case .success = status else { return }
             if let kept = contents.settings {
                 // The arrangement that went with that Dock, so that nothing here waits to be applied again.
+                let splits = settings.splitsDock
                 settings = kept.keepingPreferences(of: settings)
                 gatherGroups()
                 classify()
+                keepSplitting(splits)
                 save()
             } else if hasChanges {
                 // An earlier backup, without the arrangement that went with it. The Dock is now one that no settings
