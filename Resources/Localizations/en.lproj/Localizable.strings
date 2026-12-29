@@ -105,9 +105,6 @@
 "清除" = "Remove";
 "有 %lld 個先前排列留下的分隔線、子群組或資料夾，共 %@。目前的 Dock 和所有備份都沒用到它們，清除後無法復原。" = "Earlier arrangements left %lld dividers, groups or folders, %@ in total. Neither the current Dock nor any backup uses them. This cannot be undone.";
 "重新自動分類" = "Sort Automatically";
-"分隔方式" = "Separators";
-"類別之間的分隔方式、線的樣式和區塊，在設定裡" = "How categories are separated, how lines look, and blocks, in Settings";
-"Dock 設定" = "Dock Settings";
 "備份" = "Backups";
 "還原到使用這個 app 之前…" = "Restore to Before Using This App…";
 "還原到某次套用前" = "Restore to Before a Change";
@@ -228,7 +225,6 @@
 "底色不透明度" = "Background Opacity";
 "Dock 右側的資料夾" = "Folders on the Right Side of the Dock";
 "Dock 和這裡的排列都回到套用前的樣子，Dock 會重新啟動一下" = "The Dock and the arrangement here go back to how they were before applying. The Dock restarts briefly";
-"Dock 的底色、是否自動隱藏、出現的時間和動畫速度，在設定裡" = "The Dock background, whether the Dock hides, how soon it appears, and how fast it animates, in Settings";
 "Dock 會恢復成 %@ 套用前的樣子，並重新啟動一下。目前的 Dock 會先備份，還沒套用的變更會被取代。" = "The Dock goes back to how it was before applying on %@, and restarts briefly. The current Dock is backed up first, and changes that are not applied yet are replaced.";
 "Dock 有變動，已重新載入。還沒套用的順序和新增的 app 沒有保留。" = "The Dock changed and was reloaded. The order and the added apps that were not applied yet were not kept.";
 "「%@」前面的分隔" = "Separator before “%@”";
@@ -250,6 +246,7 @@
 "把所選的 app 放進一個新的子群組（⌘G）" = "Put the selected apps in a new group (⌘G)";
 "拖曳以移動整個類別，按兩下重新命名" = "Drag to move the whole category, double-click to rename";
 "排列" = "Arrange";
+"顯示" = "Show";
 "收成資料夾" = "As a Folder";
 "放棄變更" = "Discard Changes";
 "新增類別…" = "New Category…";
@@ -262,6 +259,7 @@
 "空的類別，把 app 拖進來就會出現在 Dock。點一下可以改名稱和顏色。" = "Empty categories. Drag an app in and it appears in the Dock. Click one to change its name and color.";
 "要讓某個類別前面不一樣，在主視窗的預覽點那一處分隔。" = "To have something else before one category, click that separator in the preview in the main window.";
 "要還原到這份備份嗎？" = "Restore this backup?";
+"設定" = "Settings";
 "設定…" = "Settings…";
 "資料夾在 Dock 右側，macOS 只允許放在那裡。" = "Folders are on the right side of the Dock, the only place macOS allows them.";
 "退回這次套用" = "Undo This Apply";
@@ -269,6 +267,5 @@
 "重新命名類別" = "Rename Category";
 "重新自動分類…" = "Sort Automatically…";
 "預覽：有 %lld 處尚未套用" = "Preview. Changes not applied yet: %lld";
-"有 %lld 處尚未套用" = "Changes not applied yet: %lld";
 "類別名稱" = "Category name";
 "顯示「%@」在哪個類別" = "Show which category “%@” is in";

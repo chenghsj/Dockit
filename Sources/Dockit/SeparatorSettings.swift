@@ -43,7 +43,7 @@ struct SeparatorSettings: View {
             if showsLines { lines }
             blocks
         }
-        .pane(model)
+        .settingsPage()
         .onAppear { maySplit = DockCover.isAllowed }
     }
 

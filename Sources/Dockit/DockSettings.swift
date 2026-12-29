@@ -45,7 +45,7 @@ struct DockSettings: View {
                 }
             }
         }
-        .pane(model)
+        .settingsPage()
     }
 
     private func set<Value>(_ path: WritableKeyPath<DockTiming, Value>, _ value: Value, recordsUndo: Bool = true) {

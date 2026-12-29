@@ -34,7 +34,11 @@ struct Workspace: View {
                 }
                 ScrollView {
                     CategoryBoard(model: model, geometry: geometry, drag: drag, state: state)
-                        .background(ScrollViewFinder { geometry.boardScrollView = $0 })
+                        .background(ScrollViewFinder {
+                            geometry.boardScrollView = $0
+                            // Not while the views are being updated.
+                            Task { state.showAwaited() }
+                        })
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WorkspaceGeometry.root)) } action: {
                     geometry.boardPane = $0

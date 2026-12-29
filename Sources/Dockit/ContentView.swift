@@ -21,10 +21,10 @@ extension CategoryColor {
 
 struct ContentView: View {
     let model: DockModel
+    let hover: DockHover
+    let updater: Updater
     @Bindable var state: WindowState
     @Environment(\.undoManager) private var undoManager
-    @Environment(\.openSettings) private var openSettings
-    @AppStorage(SettingsPane.key) private var settingsPane = SettingsPane.general
     @State private var confirmsOriginal = false
     @State private var restoring: DockBackup?
     @State private var unused: UnusedFiles?
@@ -33,9 +33,16 @@ struct ContentView: View {
         VStack(spacing: 0) {
             DockPreview(model: model, state: state)
             Divider()
-            Workspace(model: model, state: state)
-                // Lets a dragged item pass over the preview.
-                .zIndex(1)
+            switch state.page {
+            case .arrange:
+                Workspace(model: model, state: state)
+                    // Lets a dragged item pass over the preview.
+                    .zIndex(1)
+            case .separators: settings { SeparatorSettings(model: model) }
+            case .dock: settings { DockSettings(model: model) }
+            case .groups: settings { GroupSettings(model: model, hover: hover) }
+            case .general: settings { GeneralSettings(model: model, updater: updater) }
+            }
             if let status = model.status {
                 Divider()
                 StatusBar(status: status, revert: model.revertible == nil ? nil : { Task { await model.revertApply() } }) {
@@ -98,22 +105,33 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange)) { _ in model.refreshUndoState() }
     }
 
-    private func show(_ pane: SettingsPane) {
-        settingsPane = pane
-        openSettings()
+    /// A page of the settings under its tabs, which stay in place while the page scrolls.
+    private func settings(@ViewBuilder page: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            SettingsTabs(page: $state.page)
+            Divider()
+            page()
+        }
     }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        // Only what changes the arrangement, and the ways to the settings that go with it.
-        // Undo and redo are in the Edit menu, and automatic sorting in "排列".
+        // What is under the preview: the arrangement, which is what the window is for, or the settings.
+        ToolbarItem(placement: .principal) {
+            Picker("顯示", selection: $state.showsSettings) {
+                Text("排列").tag(false)
+                Text("設定").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        }
+        // Only what changes the arrangement. Undo and redo are in the Edit menu, and automatic sorting in "排列".
         ToolbarItemGroup {
-            Button("新增類別", systemImage: "plus") { state.newCategory() }
-                .help("新增類別（⇧⌘N）")
-            Button("分隔方式", systemImage: "arrow.left.and.right") { show(.separators) }
-                .help("類別之間的分隔方式、線的樣式和區塊，在設定裡")
-            Button("Dock 設定", systemImage: "slider.horizontal.3") { show(.dock) }
-                .help("Dock 的底色、是否自動隱藏、出現的時間和動畫速度，在設定裡")
+            // The settings have no categories to add one to.
+            if !state.showsSettings {
+                Button("新增類別", systemImage: "plus") { state.newCategory() }
+                    .help("新增類別（⇧⌘N）")
+            }
             Menu("備份", systemImage: "clock.arrow.circlepath") {
                 Button("還原到使用這個 app 之前…") { confirmsOriginal = true }
                     .disabled(model.originalBackup == nil)
@@ -140,6 +158,38 @@ struct ContentView: View {
             .disabled(!model.canApply)
             .help("Dock 會重新啟動一下，套用前會自動備份")
         }
+    }
+}
+
+/// The pages of the settings. Plain text with a line under the open one, so that they read as parts of
+/// "設定" in the toolbar and not as a second switch like it.
+private struct SettingsTabs: View {
+    @Binding var page: WindowPage
+    @Namespace private var line
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(WindowPage.settings, id: \.self) { tab in
+                Button { page = tab } label: {
+                    Text(tab.name)
+                        .foregroundStyle(page == tab ? .primary : .secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .overlay(alignment: .bottom) {
+                            if page == tab {
+                                Capsule().fill(.tint).frame(height: 2).matchedGeometryEffect(id: "open", in: line)
+                            }
+                        }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(page == tab ? .isSelected : [])
+            }
+        }
+        .animation(.snappy(duration: 0.2), value: page)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("設定")
     }
 }
 

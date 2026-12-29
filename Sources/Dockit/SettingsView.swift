@@ -2,43 +2,8 @@ import DockitCore
 import ServiceManagement
 import SwiftUI
 
-/// The panes of the Settings window. Every setting is in one of them, by what it is about.
-enum SettingsPane: String {
-    case general, separators, dock, groups
-
-    /// Where the pane to show is kept, so that the main window can open a certain one.
-    static let key = "settingsPane"
-}
-
-/// Everything that can be set: the app itself, what is between the categories, the Dock, and the groups.
-/// Some of it is written to the Dock, which waits for "apply". The bar at the bottom of a pane says when
-/// something does, so that nobody has to know which settings those are.
-struct SettingsView: View {
-    let model: DockModel
-    let hover: DockHover
-    let updater: Updater
-    @AppStorage(SettingsPane.key) private var pane = SettingsPane.general
-
-    var body: some View {
-        TabView(selection: $pane) {
-            GeneralSettings(model: model, updater: updater)
-                .tabItem { Label("一般", systemImage: "gearshape") }
-                .tag(SettingsPane.general)
-            SeparatorSettings(model: model)
-                .tabItem { Label("分隔", systemImage: "arrow.left.and.right") }
-                .tag(SettingsPane.separators)
-            DockSettings(model: model)
-                .tabItem { Label("Dock", systemImage: "dock.rectangle") }
-                .tag(SettingsPane.dock)
-            GroupSettings(model: model, hover: hover)
-                .tabItem { Label("子群組", systemImage: "square.grid.2x2") }
-                .tag(SettingsPane.groups)
-        }
-        .frame(width: 520)
-    }
-}
-
-private struct GeneralSettings: View {
+/// The app itself: when it opens, where it shows, and new versions.
+struct GeneralSettings: View {
     let model: DockModel
     @Bindable var updater: Updater
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
@@ -87,7 +52,7 @@ private struct GeneralSettings: View {
                 Button("檢查更新…") { updater.check() }.disabled(!updater.canCheck)
             }
         }
-        .pane(model)
+        .settingsPage()
     }
 
     private func setOpensAtLogin(_ isOn: Bool) {
@@ -102,7 +67,7 @@ private struct GeneralSettings: View {
 }
 
 /// How the groups in the Dock open.
-private struct GroupSettings: View {
+struct GroupSettings: View {
     let model: DockModel
     let hover: DockHover
 
@@ -141,7 +106,7 @@ private struct GroupSettings: View {
                 }
             }
         }
-        .pane(model)
+        .settingsPage()
         .onAppear { hover.checkPermission() }
     }
 }
@@ -150,40 +115,23 @@ private struct GroupSettings: View {
 let settingsControlWidth: CGFloat = 220
 
 extension View {
-    /// A pane of the Settings window: as high as what is in it, with what waits for "apply" below.
-    func pane(_ model: DockModel) -> some View {
-        VStack(spacing: 0) {
-            formStyle(.grouped).fixedSize(horizontal: false, vertical: true)
-            PendingBar(model: model)
-        }
-    }
+    /// A page of settings under the preview of the Dock. Some of them are written to the Dock, which waits
+    /// for "apply": the preview shows those at once, and says how many there are.
+    func settingsPage() -> some View { modifier(SettingsPage()) }
 }
 
-/// Says that something waits to be written to the Dock, and writes it. The main window does the same,
-/// but a setting is changed here.
-private struct PendingBar: View {
-    let model: DockModel
+/// The form is as wide as the window, so that it scrolls at the window's edge, but what is in it stays
+/// narrow enough to read.
+private struct SettingsPage: ViewModifier {
+    private static let contentWidth: CGFloat = 660
+    @State private var width: CGFloat = 0
 
-    var body: some View {
-        if model.hasChanges || model.isApplying {
-            Divider()
-            HStack(spacing: 10) {
-                if case .failure(let text) = model.status {
-                    Label(text, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
-                } else {
-                    let count = model.changeCount
-                    Text("有 \(count) 處尚未套用").foregroundStyle(.secondary).contentTransition(.numericText())
-                }
-                Spacer()
-                Button("放棄變更") { model.discardChanges() }.disabled(!model.canDiscard)
-                Button("套用到 Dock") { Task { await model.apply() } }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!model.canApply)
-            }
-            .font(.callout)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-        }
+    func body(content: Content) -> some View {
+        content
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .contentMargins(.horizontal, max((width - Self.contentWidth) / 2, 0), for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 

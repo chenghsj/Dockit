@@ -151,7 +151,7 @@ struct DockPreview: View {
                                 // Its apps, which are what can be selected.
                                 model.selection = Set(members.map(\.id))
                                 model.selectionAnchor = first.id
-                                state.geometry.showCell(first.id)
+                                state.show(first.id)
                             }
                     }
                 }
@@ -191,13 +191,16 @@ struct DockPreview: View {
 
     /// An app in the preview. A click selects it and shows it on the board below.
     private func app(_ tile: DockTile, _ size: CGFloat) -> some View {
-        icon(model.icon(for: tile), tile.label, size)
+        let select = {
+            let keys = NSApp.currentEvent?.modifierFlags ?? []
+            model.select(tile.id, keys.contains(.command) ? .toggle : keys.contains(.shift) ? .extend : .replace)
+            state.show(tile.id)
+        }
+        return icon(model.icon(for: tile), tile.label, size)
             .overlay { ring(model.selection.contains(tile.id), size) }
-            .onTapGesture {
-                let keys = NSApp.currentEvent?.modifierFlags ?? []
-                model.select(tile.id, keys.contains(.command) ? .toggle : keys.contains(.shift) ? .extend : .replace)
-                state.geometry.showCell(tile.id)
-            }
+            .onTapGesture(perform: select)
+            // An image has no press of its own for VoiceOver.
+            .accessibilityAction(.default, select)
     }
 
     @ViewBuilder
