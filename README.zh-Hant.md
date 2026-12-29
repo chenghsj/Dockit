@@ -4,7 +4,7 @@
 
 [English](README.md) · 繁體中文 · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md)
 
-![需要 macOS 14 以上](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)
+[![需要 macOS 14 以上](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)](https://github.com/chenghsj/Dockit/releases/latest)
 
 </div>
 
