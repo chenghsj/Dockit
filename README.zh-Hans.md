@@ -43,7 +43,7 @@
 Xcode 27.3，macOS 14 或更高版本。
 
 ```sh
-./script/build_and_run.sh          # 构建并打开 dist/Dockit.app
+./script/build_and_run.sh          # 构建并打开 dist/Dockit Dev.app
 ./script/build_and_run.sh --test   # 使用程序坞设置的副本，不会动到真正的程序坞
 swift test
 ```

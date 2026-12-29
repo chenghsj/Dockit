@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
-# Usage: build_and_run.sh [run|--build|--test]
+# Usage: build_and_run.sh [run|--build|--test|--release]
 # The version comes from the file VERSION, and where updates come from, from script/release.conf.
 # --test opens a copy that works on a scratch copy of the Dock's settings, never the real Dock.
+# All but --release build "Dockit Dev", a copy with an identity of its own that never looks for updates,
+# so that macOS keeps it apart from the released app. --release builds the app as it is published.
 set -euo pipefail
 
 MODE="${1:-run}"
-case "$MODE" in run|--build|--test) ;; *) sed -n '2,3p' "$0" >&2; exit 2 ;; esac
+case "$MODE" in run|--build|--test|--release) ;; *) sed -n '2,3p' "$0" >&2; exit 2 ;; esac
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$PROJECT_DIR/dist/Dockit.app"
+# Keep in sync with AppIdentity.
+if [[ "$MODE" == --release ]]; then
+  NAME="Dockit"; IDENTIFIER="local.docksorter.app"
+else
+  NAME="Dockit Dev"; IDENTIFIER="local.docksorter.app.dev"
+fi
+APP="$PROJECT_DIR/dist/$NAME.app"
 MACOS_MIN_VERSION="14.0" # Keep in sync with Package.swift.
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
 # Record the actual linked SDK so AppKit adopts current system control styles.
@@ -20,7 +28,7 @@ VERSION="$(tr -d '[:space:]' < "$PROJECT_DIR/VERSION")"
 source "$PROJECT_DIR/script/release.conf"
 # Without a place to look for new versions, the app leaves updating off.
 UPDATES=""
-if [[ -n "${GITHUB_REPO:-}" ]]; then
+if [[ "$MODE" == --release && -n "${GITHUB_REPO:-}" ]]; then
   UPDATES="<key>SUFeedURL</key><string>https://github.com/$GITHUB_REPO/releases/latest/download/appcast.xml</string>
   <key>SUPublicEDKey</key><string>$SPARKLE_PUBLIC_KEY</string>
   <key>SUEnableAutomaticChecks</key><true/>"
@@ -35,8 +43,21 @@ ditto --arch "$(uname -m)" \
   "$PROJECT_DIR/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "$SPARKLE"
 BIN_DIR="$("${BUILD[@]}" --show-bin-path)"
 install -m 755 "$BIN_DIR/Dockit" "$BIN_DIR/DockHelper" "$BIN_DIR/DockGroup" "$APP/Contents/MacOS/"
-cp "$PROJECT_DIR/Resources/AppIcon.icns" "$APP/Contents/Resources/"
 cp -R "$PROJECT_DIR/Resources/Localizations/"*.lproj "$APP/Contents/Resources/"
+if [[ "$MODE" == --release ]]; then
+  cp "$PROJECT_DIR/Resources/AppIcon.icns" "$APP/Contents/Resources/"
+else
+  # Drawn once, and again when the drawing changes.
+  DEV_ICON="$PROJECT_DIR/.build/DevIcon.icns"
+  if [[ ! -f "$DEV_ICON" || "$PROJECT_DIR/script/make_icon.swift" -nt "$DEV_ICON" ]]; then
+    swift "$PROJECT_DIR/script/make_icon.swift" "$DEV_ICON" dev
+  fi
+  cp "$DEV_ICON" "$APP/Contents/Resources/AppIcon.icns"
+  # The name each language gives the app would otherwise be the released app's.
+  for strings in "$APP/Contents/Resources/"*.lproj/InfoPlist.strings; do
+    printf '"CFBundleDisplayName" = "%s";\n"CFBundleName" = "%s";\n' "$NAME" "$NAME" > "$strings"
+  done
+fi
 # Every group in the Dock carries its own copy of DockGroup, so the names kept for debugging are left out.
 strip -x "$APP/Contents/MacOS/Dockit" "$APP/Contents/MacOS/DockHelper" "$APP/Contents/MacOS/DockGroup"
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -46,11 +67,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hant</string><string>zh-Hans</string><string>ja</string></array>
-  <key>CFBundleDisplayName</key><string>Dockit</string>
+  <key>CFBundleDisplayName</key><string>$NAME</string>
   <key>CFBundleExecutable</key><string>Dockit</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>CFBundleIdentifier</key><string>local.docksorter.app</string>
-  <key>CFBundleName</key><string>Dockit</string>
+  <key>CFBundleIdentifier</key><string>$IDENTIFIER</string>
+  <key>CFBundleName</key><string>$NAME</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
@@ -76,7 +97,7 @@ B="$SPARKLE/Versions/B"
 "${SIGN[@]}" "$APP"
 
 case "$MODE" in
-  --build) printf '%s\n' "$APP" ;;
+  --build|--release) printf '%s\n' "$APP" ;;
   run) open "$APP" ;;
   --test)
     DATA="$(mktemp -d "${TMPDIR:-/tmp}/dockit-test.XXXXXX")"

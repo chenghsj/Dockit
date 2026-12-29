@@ -43,7 +43,7 @@ macOS 標準の Dock を並べ替えるもので、Dock の代わりになるも
 Xcode 27.3、macOS 14 以降。
 
 ```sh
-./script/build_and_run.sh          # ビルドして dist/Dockit.app を開く
+./script/build_and_run.sh          # ビルドして dist/Dockit Dev.app を開く
 ./script/build_and_run.sh --test   # Dock の設定のコピーを使い、実際の Dock には触れない
 swift test
 ```

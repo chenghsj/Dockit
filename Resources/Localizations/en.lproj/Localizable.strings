@@ -271,3 +271,7 @@
 "預覽：有 %lld 處尚未套用" = "Preview. Changes not applied yet: %lld";
 "類別名稱" = "Category name";
 "顯示「%@」在哪個類別" = "Show which category “%@” is in";
+"Dockit 的另一份也開著" = "Another copy of Dockit is open";
+"兩份會同時在 Dock 上畫線和區塊，所以只能開一份。" = "Both would draw their lines and blocks on the Dock, so only one can be open.";
+"結束另一份" = "Quit the Other Copy";
+"結束這一份" = "Quit This Copy";

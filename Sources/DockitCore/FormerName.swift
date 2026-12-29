@@ -5,7 +5,7 @@ import Foundation
 public enum FormerName {
     static let former = "DockSorter.app"
     static let current = "Dockit.app"
-    static let bundleIdentifier = "local.docksorter.app"
+    static let bundleIdentifier = AppIdentity.released
 
     /// Gives the app at `app` its current name and returns where it is now, or nothing where it stays as it is:
     /// it has another name, there already is a Dockit next to it, or it may not be changed.

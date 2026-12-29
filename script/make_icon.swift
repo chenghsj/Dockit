@@ -1,4 +1,5 @@
-// Draws Resources/AppIcon.icns. Usage: swift script/make_icon.swift <output.icns>
+// Draws Resources/AppIcon.icns. Usage: swift script/make_icon.swift <output.icns> [dev]
+// With "dev", the icon of a copy built for development: the same with an orange corner.
 import AppKit
 
 func draw(_ pixels: Int) -> Data {
@@ -27,6 +28,16 @@ func draw(_ pixels: Int) -> Data {
         color.setFill()
         box(x, 446, 176, 176, 46).fill()
         box(x, 402, 176, 22, 11).fill()
+    }
+    if CommandLine.arguments.dropFirst(2).first == "dev" {
+        box(100, 100, 824, 824, 186).addClip()
+        let corner = NSBezierPath()
+        corner.move(to: NSPoint(x: 924, y: 100))
+        corner.line(to: NSPoint(x: 924, y: 400))
+        corner.line(to: NSPoint(x: 624, y: 100))
+        corner.close()
+        NSColor.systemOrange.setFill()
+        corner.fill()
     }
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!

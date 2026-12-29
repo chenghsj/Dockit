@@ -11,7 +11,7 @@ source "$PROJECT_DIR/script/release.conf"
 [[ -n "${GITHUB_REPO:-}" ]] || { echo "Set GITHUB_REPO in script/release.conf first." >&2; exit 1; }
 
 printf '%s\n' "$VERSION" > "$PROJECT_DIR/VERSION"
-"$PROJECT_DIR/script/build_and_run.sh" --build > /dev/null
+"$PROJECT_DIR/script/build_and_run.sh" --release > /dev/null
 
 # Only this version, so that the list of updates names nothing that is not published with it.
 OUT="$PROJECT_DIR/dist/release"

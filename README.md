@@ -43,7 +43,7 @@ The app is not notarized yet. The first time, macOS refuses to open it: allow it
 Xcode 27.3, macOS 14 or later.
 
 ```sh
-./script/build_and_run.sh          # build and open dist/Dockit.app
+./script/build_and_run.sh          # build and open dist/Dockit Dev.app
 ./script/build_and_run.sh --test   # use a copy of the Dock's settings, not the real Dock
 swift test
 ```

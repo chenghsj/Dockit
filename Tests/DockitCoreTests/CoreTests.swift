@@ -428,3 +428,16 @@ private func deleteDomain(_ domain: String) {
         #expect(DockSlide.away(leavingFor: 0, duration: 0) == 1)
     }
 }
+
+@Suite struct AppIdentityTests {
+    @Test func theReleasedAppAndADevelopmentCopyAreEachOthersOther() {
+        #expect(AppIdentity.other(than: AppIdentity.released) == AppIdentity.development)
+        #expect(AppIdentity.other(than: AppIdentity.development) == AppIdentity.released)
+        #expect(AppIdentity.other(than: "local.docksorter.group.1") == nil)
+    }
+
+    @Test func aDevelopmentCopyTakesOverAllButWhatIsAboutUpdates() {
+        let kept = AppIdentity.inherited(["showsMenuBarIcon": false, "SULastCheckTime": Date(), "SUHasLaunchedBefore": true])
+        #expect(kept.keys.sorted() == ["showsMenuBarIcon"])
+    }
+}

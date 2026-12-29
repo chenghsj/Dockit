@@ -43,7 +43,7 @@
 Xcode 27.3，macOS 14 以上。
 
 ```sh
-./script/build_and_run.sh          # 建置並打開 dist/Dockit.app
+./script/build_and_run.sh          # 建置並打開 dist/Dockit Dev.app
 ./script/build_and_run.sh --test   # 使用 Dock 設定的副本，不會動到真正的 Dock
 swift test
 ```

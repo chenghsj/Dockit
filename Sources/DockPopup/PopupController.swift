@@ -13,10 +13,13 @@ public final class PopupController: NSObject, NSApplicationDelegate {
     nonisolated public static let didClose = Notification.Name("local.docksorter.popup.closed")
 
     /// Whether Dockit is running and takes the group's name away as its popup opens, so that the popup needs no room for it.
+    /// A copy built for development has an identity and preferences of its own.
     public static var namesAreHidden: Bool {
-        CFPreferencesAppSynchronize(sorterIdentifier as CFString)
-        return CFPreferencesCopyAppValue(namesKey as CFString, sorterIdentifier as CFString) as? Bool == true
-            && !NSRunningApplication.runningApplications(withBundleIdentifier: sorterIdentifier).isEmpty
+        [sorterIdentifier, sorterIdentifier + ".dev"].contains { identifier in
+            guard !NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty else { return false }
+            CFPreferencesAppSynchronize(identifier as CFString)
+            return CFPreferencesCopyAppValue(namesKey as CFString, identifier as CFString) as? Bool == true
+        }
     }
 
     private let contents: GroupContents
