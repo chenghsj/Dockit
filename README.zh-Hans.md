@@ -4,6 +4,8 @@
 
 [English](README.md) · [繁體中文](README.zh-Hant.md) · 简体中文 · [日本語](README.ja.md)
 
+![需要 macOS 14 或更高版本](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)
+
 </div>
 
 把 macOS 程序坞上的 App 按类别排好，类别之间加上分隔线或间隔。

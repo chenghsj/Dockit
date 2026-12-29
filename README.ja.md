@@ -4,6 +4,8 @@
 
 [English](README.md) · [繁體中文](README.zh-Hant.md) · [简体中文](README.zh-Hans.md) · 日本語
 
+![macOS 14 以降が必要](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)
+
 </div>
 
 macOS の Dock にあるアプリをカテゴリごとに並べ、カテゴリの間に線や間隔を入れます。

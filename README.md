@@ -4,6 +4,8 @@
 
 English · [繁體中文](README.zh-Hant.md) · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md)
 
+![Requires macOS 14 or later](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)
+
 </div>
 
 Sorts the apps in your macOS Dock into categories, with lines or gaps between them.
