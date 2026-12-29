@@ -395,3 +395,36 @@ private func deleteDomain(_ domain: String) {
         #expect(folder.updated("/Applications/Old Name.app") == "/Applications/Old Name.app")
     }
 }
+
+@Suite struct DockSlideTests {
+    @Test func theDockSlidesInAsItWasMeasured() {
+        // With the setting the Dock comes with, the slide takes a fifth of a second, a moment after the Dock is there.
+        let setting = DockTiming.systemDuration
+        func away(_ time: TimeInterval) -> Double { DockSlide.away(arrivingFor: time, duration: setting) }
+        #expect(away(0) == 1 && away(DockSlide.delay) == 1)
+        #expect(away(DockSlide.delay + 0.2) == 0 && away(1) == 0)
+        // Heights of the bar, of 79 points, in the pictures after it set off, 60 a second.
+        let measured: [(frame: Double, height: Double)] = [(1.4, 5), (2.4, 13), (3.4, 22), (5.4, 37), (6.4, 47), (7.4, 56), (8.4, 64), (9.4, 71), (11.4, 78)]
+        for (frame, height) in measured {
+            #expect(abs((1 - away(DockSlide.delay + frame / 60)) * 79 - height) < 3)
+        }
+        // Never back the way it came.
+        let steps = (0...60).map { away(Double($0) / 240) }
+        #expect(zip(steps, steps.dropFirst()).allSatisfy { $0 >= $1 })
+        // A longer setting is a longer slide, and none at all is no slide.
+        #expect(DockSlide.away(arrivingFor: 0.2, duration: 1) > 0.4 && DockSlide.away(arrivingFor: 0, duration: 0) == 0)
+    }
+
+    @Test func theDockLeavesAsItCameTheOtherWayRound() {
+        let setting = DockTiming.systemDuration
+        func gone(_ time: TimeInterval) -> Double { DockSlide.away(leavingFor: time, duration: setting) }
+        #expect(gone(0) == 0 && gone(DockSlide.delay + 0.2) == 1 && gone(1) == 1)
+        for time in stride(from: 0.0, through: 0.2, by: 0.02) {
+            let coming = DockSlide.away(arrivingFor: DockSlide.delay + 0.2 - time, duration: setting)
+            #expect(abs(gone(DockSlide.delay + time) - coming) < 0.0001)
+        }
+        // It sets off slowly: after a third of the time it has gone less than a third of the way.
+        #expect(gone(DockSlide.delay + 0.2 / 3) < 0.3)
+        #expect(DockSlide.away(leavingFor: 0, duration: 0) == 1)
+    }
+}

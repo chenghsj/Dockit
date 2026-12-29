@@ -20,3 +20,55 @@ public struct DockTiming: Codable, Equatable, Sendable {
         self.duration = duration
     }
 }
+
+/// How a Dock that hides itself slides in and out, as measured on the screen at 60 pictures a second,
+/// with the Dock's own setting for its length. Only the Dock itself tells where it is while it slides,
+/// and only with the permission under Accessibility. Without that, what goes with it has to work its place out
+/// from the time, which is only close: when the Dock set off is not known well enough for more.
+public enum DockSlide {
+    /// The slide takes this much of the Dock's setting for it: 0.2 seconds with the setting it comes with.
+    public static let share = 0.4
+    /// The Dock sets off this long after its windows come to the screen, and after the pointer leaves it.
+    public static let delay = 0.047
+    /// What this app draws for a moment is seen about this much later.
+    public static let drawingTime = 0.028
+    /// How it gets there: a steady start that slows down as it arrives. A curve with these two control points
+    /// is within a point of the Dock all the way.
+    public static let curve = (0.33, 0.1, 0.58, 0.9)
+
+    /// How much of the Dock is still beyond the screen's edge, from 1 to 0, `time` after it came to the screen.
+    /// `duration` is the Dock's setting.
+    public static func away(arrivingFor time: TimeInterval, duration: TimeInterval) -> Double {
+        1 - done(time, duration)
+    }
+
+    /// How much of the Dock is beyond the screen's edge already, from 0 to 1, `time` after the pointer left it.
+    /// It leaves as it came, the other way round.
+    public static func away(leavingFor time: TimeInterval, duration: TimeInterval) -> Double {
+        let length = duration * share
+        guard length > 0 else { return 1 }
+        return 1 - eased(1 - min(max((time - delay) / length, 0), 1))
+    }
+
+    private static func done(_ time: TimeInterval, _ duration: TimeInterval) -> Double {
+        let length = duration * share
+        guard length > 0 else { return 1 }
+        return eased(min(max((time - delay) / length, 0), 1))
+    }
+
+    /// The share of the way after `share` of the time.
+    static func eased(_ share: Double) -> Double {
+        guard share > 0 else { return 0 }
+        guard share < 1 else { return 1 }
+        func along(_ t: Double, _ first: Double, _ second: Double) -> Double {
+            3 * (1 - t) * (1 - t) * t * first + 3 * (1 - t) * t * t * second + t * t * t
+        }
+        // The curve gives time and way for a third value, which is looked for by halving.
+        var (low, high) = (0.0, 1.0)
+        for _ in 0..<24 {
+            let middle = (low + high) / 2
+            if along(middle, curve.0, curve.2) < share { low = middle } else { high = middle }
+        }
+        return along((low + high) / 2, curve.1, curve.3)
+    }
+}

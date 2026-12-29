@@ -101,8 +101,12 @@ extension DockGeometry {
 /// are covered with what is behind the Dock: a recording of that part of the screen without the Dock in it,
 /// shown in a window on top of the Dock and cut to the gaps.
 ///
-/// The cover stays where the Dock is when it has come up. While the Dock slides in or out, the cover shows
-/// what is behind it all the same, so it is not seen where the Dock is not.
+/// The cover's window stays where the Dock is when it has come up, and what it shows slides in and out
+/// with the Dock: a `DockFollower` puts it where the Dock says it is. A cover that waited at the Dock's place
+/// would have the shape of the blocks before the Dock is there, and the Dock would be seen sliding into it.
+/// It would also be in front of the name that the Dock shows above an item, which is in the Dock's own window
+/// and so not in the recording: the name goes down with the Dock when that leaves, through where the cover was.
+/// The cover reaches no further beyond the bar than the name is from it.
 @MainActor
 final class DockCover: NSObject {
     /// How far the cover reaches beyond the bar, for the bar's shadow.
@@ -111,7 +115,12 @@ final class DockCover: NSObject {
     private static let log = Logger(subsystem: "local.docksorter.app", category: "cover")
     private let panel: NSWindow
     private let picture = CALayer()
-    private let shape = CAShapeLayer()
+    /// What of the picture is shown: the cuts, and what the corners of the blocks leave free.
+    /// In a layer of its own, which is what slides.
+    private let shape = CALayer()
+    private let parts = CAShapeLayer()
+    /// What has the cover slide with the Dock, while it is shown.
+    private var follower: DockFollower?
     private let frames = DispatchQueue(label: "local.docksorter.app.cover", qos: .userInteractive)
 
     private var stream: SCStream?
@@ -163,6 +172,7 @@ final class DockCover: NSObject {
         super.init()
         panel.contentView?.wantsLayer = true
         picture.contentsGravity = .resize
+        shape.addSublayer(parts)
         picture.mask = shape
         panel.contentView?.layer?.addSublayer(picture)
     }
@@ -172,9 +182,11 @@ final class DockCover: NSObject {
     /// to start, and the Dock would be in one piece for as long. `isNear` is whether the Dock is there or about to come.
     /// `padding` is how far a block reaches beyond its items, as a share of a small gap, and `radius` how round
     /// its corners are. With `roundsEnds` the two ends of the Dock are as round, and not as the Dock has them.
+    /// `follower` has the cover slide with the Dock. `away` is how much of the Dock is beyond the screen's edge,
+    /// from 0 to 1, as far as the time tells: that is what it goes by while the Dock is not followed.
     func update(
-        _ geometry: DockGeometry?, edge: DockEdge, isOn: Bool, isNear: Bool, padding: CGFloat, roundsEnds: Bool,
-        radius: (DockGeometry) -> CGFloat
+        _ geometry: DockGeometry?, edge: DockEdge, away: Double = 0, follower: DockFollower? = nil, isOn: Bool,
+        isNear: Bool, padding: CGFloat, roundsEnds: Bool, radius: (DockGeometry) -> CGFloat
     ) {
         guard isOn, let screen = NSScreen.screens.first else { return stop() }
         let strip = geometry?.strip(of: screen.frame, margin: Self.margin) ?? recorded ?? Self.strip(of: screen.frame, at: edge)
@@ -184,23 +196,34 @@ final class DockCover: NSObject {
             geometry: geometry, inset: geometry.inset(taking: padding), radius: radius(geometry), roundsEnds: roundsEnds
         )
         if worked?.from != wanted {
-            let path = geometry.cover(inset: wanted.inset, radius: wanted.radius, margin: Self.margin, roundsEnds: roundsEnds)
-            worked = (wanted, path)
+            worked = (wanted, geometry.cover(inset: wanted.inset, radius: wanted.radius, margin: Self.margin, roundsEnds: roundsEnds))
         }
         // Gaps that are too narrow leave nothing to cover.
-        guard let path = worked?.path, !path.isEmpty else { return hide() }
+        guard let worked, !worked.path.isEmpty else { return hide() }
         if panel.frame != recorded { panel.setFrame(recorded, display: false) }
-        if path != shownPath {
-            shownPath = path
+        if worked.path != shownPath {
+            shownPath = worked.path
             var toLayer = CGAffineTransform(translationX: -recorded.minX, y: -recorded.minY)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             picture.frame = CGRect(origin: .zero, size: recorded.size)
             shape.frame = picture.frame
-            shape.path = path.copy(using: &toLayer)
+            // The position is what slides, so the layer is where its path is.
+            parts.bounds = picture.frame
+            parts.path = worked.path.copy(using: &toLayer)
             CATransaction.commit()
         }
+        // Where it is once the Dock has arrived, and how far from there it is now.
+        let home = CGPoint(x: parts.bounds.midX, y: parts.bounds.midY)
+        let fallback = (away * Self.distance(of: geometry)).rounded()
+        self.follower = follower ?? self.follower ?? DockFollower()
+        self.follower?.carry(parts, home: home, side: geometry.side, otherwise: fallback)
         if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    /// How far the Dock's bar reaches in from the screen's edge, which is how far it has to slide to be gone.
+    private static func distance(of geometry: DockGeometry) -> CGFloat {
+        (geometry.side == .bottom ? geometry.bar.height : geometry.bar.width) + 5
     }
 
     /// The Dock's part of the screen going by its settings, which is what its places give for a Dock
@@ -212,6 +235,7 @@ final class DockCover: NSObject {
     }
 
     private func hide() {
+        follower?.drop()
         if panel.isVisible { panel.orderOut(nil) }
     }
 

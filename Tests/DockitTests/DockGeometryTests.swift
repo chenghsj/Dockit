@@ -99,6 +99,22 @@ import Testing
         #expect(DockGeometry(measure: wide, endsWithGap: true, screen: screen).runningGap == 469)
     }
 
+    @Test func theDockIsFollowedFromItsPlaceToTheScreensEdge() {
+        // As the Dock gave it: a row 74 high comes to rest 10 from the bottom of a screen 1080 high.
+        var way = DockFollower.Way(dock: 1, side: .bottom, thickness: 74, screen: screen.size, isMagnified: false)
+        #expect(way.length == 84 && way.rest == 996)
+        #expect(way.distance(of: CGPoint(x: 170, y: 996), from: way.rest) == 0)
+        #expect(way.distance(of: CGPoint(x: 170, y: 1040), from: way.rest) == 44)
+        #expect(way.distance(of: CGPoint(x: 170, y: 1080), from: way.rest) == way.length)
+        // At a side it leaves towards that side.
+        way.side = .left
+        #expect(way.distance(of: CGPoint(x: way.rest, y: 300), from: way.rest) == 0)
+        #expect(way.distance(of: CGPoint(x: way.rest - way.length, y: 300), from: way.rest) == way.length)
+        way.side = .right
+        #expect(way.rest + way.thickness == 1910)
+        #expect(way.distance(of: CGPoint(x: 1920, y: 300), from: way.rest) == way.length)
+    }
+
     @Test func theDockIsCutAtItsGaps() throws {
         func place(_ kind: DockMeasure.Place.Kind, _ start: CGFloat, _ length: CGFloat = 48) -> DockMeasure.Place {
             DockMeasure.Place(kind: kind, start: start, length: length)
@@ -136,6 +152,8 @@ import Testing
         #expect(isCovered(414, 35))
         // Nor at the ends of the Dock, which keep the corners the Dock gives them.
         #expect(!isCovered(263, 6) && !isCovered(258, 35) && !isCovered(701, 64))
+        // No further beyond the bar than its margin: above that is the name that the Dock shows for an item.
+        #expect(isCovered(330, 68) && !isCovered(330, 100) && !isCovered(321, 100))
         // Blocks with square corners leave nothing free but the gaps themselves.
         let square = geometry.cover(inset: 5, radius: 0, margin: 6)
         #expect(square.contains(CGPoint(x: 330, y: 35)) && square.contains(CGPoint(x: 324, y: 70)))

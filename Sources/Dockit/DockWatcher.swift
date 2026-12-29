@@ -15,6 +15,8 @@ final class DockWatcher {
     /// Whether the places were left out when the settings were last read, as the Dock was away.
     private var lacksPlaces = false
     private var shownSince: TimeInterval?
+    /// When the Dock was last looked for with the pointer at it, and was not on the screen.
+    private var unseenAt: TimeInterval?
     /// Since when the Dock has not been counted as on the screen.
     private var goneSince: TimeInterval?
     /// Set while the Dock is kept on the screen with the pointer elsewhere, for an open group.
@@ -36,6 +38,8 @@ final class DockWatcher {
     /// How far the Dock reaches in from the screen's edge, by its own word. Its settings only get a new size
     /// once the button is let go, and keep a size that a full Dock cannot grow to.
     private var reach: CGFloat?
+    /// Tells where the Dock is while it slides, by the Dock's own word.
+    let follower = DockFollower()
 
     init() {
         let center = NSWorkspace.shared.notificationCenter
@@ -93,7 +97,8 @@ final class DockWatcher {
         // Items that grow under the pointer reach further than the Dock says.
         if let reach { edge.thickness = isMagnified ? max(edge.thickness, reach) : reach }
         let pointer = NSEvent.mouseLocation
-        return NSScreen.screens.contains { edge.band(of: $0.frame).insetBy(dx: -1, dy: -1).contains(pointer) }
+        // The Dock stays until the pointer is a little beyond it.
+        return NSScreen.screens.contains { edge.band(of: $0.frame).insetBy(dx: -3, dy: -3).contains(pointer) }
     }
 
     /// Whether the pointer keeps the Dock on the screen: it is at the Dock, or its button went down there and
@@ -101,6 +106,32 @@ final class DockWatcher {
     /// to make it larger takes the pointer far beyond the Dock.
     var isPointerAtDock: Bool {
         isPointerNearDock || pressBeganAtDock && NSEvent.pressedMouseButtons & 1 != 0
+    }
+
+    /// Whether the pointer is at the very edge of the screen that the Dock comes from, which is what calls it.
+    var isPointerAtEdge: Bool {
+        guard let screen = NSScreen.screens.first?.frame else { return false }
+        let pointer = NSEvent.mouseLocation
+        return switch edge.side {
+        case .bottom: pointer.y <= screen.minY + 2
+        case .left: pointer.x <= screen.minX + 2
+        case .right: pointer.x >= screen.maxX - 2
+        }
+    }
+
+    /// Has the Dock followed for the next moments, to be asked for as long as it may be about to slide or is sliding.
+    /// Only a Dock that has said how large it is can be followed, which takes the permission under Accessibility.
+    func follow() {
+        guard hides, let reach, let dock = Self.dockPID, let screen = NSScreen.screens.first?.frame else { return }
+        follower.attend(DockFollower.Way(
+            dock: dock, side: edge.side, thickness: reach - 5, screen: screen.size, isMagnified: isMagnified
+        ))
+    }
+
+    /// How far the Dock is from its place, in points, by its own word: 0 once it has arrived. `ahead` is for
+    /// what is seen that much later than the Dock. Nil while it is not followed, when only the time tells.
+    func followedAway(ahead: TimeInterval = 0) -> CGFloat? {
+        hides ? follower.away(ahead: ahead) : nil
     }
 
     /// Reads the Dock's items again, unless that was just done.
@@ -172,9 +203,9 @@ final class DockWatcher {
         }
     }
 
-    /// Where things are while the Dock is on the screen, and how far it has slid in, from 0 to 1.
-    /// Nil while it is away.
-    func shownGeometry() -> (geometry: DockGeometry, progress: Double)? {
+    /// Where things are while the Dock is on the screen, and how much of it is still beyond the screen's edge
+    /// while it slides in, from 1 to 0, as far as the time since it came tells. Nil while it is away.
+    func shownGeometry() -> (geometry: DockGeometry, away: Double)? {
         // It slides away as soon as the pointer leaves, and gives no sign of that.
         if hides, !isPointerAtDock, !isHeld {
             (shownSince, goneSince) = (nil, nil)
@@ -187,8 +218,11 @@ final class DockWatcher {
         if wasJustSeen || isShown {
             if !wasJustSeen { seenAt = now }
             goneSince = nil
-            if shownSince == nil { shownSince = now }
+            // It came between the last look and this one. Halfway is the closest guess, also when this app
+            // was busy in between and only looks late.
+            if shownSince == nil { shownSince = unseenAt.map { now - $0 < 0.3 ? ($0 + now) / 2 : now } ?? now }
         } else {
+            unseenAt = now
             // While desktops are switched the Dock stays where it is, but is not counted as on the screen
             // for a moment or two. Only being away for longer is taken as gone.
             if goneSince == nil { goneSince = now }
@@ -198,15 +232,15 @@ final class DockWatcher {
             }
         }
         guard let geometry, let shownSince else { return nil }
-        guard hides else { return (geometry, 1) }
-        // Measured: sliding in takes about half of the Dock's setting.
-        let time = slideTime * 0.5
-        return (geometry, time > 0 ? min((now - shownSince) / time, 1) : 1)
+        guard hides else { return (geometry, 0) }
+        // For what is drawn now, which is seen a moment later.
+        let time = now - shownSince + DockSlide.drawingTime
+        return (geometry, DockSlide.away(arrivingFor: time, duration: slideTime))
     }
 
     /// Where things are, once the Dock has finished sliding in. Nil while it is away or moving.
     func settledGeometry() -> DockGeometry? {
-        shownGeometry().flatMap { $0.progress >= 1 ? $0.geometry : nil }
+        shownGeometry().flatMap { $0.away <= 0 ? $0.geometry : nil }
     }
 
     var isHiding: Bool { hides }
