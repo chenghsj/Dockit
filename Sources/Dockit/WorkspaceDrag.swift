@@ -1,17 +1,9 @@
 import DockitCore
 import Foundation
 
-/// An app, group or category being dragged. Positions are in the workspace unless noted.
+/// An app, group or category being dragged, as the views draw it. `BoardDrag` decides what it says.
+/// Positions are in the workspace unless noted.
 struct WorkspaceDrag {
-    /// Where a dragged app goes. Without a category, it leaves the Dock.
-    struct Landing: Equatable {
-        var category: String?
-        var group: String?
-        var index = 0
-        /// For a place outside any group: the app or group that follows, or nil at the end of the category.
-        var next: String?
-    }
-
     enum Item {
         case app(DockTile), group(AppGroup), category(DockCategory)
     }
@@ -31,6 +23,8 @@ struct WorkspaceDrag {
     var isSettling = false
     /// How long the pointer stays on an app's icon before the two merge. Dropped sooner, the app goes beside it.
     static let mergeDelay = Duration.milliseconds(400)
+    /// How long the pointer stays at a place before the others make room there.
+    static let landingDelay = Duration.milliseconds(120)
 
     /// The app that will share a new group with the dragged one.
     var mergeTarget: String?
@@ -39,7 +33,7 @@ struct WorkspaceDrag {
     /// The app whose icon the pointer is on, and since when.
     var hovered: (target: String, since: ContinuousClock.Instant)?
     /// Where the app will go if the pointer stays a moment.
-    var pending: (landing: Landing, since: ContinuousClock.Instant)?
+    var pending: (landing: DockModel.Landing, since: ContinuousClock.Instant)?
 
     var appID: String? {
         if case .app(let tile) = item { tile.id } else { nil }

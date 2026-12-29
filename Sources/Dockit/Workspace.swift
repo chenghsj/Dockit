@@ -9,8 +9,7 @@ struct Workspace: View {
     let model: DockModel
     let state: WindowState
     @State private var search = ""
-    @State private var drag: WorkspaceDrag?
-    @State private var cancelledStart: CGPoint?
+    @State private var board: BoardDrag
     @State private var escapeMonitor: Any?
     @State private var keyMonitor: Any?
     @GestureState private var isPressed = false
@@ -23,7 +22,16 @@ struct Workspace: View {
     /// What the categories keep, however wide the other side is asked to be.
     private static let boardMinWidth = 420.0
 
-    var geometry: WorkspaceGeometry { state.geometry }
+    init(model: DockModel, state: WindowState) {
+        self.model = model
+        self.state = state
+        _board = State(initialValue: BoardDrag(model: model, geometry: state.geometry) { change in
+            withAnimation(.snappy(duration: 0.25)) { change() }
+        })
+    }
+
+    private var geometry: WorkspaceGeometry { state.geometry }
+    private var drag: WorkspaceDrag? { board.drag }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -62,17 +70,17 @@ struct Workspace: View {
         .coordinateSpace(.named(WorkspaceGeometry.root))
         .onChange(of: isPressed) {
             // The system can end a gesture without `onEnded`, for example when a dialog opens.
-            if !isPressed, drag?.isSettling == false { cancel() }
+            if !isPressed, board.isHeld { cancel() }
         }
         .onAppear(perform: watchKeys)
         .onDisappear {
             if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
             keyMonitor = nil
         }
-        .task(id: drag?.isSettling == false) {
-            while drag?.isSettling == false, !Task.isCancelled {
+        .task(id: board.isHeld) {
+            while board.isHeld, !Task.isCancelled {
                 scrollNearEdge()
-                if drag?.pending != nil || drag?.hovered != nil { aim() }
+                board.wait(until: .now)
                 try? await Task.sleep(for: .milliseconds(16))
             }
         }
@@ -172,7 +180,7 @@ struct Workspace: View {
     private func tap(at point: CGPoint) {
         guard !geometry.selectionBar.contains(point) else { return }
         model.endRenaming()
-        guard case .app(let tile)? = item(at: point)?.0, model.placement[tile.id] != nil else {
+        guard case .app(let tile)? = board.item(at: point, search: search)?.0, model.placement[tile.id] != nil else {
             return model.clearSelection()
         }
         let keys = NSApp.currentEvent?.modifierFlags ?? []
@@ -185,178 +193,46 @@ struct Workspace: View {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(WorkspaceGeometry.root))
             .updating($isPressed) { _, state, _ in state = true }
             .onChanged { value in
-                guard value.startLocation != cancelledStart else { return }
-                if drag?.startLocation != value.startLocation { begin(at: value.startLocation) }
-                guard drag != nil else { return }
-                drag?.move(to: value.location)
-                aim()
+                board.move(from: value.startLocation, to: value.location, at: .now, search: search)
+                watchEscape()
             }
             .onEnded { _ in settle() }
     }
 
-    private func item(at point: CGPoint) -> (WorkspaceDrag.Item, CGRect)? {
-        // The bar with commands is over the board, and nothing under it is meant.
-        guard !geometry.selectionBar.contains(point) else { return nil }
-        if geometry.libraryList.contains(point) {
-            let offset = geometry.libraryOffset
-            return model.library(matching: search).lazy.compactMap { tile in
-                geometry.libraryCells[tile.id].map { (.app(tile), $0.offsetBy(dx: offset.width, dy: offset.height)) }
-            }.first { $0.1.contains(point) }
-        }
-        guard geometry.boardPane.contains(point) else { return nil }
-        let offset = geometry.boardOffset
-        let place = point - offset
-        if let tile = model.tiles.first(where: { geometry.cells[$0.id]?.contains(place) ?? false }) {
-            return (.app(tile), (geometry.cells[tile.id] ?? .zero).offsetBy(dx: offset.width, dy: offset.height))
-        }
-        if let group = model.boardCategories.lazy.flatMap({ model.groups(in: $0.id) })
-            .first(where: { AppGroupBox<EmptyView>.isHeader(place, of: geometry.groups[$0.id]) }) {
-            return (.group(group), (geometry.groups[group.id] ?? .zero).offsetBy(dx: offset.width, dy: offset.height))
-        }
-        if let category = model.boardCategories.first(where: { CategoryCard.isHeader(place, of: geometry.cards[$0.id]) }) {
-            return (.category(category),
-                    (geometry.cards[category.id] ?? .zero).offsetBy(dx: offset.width, dy: offset.height))
-        }
-        return nil
-    }
-
-    private func begin(at point: CGPoint) {
-        finish()
-        guard let (item, frame) = item(at: point) else { return }
-        // A selected app takes the other selected ones along. Any other app becomes the selection.
-        var followers: [String] = []
-        if case .app(let tile) = item, model.placement[tile.id] != nil {
-            if model.selection.contains(tile.id) {
-                followers = model.selectedTiles.map(\.id).filter { $0 != tile.id }
-            } else {
-                model.select(tile.id)
-            }
-        } else {
-            model.clearSelection()
-        }
-        model.beginDrag()
-        drag = WorkspaceDrag(
-            item: item, startedInDock: geometry.boardPane.contains(point), startLocation: point, startFrame: frame,
-            slots: model.boardCategories.map { geometry.cards[$0.id] ?? .null },
-            heights: geometry.cards.mapValues(\.height), pointer: point, origin: frame.origin
-        )
-        drag?.followers = followers
-        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.keyCode == 53 else { return event }
-            cancel()
-            return nil
-        }
-    }
-
-    /// Previews the drop at the pointer. Anywhere else, the last preview stays.
-    private func aim() {
-        guard let drag else { return }
-        withAnimation(.snappy(duration: 0.25)) {
-            switch drag.item {
-            case .app(let tile):
-                // On an icon, the two only merge once the pointer has stayed there. Passing over it,
-                // or dropping early, is a move to the nearer side.
-                let hovered = mergeTarget(for: tile.id, at: drag.pointer)
-                var target: String?
-                if hovered != drag.hovered?.target {
-                    self.drag?.hovered = hovered.map { ($0, .now) }
-                } else if let since = drag.hovered?.since, since.duration(to: .now) >= WorkspaceDrag.mergeDelay {
-                    target = hovered
-                }
-                if target != drag.mergeTarget { self.drag?.mergeTarget = target }
-                guard target == nil, let landing = landing(for: tile.id, at: drag.pointer) else {
-                    if drag.pending != nil { self.drag?.pending = nil }
-                    return
-                }
-                // Wait a moment before others make room. On an icon they stay until the drop: the app
-                // under the pointer must not get out of the way while it may still be merged with.
-                if drag.pending?.landing != landing {
-                    self.drag?.pending = (landing, .now)
-                } else if hovered == nil, let since = drag.pending?.since, since.duration(to: .now) >= .milliseconds(120) {
-                    self.drag?.pending = nil
-                    preview(landing, of: tile.id)
-                }
-            case .group(let group):
-                if let chip = emptyCategory(at: drag.pointer) {
-                    let current = model.settings.groups.first { $0.id == group.id }?.category
-                    if current != chip.id { model.previewMove(group.id, to: chip.id, before: nil) }
-                    return
-                }
-                guard geometry.boardPane.contains(drag.pointer) else { return }
-                aim(group.id, ofGroupAt: drag.pointer - geometry.boardOffset)
-            case .category(let category):
-                var order = model.boardCategories.map(\.id)
-                guard geometry.boardPane.contains(drag.pointer), let from = order.firstIndex(of: category.id),
-                      let to = WorkspaceDrag.slot(at: drag.pointer - geometry.boardOffset, in: drag.slots),
-                      from != to else { return }
-                order.remove(at: from)
-                order.insert(category.id, at: to)
-                model.previewCategoryOrder(order)
-            }
-        }
-    }
-
-    private func preview(_ landing: WorkspaceDrag.Landing, of id: String) {
-        if let category = landing.category, landing.group == nil {
-            model.previewMove(tileID: id, to: category, before: landing.next)
-        } else if let category = landing.category {
-            model.previewMove(tileID: id, to: category, group: landing.group, at: landing.index)
-        } else {
-            model.previewRemoval(tileID: id)
-        }
-    }
-
     /// Slides the item into its new place, then puts it down.
     private func settle() {
-        guard let drag, !drag.isSettling else { return }
-        removeEscapeMonitor()
-        var landing: CGRect?
-        withAnimation(.snappy(duration: 0.25)) {
-            if let id = drag.appID, let target = drag.mergeTarget {
-                let board = geometry.boardOffset
-                landing = geometry.cells[target]?.offsetBy(dx: board.width, dy: board.height)
-                model.previewMerge(tileID: id, with: target)
-                self.drag?.mergeTarget = nil
-                self.drag?.hovered = nil
-            } else if let id = drag.appID, let landing = drag.pending?.landing {
-                preview(landing, of: id)
-            }
-            if let id = drag.appID, !drag.followers.isEmpty { model.previewFollowers(drag.followers, of: id) }
-            model.endDrag()
-        }
-        self.drag?.isSettling = true
+        guard let start = board.release() else { return }
+        watchEscape()
         Task {
             // Let the others take their final places first, to know where this one goes.
             try? await Task.sleep(for: .milliseconds(20))
-            guard self.drag?.startLocation == drag.startLocation else { return }
-            guard let target = landing ?? landingFrame(of: drag.item) else { return finish() }
+            guard board.isCurrent(start) else { return }
+            guard let origin = board.landingOrigin else { return board.finish() }
             withAnimation(.snappy(duration: 0.2)) {
-                self.drag?.origin = CGPoint(x: target.midX - drag.startFrame.width / 2, y: target.minY)
+                board.slide(to: origin)
             } completion: {
-                if self.drag?.startLocation == drag.startLocation { finish() }
+                if board.isCurrent(start) { board.finish() }
             }
         }
     }
 
     private func cancel() {
-        guard let drag, !drag.isSettling else { return }
-        cancelledStart = drag.startLocation
-        withAnimation(.snappy(duration: 0.25)) { model.cancelDrag() }
-        finish()
+        board.cancel()
+        watchEscape()
     }
 
-    private func finish() {
-        removeEscapeMonitor()
-        guard drag != nil else { return }
-        // Only needed when a new drag starts early. Otherwise the drag has already ended.
-        model.endDrag()
-        drag = nil
-        withAnimation(.snappy(duration: 0.25)) { model.releaseBoard() }
-    }
-
-    private func removeEscapeMonitor() {
-        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
-        escapeMonitor = nil
+    /// Escape cancels, for as long as something follows the pointer.
+    private func watchEscape() {
+        if board.isHeld, escapeMonitor == nil {
+            escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                guard event.keyCode == 53 else { return event }
+                cancel()
+                return nil
+            }
+        } else if !board.isHeld, let monitor = escapeMonitor {
+            NSEvent.removeMonitor(monitor)
+            escapeMonitor = nil
+        }
     }
 
     private func scrollNearEdge() {
@@ -376,7 +252,7 @@ struct Workspace: View {
         guard abs(y - visible.minY) >= 0.5 else { return }
         scrollView.contentView.scroll(to: NSPoint(x: visible.minX, y: y))
         scrollView.reflectScrolledClipView(scrollView.contentView)
-        aim()
+        board.aim(at: .now)
     }
 }
 

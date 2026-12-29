@@ -27,37 +27,33 @@ extension DockModel {
         status = nil
     }
 
-    /// `index` counts the other apps in the group, or in the category outside its groups.
-    func previewMove(tileID: String, to categoryID: String, group groupID: String? = nil, at index: Int) {
-        guard dragOrigin != nil, let tile = tile(tileID) else { return }
-        let group = settings.groups.first { $0.id == groupID }
-        let others = (group.map(tiles) ?? looseTiles(in: categoryID)).filter { $0.id != tileID }
-        place(tile, in: categoryID, group: groupID, before: others.indices.contains(index) ? others[index].id : nil)
+    /// Where a dragged app or group goes.
+    enum Landing: Equatable {
+        /// In front of the app or group `before`, or at the end of the category or of the group in it.
+        case place(in: String, group: String? = nil, before: String? = nil)
+        /// Only for an app: in a new group with this one, where that is.
+        case merge(with: String)
+        /// Only for an app: out of the Dock.
+        case outside
     }
 
-    /// Puts two apps in a new group, where the second one is.
-    func previewMerge(tileID: String, with otherID: String) {
-        guard dragOrigin != nil, let other = tile(otherID), let tile = tile(tileID), tileID != otherID,
-              let category = placement[otherID] else { return }
-        startRenaming(addGroup([other, tile], to: category))
-    }
-
-    /// Outside any group, in front of the app or group `itemID`, or at the end of the category.
-    func previewMove(tileID: String, to categoryID: String, before itemID: String?) {
-        guard dragOrigin != nil, let tile = tile(tileID), itemID != tileID else { return }
-        place(tile, in: categoryID, group: nil, before: firstTile(of: itemID, besides: [tileID]))
-    }
-
-    /// In front of the app or group `itemID`, or at the end of the category.
-    func previewMove(_ groupID: String, to categoryID: String, before itemID: String?) {
-        guard dragOrigin != nil, let group = settings.groups.first(where: { $0.id == groupID }) else { return }
-        place(group, in: categoryID, before: itemID)
-    }
-
-    /// `index` counts the category's other items.
-    func previewMove(_ groupID: String, to categoryID: String, at index: Int) {
-        let others = items(in: categoryID).filter { $0.id != groupID }
-        previewMove(groupID, to: categoryID, before: others.indices.contains(index) ? others[index].id : nil)
+    /// Shows the arrangement with the app or group `id` at its landing.
+    func preview(_ id: String, _ landing: Landing) {
+        switch landing {
+        case .place(let categoryID, let groupID, let itemID):
+            guard dragOrigin != nil else { return }
+            if let group = settings.groups.first(where: { $0.id == id }) {
+                place(group, in: categoryID, before: itemID)
+            } else if let tile = tile(id), itemID != id {
+                place(tile, in: categoryID, group: groupID, before: firstTile(of: itemID, besides: [id]))
+            }
+        case .merge(let otherID):
+            guard dragOrigin != nil, let other = tile(otherID), let tile = tile(id), id != otherID,
+                  let category = placement[otherID] else { return }
+            startRenaming(addGroup([other, tile], to: category))
+        case .outside:
+            previewRemoval(tileID: id)
+        }
     }
 
     func previewRemoval(tileID: String) {
@@ -73,7 +69,7 @@ extension DockModel {
 
     /// Brings the other selected apps to where the dragged one went, around it in the order they had.
     /// A dragged app that stays where it was leaves them alone too.
-    func previewFollowers(_ ids: [String], of leadID: String) {
+    private func previewFollowers(_ ids: [String], of leadID: String) {
         guard let origin = dragOrigin, order != dragStart || settings != origin.settings else { return }
         let followers = ids.filter { $0 != leadID }.compactMap(tile)
         guard let lead = tile(leadID), let category = placement[leadID] else {
@@ -97,8 +93,10 @@ extension DockModel {
         gatherGroups()
     }
 
-    /// Keeps the previewed arrangement as one undoable step.
-    func endDrag() {
+    /// Keeps the previewed arrangement as one undoable step. The other selected apps, `followers`, first go
+    /// where the dragged app `leadID` went.
+    func endDrag(of leadID: String? = nil, with followers: [String] = []) {
+        if let leadID, !followers.isEmpty { previewFollowers(followers, of: leadID) }
         guard let origin = dragOrigin else { return }
         dragOrigin = nil
         guard order != dragStart || settings != origin.settings else { return }
