@@ -50,18 +50,24 @@ public struct DockTile: Identifiable {
 
 public enum SpacerStyle: String, Codable, CaseIterable, Sendable {
     /// `line` is a small gap with a line that this app draws on top of the Dock.
-    case none, small, regular, divider, line
-}
+    /// The gaps are `small`, `regular` and `large`, from the narrowest.
+    case none, small, regular, large, divider, line
 
-/// How far apart the blocks of a Dock in blocks are. The Dock's gaps only come in halves of an item.
-public enum BlockDistance: String, Codable, CaseIterable, Sendable {
-    case small, medium, large
+    /// Whether the Dock has a gap there, which is where a Dock in blocks is cut.
+    /// A divider that is an app, and no divider at all, are no gap.
+    public var isGap: Bool {
+        switch self {
+        case .small, .regular, .large, .line: true
+        case .none, .divider: false
+        }
+    }
 
-    /// The width of the gap between two blocks, in halves of an item.
+    /// How wide the place is in the Dock, in halves of an item: its gaps only come in those.
     public var halves: Int {
         switch self {
-        case .small: 1
-        case .medium: 2
+        case .none: 0
+        case .small, .line: 1
+        case .regular, .divider: 2
         case .large: 3
         }
     }
@@ -149,12 +155,14 @@ public struct DockSection {
 
 public enum DockLayout {
     /// Joins the sections in order, with gaps only between those that contain apps.
+    /// With `leads`, the gap of the first of them is put in as well, after the Finder.
     /// With `trailingGap`, a gap of so many halves of an item follows the last app.
     /// Running apps without a place of their own come after it.
-    public static func compose(_ sections: [DockSection], trailingGap: Int = 0) -> [[String: Any]] {
+    public static func compose(_ sections: [DockSection], leads: Bool = false, trailingGap: Int = 0) -> [[String: Any]] {
         var result: [[String: Any]] = []
+        var hasApps = false
         for section in sections where !section.items.isEmpty {
-            if !result.isEmpty {
+            if hasApps || leads {
                 switch section.gap {
                 case .none: break
                 case .blank(let halves): result += blanks(halves: halves)
@@ -162,8 +170,9 @@ public enum DockLayout {
                 }
             }
             result += section.items.map(\.raw)
+            hasApps = true
         }
-        if !result.isEmpty { result += blanks(halves: trailingGap) }
+        if hasApps { result += blanks(halves: trailingGap) }
         return result
     }
 

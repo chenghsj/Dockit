@@ -14,7 +14,10 @@ struct DockPreview: View {
     @Environment(\.displayScale) private var displayScale
 
     /// Whether the Dock is in blocks, which it only is with the permission to record the screen.
-    private var isSplit: Bool { model.settings.splitsDock && DockCover.isAllowed }
+    private var isSplit: Bool { model.isInBlocks }
+    /// The category whose separator is being chosen. Kept here and not with the place between the categories,
+    /// which is another view once a choice puts the category in the block before it, or takes it out.
+    @State private var openGap: String?
 
     /// Drawn for exactly this size. Scaled down from a larger picture, a thin line turns into a faint blur,
     /// and changes to its color or thickness can hardly be seen.
@@ -28,25 +31,37 @@ struct DockPreview: View {
     /// A click on it chooses what goes there, for this one place.
     @ViewBuilder
     private func gap(before category: DockCategory, size: CGFloat) -> some View {
-        if category.id != model.expandedCategories.first?.id {
-            GapButton(model: model, category: category, height: size) {
-                let style = model.separator(before: category.id)
-                switch style {
-                // Still wide enough to be clicked.
-                case .none: Color.clear.frame(width: 6, height: size)
-                // No line is drawn between blocks.
-                case .line where !isSplit:
-                    Image(nsImage: dividerImage(before: category, size: size))
-                        .resizable().frame(width: size, height: size)
-                        .frame(width: blank(model.gapHalves(style), size: size)).accessibilityHidden(true)
-                case .small, .regular, .line: Color.clear.frame(width: blank(model.gapHalves(style), size: size), height: size)
-                case .divider:
-                    // The real icon, which fills a whole place in the Dock.
-                    Image(nsImage: dividerImage(before: category, size: size))
-                        .resizable().frame(width: size, height: size).accessibilityHidden(true)
-                }
+        // A place that is no longer this category's closes on its own, which is not for the category to follow.
+        let isBetweenBlocks = isBetweenBlocks(category)
+        let isOpen = Binding { openGap == category.id } set: { isOpen in
+            if isOpen {
+                openGap = category.id
+            } else if openGap == category.id, isBetweenBlocks == self.isBetweenBlocks(category) {
+                openGap = nil
             }
         }
+        GapButton(model: model, category: category, height: size, isOpen: isOpen) {
+            let style = model.separator(before: category.id)
+            switch style {
+            // Still wide enough to be clicked.
+            case .none: Color.clear.frame(width: 6, height: size)
+            // No line is drawn between blocks.
+            case .line where !isSplit:
+                Image(nsImage: dividerImage(before: category, size: size))
+                    .resizable().frame(width: size, height: size)
+                    .frame(width: blank(style.halves, size: size)).accessibilityHidden(true)
+            case .small, .regular, .large, .line: Color.clear.frame(width: blank(style.halves, size: size), height: size)
+            case .divider:
+                // The real icon, which fills a whole place in the Dock.
+                Image(nsImage: dividerImage(before: category, size: size))
+                    .resizable().frame(width: size, height: size).accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// Whether the place in front of a category is between two blocks, and not within one.
+    private func isBetweenBlocks(_ category: DockCategory) -> Bool {
+        isSplit && model.separator(before: category.id).isGap
     }
 
     /// How wide a gap of so many halves of an item is here, where items have room between them.
@@ -82,18 +97,28 @@ struct DockPreview: View {
         let blocks = isSplit ? model.blocks : [model.expandedCategories]
         // The gap in front of the running apps sets them apart, with all that follows them.
         let endsApart = isSplit && model.settings.separatesRunning
+        // A gap right after the Finder leaves it a block of its own.
+        let first = model.expandedCategories.first
+        let finderIsApart = first.map(isBetweenBlocks) ?? false
+        let finder = icon(Self.finder, localized("Finder（固定在最左邊）"), size)
         return HStack(alignment: .top, spacing: 0) {
+            if finderIsApart, let first {
+                bar(isFirst: true, isLast: false, size: size) { finder }
+                gap(before: first, size: size).padding(.top, 8).padding(.horizontal, 6 - blockEnd)
+            }
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, categories in
                 // Between two blocks, where the Dock is not seen. What the blocks take more at their ends, it has less.
                 if index > 0, let first = categories.first {
                     gap(before: first, size: size).padding(.top, 8).padding(.horizontal, 6 - blockEnd)
                 }
                 let isLast = index == blocks.count - 1 && !endsApart
-                bar(isFirst: index == 0, isLast: isLast, size: size) {
-                    if index == 0 { icon(Self.finder, localized("Finder（固定在最左邊）"), size) }
+                let hasFinder = index == 0 && !finderIsApart
+                bar(isFirst: hasFinder, isLast: isLast, size: size) {
                     HStack(alignment: .top, spacing: 4) {
+                        if hasFinder { finder }
                         ForEach(categories) { category in
-                            if category.id != categories.first?.id { gap(before: category, size: size) }
+                            // The place after the Finder can be chosen like those between categories.
+                            if category.id != categories.first?.id || hasFinder { gap(before: category, size: size) }
                             // A block of one category already shows which apps are in it.
                             icons(of: category, size: size, isQuiet: isSplit && categories.count == 1)
                         }
@@ -102,7 +127,7 @@ struct DockPreview: View {
                 }
             }
             if endsApart {
-                Color.clear.frame(width: blank(model.gapHalves(.line), size: size), height: size)
+                Color.clear.frame(width: blank(model.runningGapHalves, size: size), height: size)
                     .padding(.horizontal, 6 - blockEnd)
                 bar(isFirst: false, isLast: true, size: size) { rest(size: size) }
             }
@@ -266,9 +291,12 @@ private struct GapButton<Content: View>: View {
     let model: DockModel
     let category: DockCategory
     let height: CGFloat
+    @Binding var isOpen: Bool
     @ViewBuilder let content: Content
-    @State private var isOpen = false
     @State private var isHovered = false
+
+    /// The first category has the Finder before it.
+    private var isFirst: Bool { category.id == model.expandedCategories.first?.id }
 
     var body: some View {
         Button { isOpen = true } label: {
@@ -278,15 +306,18 @@ private struct GapButton<Content: View>: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .help("「\(category.name)」前面的分隔，點一下更改")
-        .accessibilityLabel("「\(category.name)」前面的分隔")
+        .help(isFirst ? "Finder 後面的分隔，點一下更改" : "「\(category.name)」前面的分隔，點一下更改")
+        .accessibilityLabel(isFirst ? "Finder 後面的分隔" : "「\(category.name)」前面的分隔")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("「\(category.name)」前面").font(.headline)
+                Text(isFirst ? "Finder 後面" : "「\(category.name)」前面").font(.headline)
                 SeparatorPicker(model: model, category: category, title: String(localized: "「\(category.name)」前面"),
                                 isMenu: false)
                     .pickerStyle(.radioGroup)
                     .labelsHidden()
+                if model.settings.splitsDock {
+                    Text("間隔處斷開，寬線和無則連成一塊。").font(.caption).foregroundStyle(.secondary)
+                }
             }
             .padding(14)
         }

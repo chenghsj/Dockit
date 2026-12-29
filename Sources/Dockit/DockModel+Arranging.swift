@@ -91,17 +91,20 @@ extension DockModel {
     }
 
     func setSpacer(_ spacer: SpacerStyle) {
-        guard spacer != settings.spacer else { return }
+        guard spacer != settings.currentSpacer else { return }
         recordUndo(localized("變更分隔方式"))
-        settings.spacer = spacer
+        settings.currentSpacer = spacer
         save()
     }
 
-    /// Nil follows the setting for all categories.
+    /// Nil follows the setting for all categories. In front of the first one, after the Finder, nil is nothing.
     func setSeparator(_ separator: SpacerStyle?, before categoryID: String) {
-        guard separator != settings.separators[categoryID] else { return }
+        let isFirst = categoryID == expandedCategories.first?.id
+        let key = isFirst ? SorterSettings.afterFinder : categoryID
+        let separator = isFirst && separator == SpacerStyle.none ? nil : separator
+        guard separator != settings.currentSeparators[key] else { return }
         recordUndo(localized("變更分隔方式"))
-        settings.separators[categoryID] = separator
+        settings.currentSeparators[key] = separator
         save()
     }
 
@@ -136,14 +139,6 @@ extension DockModel {
         save()
     }
 
-    /// The Dock's gaps get another width, which waits for "apply" like any change to them.
-    func setBlockDistance(_ distance: BlockDistance) {
-        guard distance != settings.blockDistance else { return }
-        recordUndo(localized("變更區塊距離"))
-        settings.blockDistance = distance
-        save()
-    }
-
     func setBlockPadding(_ padding: Double) {
         let padding = min(max(padding, SorterSettings.blockPaddings.lowerBound), SorterSettings.blockPaddings.upperBound)
         guard padding != settings.blockPadding else { return }
@@ -158,11 +153,10 @@ extension DockModel {
         save()
     }
 
-    /// Whether the blocks are as far apart, as roomy and as round as they are to begin with.
+    /// Whether the blocks are as roomy and as round as they are to begin with.
     var hasStandardBlocks: Bool {
         let standard = SorterSettings()
-        return settings.blockDistance == standard.blockDistance && settings.blockPadding == standard.blockPadding
-            && settings.blockCorner == standard.blockCorner
+        return settings.blockPadding == standard.blockPadding && settings.blockCorner == standard.blockCorner
     }
 
     /// Makes the blocks look as they do to begin with. This can be taken back: where a slider stood
@@ -171,16 +165,15 @@ extension DockModel {
         guard !hasStandardBlocks else { return }
         let standard = SorterSettings()
         recordUndo(localized("恢復區塊預設"))
-        settings.blockDistance = standard.blockDistance
         settings.blockPadding = standard.blockPadding
         settings.blockCorner = standard.blockCorner
         save()
     }
 
     func resetSeparators() {
-        guard !settings.separators.isEmpty else { return }
+        guard !settings.currentSeparators.isEmpty else { return }
         recordUndo(localized("變更分隔方式"))
-        settings.separators = [:]
+        settings.currentSeparators = [:]
         save()
     }
 
@@ -325,6 +318,7 @@ extension DockModel {
         settings.assignments = settings.assignments.filter { $0.value != id }
         settings.groups.removeAll { $0.category == id }
         settings.separators[id] = nil
+        settings.blockSeparators[id] = nil
         settings.collapsed.remove(id)
         for tile in tiles where placement[tile.id] == id {
             placement[tile.id] = settings.categoryID(for: tile)

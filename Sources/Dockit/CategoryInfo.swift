@@ -55,7 +55,7 @@ struct CategoryInfo: View {
                     if isCollapsed {
                         Text("資料夾在 Dock 右側，macOS 只允許放在那裡。")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    } else if model.expandedCategories.first?.id != id {
+                    } else {
                         SeparatorPicker(model: model, category: category, title: localized("前面的分隔"))
                     }
                     HStack {

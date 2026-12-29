@@ -5,10 +5,10 @@ import DockitCore
 extension DockModel {
     private var sections: [DockSection] {
         expandedCategories.enumerated().map { index, category in
-            let style = separator(before: category.id)
+            let style = separator(before: category.id, isFirst: index == 0)
             let gap: DockSection.Gap = switch style {
             case .none: .none
-            case .small, .line, .regular: .blank(halves: gapHalves(style))
+            case .small, .line, .regular, .large: .blank(halves: style.halves)
             case .divider:
                 .divider(DockDivider(index: index, style: settings.dividerStyle, before: category, in: storage.dividerDirectory))
             }
@@ -25,16 +25,19 @@ extension DockModel {
         }
     }
 
-    /// How many halves of an item the gap for a kind of separator takes in the Dock.
-    /// In a Dock in blocks all gaps are as wide, so that the blocks are as far apart.
-    func gapHalves(_ style: SpacerStyle) -> Int {
-        let between = settings.splitsDock ? settings.blockDistance.halves : nil
-        return switch style {
-        case .none: 0
-        case .small, .line: between ?? 1
-        case .regular: between ?? 2
-        case .divider: 2
-        }
+    /// The gap in front of the running apps, in halves of an item: a thin line's in a Dock in one piece,
+    /// and as wide as the gaps between the other blocks in a Dock in blocks.
+    var runningGapHalves: Int {
+        let between = settings.currentSpacer
+        return settings.splitsDock && between.isGap ? between.halves : SpacerStyle.line.halves
+    }
+
+    /// Whether the Dock is in blocks, which it only is with the permission to record the screen.
+    var isInBlocks: Bool { settings.splitsDock && DockCover.isAllowed }
+
+    /// What there is to choose from for between two categories. A Dock in blocks has no thin line.
+    var separatorChoices: [SpacerStyle] {
+        settings.splitsDock ? [.small, .regular, .large, .divider, .none] : [.line, .divider, .small, .regular, .large, .none]
     }
 
     /// A line to draw in the Dock, in front of the item with this URL.
@@ -47,8 +50,9 @@ extension DockModel {
 
     var lines: [Line] {
         guard dragOrigin == nil else { return drawnLines }
-        drawnLines = zip(expandedCategories, sections).dropFirst().compactMap { category, section in
-            guard separator(before: category.id) == .line,
+        drawnLines = zip(expandedCategories, sections).enumerated().compactMap { index, pair in
+            let (category, section) = pair
+            guard separator(before: category.id, isFirst: index == 0) == .line,
                   let url = section.items.first?.url else { return nil }
             return Line(url: url, category: category, style: settings.dividerStyle)
         }
@@ -62,17 +66,14 @@ extension DockModel {
     /// the Dock has a gap in front of a category: a divider that is an app, and no divider at all, are no gap.
     var blocks: [[DockCategory]] {
         expandedCategories.reduce(into: [[]]) { blocks, category in
-            let isApart = switch separator(before: category.id) {
-            case .small, .regular, .line: true
-            case .none, .divider: false
-            }
-            if isApart, !blocks[blocks.count - 1].isEmpty { blocks.append([]) }
+            let isFirst = blocks[0].isEmpty
+            if !isFirst, separator(before: category.id, isFirst: false).isGap { blocks.append([]) }
             blocks[blocks.count - 1].append(category)
         }
     }
 
     private var arrangedApps: [[String: Any]] {
-        DockLayout.compose(sections, trailingGap: settings.separatesRunning ? gapHalves(.line) : 0)
+        DockLayout.compose(sections, leads: true, trailingGap: settings.separatesRunning ? runningGapHalves : 0)
     }
 
     private var folders: [DockFolder] { collapsedCategories.map(folder) }

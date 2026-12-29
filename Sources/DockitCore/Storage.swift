@@ -4,6 +4,7 @@ public struct SorterSettings: Codable, Equatable {
     public var categories: [DockCategory] = DockCategory.defaults
     /// Choices made by hand, from tile key to category ID. They win over automatic rules.
     public var assignments: [String: String] = [:]
+    /// What goes between the categories of a Dock in one piece.
     public var spacer: SpacerStyle = .line
     public var dividerStyle = DividerStyle()
     /// Categories shown as a folder.
@@ -12,7 +13,15 @@ public struct SorterSettings: Codable, Equatable {
     /// From tile key to group ID. Apps outside any group are not listed.
     public var grouped: [String: String] = [:]
     /// What goes in front of a category, by its ID, where that differs from `spacer`.
+    /// Under `afterFinder` it is what goes in front of the first one, which is nothing unless chosen.
     public var separators: [String: SpacerStyle] = [:]
+    /// The place between the Finder and the first app. Not a category's own, so that it stays there
+    /// when the categories change places.
+    public static let afterFinder = "@finder"
+    /// The same two for a Dock in blocks, which has its own: a gap is where it is cut, so how wide the gaps
+    /// are is how far the blocks are apart. It has no thin lines, which would be under the cover.
+    public var blockSpacer: SpacerStyle = .small
+    public var blockSeparators: [String: SpacerStyle] = [:]
     /// Whether a line goes after the last app, in front of the running apps that have no place of their own.
     public var separatesRunning = false
     /// Whether quitting takes dividers, groups and folders out of the Dock again.
@@ -21,9 +30,7 @@ public struct SorterSettings: Codable, Equatable {
     public var dockColor: String?
     public var dockOpacity = 0.5
     /// Whether the Dock is made to look like separate blocks, one for each run of items between two gaps.
-    /// Its gaps are then all as wide as `blockDistance` says.
     public var splitsDock = false
-    public var blockDistance = BlockDistance.small
     /// How far a block reaches beyond its items where the Dock is cut, as a share of a small gap.
     /// It is the same whatever the distance between the blocks.
     public var blockPadding = 0.185
@@ -53,14 +60,42 @@ public struct SorterSettings: Codable, Equatable {
         dockColor = try values.decodeIfPresent(String.self, forKey: .dockColor)
         dockOpacity = try values.decodeIfPresent(Double.self, forKey: .dockOpacity) ?? dockOpacity
         splitsDock = try values.decodeIfPresent(Bool.self, forKey: .splitsDock) ?? splitsDock
-        blockDistance = try values.decodeIfPresent(BlockDistance.self, forKey: .blockDistance) ?? blockDistance
+        blockSpacer = try values.decodeIfPresent(SpacerStyle.self, forKey: .blockSpacer) ?? blockSpacer
+        blockSeparators = try values.decodeIfPresent([String: SpacerStyle].self, forKey: .blockSeparators) ?? blockSeparators
+        if !values.contains(.blockSpacer) {
+            // A Dock in blocks used to have the separators of a Dock in one piece, with every gap as wide
+            // as one more setting said. It looks the same with these.
+            let earlier = try decoder.container(keyedBy: EarlierKeys.self)
+            let gap: SpacerStyle = switch try earlier.decodeIfPresent(String.self, forKey: .blockDistance) {
+            case "medium": .regular
+            case "large": .large
+            default: .small
+            }
+            blockSpacer = spacer.isGap ? gap : spacer
+            blockSeparators = separators.mapValues { $0.isGap ? gap : $0 }
+        }
         blockPadding = try values.decodeIfPresent(Double.self, forKey: .blockPadding) ?? blockPadding
         blockCorner = try values.decodeIfPresent(Double.self, forKey: .blockCorner) ?? blockCorner
     }
 
+    private enum EarlierKeys: String, CodingKey {
+        case blockDistance
+    }
+
+    /// The separators for the Dock as it is, in one piece or in blocks.
+    public var currentSpacer: SpacerStyle {
+        get { splitsDock ? blockSpacer : spacer }
+        set { if splitsDock { blockSpacer = newValue } else { spacer = newValue } }
+    }
+
+    public var currentSeparators: [String: SpacerStyle] {
+        get { splitsDock ? blockSeparators : separators }
+        set { if splitsDock { blockSeparators = newValue } else { separators = newValue } }
+    }
+
     /// These settings, with what does not wait for "apply" taken from `current`:
     /// going back to an earlier arrangement leaves such choices alone.
-    /// Whether the Dock is in blocks is not among them, as its gaps may depend on that.
+    /// Whether the Dock is in blocks is not among them, as its gaps depend on that.
     public func keepingPreferences(of current: SorterSettings) -> SorterSettings {
         var settings = self
         settings.leavesDockPlain = current.leavesDockPlain

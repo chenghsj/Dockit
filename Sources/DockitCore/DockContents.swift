@@ -183,7 +183,8 @@ extension DockContents {
     }
 
     /// The apps between the gaps and dividers, by their keys. A group counts with all its apps.
-    /// Gaps at the very end, as in front of running apps, close nothing.
+    /// Gaps at the very end, as in front of running apps, close nothing, and one at the very start,
+    /// after the Finder, opens nothing.
     public func sections(folders root: URL) -> [[String]] {
         var sections: [[String]] = [[]]
         for (index, raw) in apps.enumerated() {
@@ -197,6 +198,7 @@ extension DockContents {
             }
         }
         while sections.count > 1, sections.last?.isEmpty == true { sections.removeLast() }
+        if sections.count > 1, sections[0].isEmpty { sections.removeFirst() }
         return sections
     }
 

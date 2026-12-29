@@ -3,45 +3,76 @@ import DockitCore
 import SwiftUI
 
 /// What sets the categories apart in the Dock: what goes between them, how lines look, and whether the Dock
-/// is in blocks. The preview in the main window shows each change right away.
+/// is in blocks. The preview above the settings shows each change right away.
 struct SeparatorSettings: View {
     let model: DockModel
     @State private var maySplit = DockCover.isAllowed
 
     private var style: DividerStyle { model.settings.dividerStyle }
-    /// The first category has nothing in front of it.
-    private var separated: ArraySlice<DockCategory> { model.expandedCategories.dropFirst() }
+    /// Each has a place in front of it. For the first one that is the place after the Finder.
+    private var separated: [DockCategory] { model.expandedCategories }
     /// Thin lines are not drawn in a Dock in blocks, so there is nothing to choose for them.
     private var showsLines: Bool {
         usesWideLines || !(model.settings.splitsDock && maySplit) && (model.settings.separatesRunning
-            || model.settings.spacer == .line || separated.contains { model.separator(before: $0.id) == .line })
+            || model.settings.currentSpacer == .line || separated.contains { model.separator(before: $0.id) == .line })
     }
     private var usesWideLines: Bool {
-        model.settings.spacer == .divider || separated.contains { model.separator(before: $0.id) == .divider }
+        model.settings.currentSpacer == .divider || separated.contains { model.separator(before: $0.id) == .divider }
     }
 
     var body: some View {
         Form {
+            // Which Dock the separators below are for comes first: each of the two has its own.
             Section {
-                Picker("類別之間", selection: Binding { model.settings.spacer } set: { model.setSpacer($0) }) {
-                    ForEach([SpacerStyle.line, .divider, .small, .regular, .none], id: \.self) { Text($0.name).tag($0) }
+                Toggle(isOn: Binding { model.settings.splitsDock } set: { model.setSplitsDock($0) }) {
+                    Text("把 Dock 分成區塊")
+                    Text("類別之間的間隔看起來是斷開的，每個類別自成一塊。這個 app 開著時才有。")
                 }
-                .pickerStyle(.segmented)
+                if model.settings.splitsDock, !maySplit {
+                    HStack(alignment: .firstTextBaseline) {
+                        note(localized("需要系統允許。按「允許…」會打開系統設定的「螢幕與系統錄音」，在那裡打開這個 app，再重新打開它。"))
+                        Spacer()
+                        Button("允許…") { DockCover.ask() }.controlSize(.small)
+                    }
+                }
+            } footer: {
+                note(localized("間隔處顯示的是 Dock 後面的畫面，所以要錄下螢幕上 Dock 所在的那一條。畫面只用來顯示，不會存下來。"))
+            }
+            Section {
+                LabeledContent {
+                    Picker("類別之間", selection: Binding { model.settings.currentSpacer } set: { model.setSpacer($0) }) {
+                        ForEach(model.separatorChoices, id: \.self) { Text($0.name).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                } label: {
+                    Text("類別之間")
+                    if model.settings.splitsDock {
+                        Text("分成區塊的 Dock 有自己的一套。間隔處斷開，寬度就是兩塊的距離；寬線和無不會斷開。")
+                    }
+                }
                 if !separated.isEmpty {
                     LabeledContent {
-                        Button("全部跟隨整體") { model.resetSeparators() }.disabled(model.settings.separators.isEmpty)
+                        Button("全部跟隨整體") { model.resetSeparators() }.disabled(model.settings.currentSeparators.isEmpty)
                     } label: {
-                        Text("個別類別")
-                        Text("要讓某個類別前面不一樣，在主視窗的預覽點那一處分隔。")
+                        Text("個別的地方")
+                        Text("要讓某一處不一樣，在上面的預覽點那一處。Finder 後面也可以點，那裡原本什麼都不放。")
                     }
                 }
                 Toggle(isOn: Binding { model.settings.separatesRunning } set: { model.setSeparatesRunning($0) }) {
-                    Text("在沒有固定的執行中 app 前面加細線")
-                    Text("開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。這條線把它們和固定的 app 分開")
+                    // No line is drawn in a Dock in blocks: the gap for it is one more place where the Dock is cut.
+                    if model.settings.splitsDock {
+                        Text("在沒有固定的執行中 app 前面斷開")
+                        Text("開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。斷開後它們和後面的項目自成一塊")
+                    } else {
+                        Text("在沒有固定的執行中 app 前面加細線")
+                        Text("開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。這條線把它們和固定的 app 分開")
+                    }
                 }
             }
             if showsLines { lines }
-            blocks
+            if model.settings.splitsDock { blocks }
         }
         .settingsPage()
         .onAppear { maySplit = DockCover.isAllowed }
@@ -83,63 +114,34 @@ struct SeparatorSettings: View {
         }
     }
 
+    /// How the blocks look. None of it touches the Dock itself.
     private var blocks: some View {
         Section {
-            Toggle(isOn: Binding { model.settings.splitsDock } set: { model.setSplitsDock($0) }) {
-                Text("把 Dock 分成區塊")
-                Text("類別之間的間隔看起來是斷開的，每個類別自成一塊。這個 app 開著時才有。")
+            LabeledContent {
+                slider(
+                    localized("區塊留白"), Binding { model.settings.blockPadding } set: { model.setBlockPadding($0) },
+                    in: SorterSettings.blockPaddings, from: localized("窄"), to: localized("寬")
+                )
+            } label: {
+                Text("區塊留白")
+                Text("每一塊兩端比圖示多出的空間。")
             }
-            if model.settings.splitsDock {
-                // What keeps the blocks from showing comes before how they look.
-                if !maySplit {
-                    HStack(alignment: .firstTextBaseline) {
-                        note(localized("需要系統允許。按「允許…」會打開系統設定的「螢幕與系統錄音」，在那裡打開這個 app，再重新打開它。"))
-                        Spacer()
-                        Button("允許…") { DockCover.ask() }.controlSize(.small)
-                    }
-                }
-                LabeledContent {
-                    Picker("區塊距離", selection: Binding { model.settings.blockDistance } set: { model.setBlockDistance($0) }) {
-                        Text("小").tag(BlockDistance.small)
-                        Text("中").tag(BlockDistance.medium)
-                        Text("大").tag(BlockDistance.large)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                } label: {
-                    Text("區塊距離")
-                    Text("Dock 上間隔的寬度，每一處都一樣。按「套用到 Dock」才會改變。")
-                }
-                LabeledContent {
-                    slider(
-                        localized("區塊留白"), Binding { model.settings.blockPadding } set: { model.setBlockPadding($0) },
-                        in: SorterSettings.blockPaddings, from: localized("窄"), to: localized("寬")
-                    )
-                } label: {
-                    Text("區塊留白")
-                    Text("每一塊兩端比圖示多出的空間。")
-                }
-                LabeledContent {
-                    slider(
-                        localized("圓角"), Binding { model.settings.blockCorner } set: { model.setBlockCorner($0) },
-                        in: SorterSettings.blockCorners, from: localized("無"), to: localized("最圓")
-                    )
-                } label: {
-                    Text("圓角")
-                    Text("比 Dock 原本更方時，兩端的角是照旁邊的顏色補上去的。")
-                }
+            LabeledContent {
+                slider(
+                    localized("圓角"), Binding { model.settings.blockCorner } set: { model.setBlockCorner($0) },
+                    in: SorterSettings.blockCorners, from: localized("無"), to: localized("最圓")
+                )
+            } label: {
+                Text("圓角")
+                Text("比 Dock 原本更方時，兩端的角是照旁邊的顏色補上去的。")
             }
         } footer: {
-            HStack(alignment: .top) {
-                note(localized("間隔處顯示的是 Dock 後面的畫面，所以要錄下螢幕上 Dock 所在的那一條。畫面只用來顯示，不會存下來。用細線分隔時線不會畫出來，用寬線或不放分隔的地方不會斷開。"))
-                // The sliders show no numbers, so where they stood to begin with is not found by hand.
-                if model.settings.splitsDock {
-                    Spacer()
-                    Button("恢復預設") { model.resetBlocks() }
-                        .controlSize(.small)
-                        .disabled(model.hasStandardBlocks)
-                }
+            // The sliders show no numbers, so where they stood to begin with is not found by hand.
+            HStack {
+                Spacer()
+                Button("恢復預設") { model.resetBlocks() }
+                    .controlSize(.small)
+                    .disabled(model.hasStandardBlocks)
             }
         }
     }
@@ -231,12 +233,18 @@ struct SeparatorPicker: View {
     var isMenu = true
 
     var body: some View {
-        Picker(title, selection: Binding { model.settings.separators[category.id] } set: {
+        // After the Finder there is nothing unless chosen, so nothing to follow.
+        let isFirst = category.id == model.expandedCategories.first?.id
+        Picker(title, selection: Binding {
+            isFirst ? model.separator(before: category.id, isFirst: true) : model.settings.currentSeparators[category.id]
+        } set: {
             model.setSeparator($0, before: category.id)
         }) {
-            Text("跟隨整體（\(model.settings.spacer.name)）").tag(SpacerStyle?.none)
-            if isMenu { Divider() }
-            ForEach([SpacerStyle.line, .divider, .small, .regular, .none], id: \.self) { Text($0.name).tag(Optional($0)) }
+            if !isFirst {
+                Text("跟隨整體（\(model.settings.currentSpacer.name)）").tag(SpacerStyle?.none)
+                if isMenu { Divider() }
+            }
+            ForEach(model.separatorChoices, id: \.self) { Text($0.name).tag(Optional($0)) }
         }
     }
 }
@@ -247,7 +255,8 @@ private extension SpacerStyle {
         case .line: localized("細線")
         case .divider: localized("寬線")
         case .small: localized("小間隔")
-        case .regular: localized("大間隔")
+        case .regular: localized("中間隔")
+        case .large: localized("大間隔")
         case .none: localized("無")
         }
     }

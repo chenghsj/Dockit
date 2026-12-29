@@ -42,13 +42,10 @@
 "顏色和不透明度都在色塊裡調。墊在 Dock 後面，這個 app 開著時才有。" = "Set the colour and its opacity in the colour well. It goes behind the Dock, and only while this app is running.";
 "分隔" = "Separators";
 "把 Dock 分成區塊" = "Split the Dock into blocks";
+"分成區塊的 Dock 有自己的一套。間隔處斷開，寬度就是兩塊的距離；寬線和無不會斷開。" = "A Dock in blocks has separators of its own. It breaks at the gaps, and a gap’s width is how far the two blocks are apart. A wide line or nothing does not break it.";
+"間隔處斷開，寬線和無則連成一塊。" = "The Dock breaks at a gap. A wide line or nothing keeps the two in one block.";
 "類別之間的間隔看起來是斷開的，每個類別自成一塊。這個 app 開著時才有。" = "The gaps between categories look like breaks in the Dock, so each category is a block of its own. Only while this app is running.";
 "需要系統允許。按「允許…」會打開系統設定的「螢幕與系統錄音」，在那裡打開這個 app，再重新打開它。" = "Needs permission from the system. “Allow…” opens “Screen & System Audio Recording” in System Settings. Turn this app on there, then open it again.";
-"區塊距離" = "Distance between blocks";
-"Dock 上間隔的寬度，每一處都一樣。按「套用到 Dock」才會改變。" = "The width of the Dock’s gaps, the same at every one. Only changes with “Apply to Dock”.";
-"小" = "Small";
-"中" = "Medium";
-"大" = "Large";
 "區塊留白" = "Padding of blocks";
 "每一塊兩端比圖示多出的空間。" = "The room a block has beyond its icons at both ends.";
 "窄" = "Narrow";
@@ -56,7 +53,7 @@
 "圓角" = "Corners";
 "最圓" = "Roundest";
 "比 Dock 原本更方時，兩端的角是照旁邊的顏色補上去的。" = "When less round than the Dock’s own, the corners at its two ends are filled in with the colour next to them.";
-"間隔處顯示的是 Dock 後面的畫面，所以要錄下螢幕上 Dock 所在的那一條。畫面只用來顯示，不會存下來。用細線分隔時線不會畫出來，用寬線或不放分隔的地方不會斷開。" = "The gaps show what is behind the Dock, so the strip of the screen where the Dock is gets recorded. The recording is only shown, never saved. Thin lines between categories are not drawn, and the Dock is not broken where a wide line or nothing sets categories apart.";
+"間隔處顯示的是 Dock 後面的畫面，所以要錄下螢幕上 Dock 所在的那一條。畫面只用來顯示，不會存下來。" = "The gaps show what is behind the Dock, so the strip of the screen where the Dock is gets recorded. The recording is only shown, never saved.";
 "圖示底色" = "Icon background";
 "預設" = "Default";
 "視窗開著時也不出現在 Dock 和 app 切換器。" = "Not in the Dock or the app switcher, even with its window open.";
@@ -115,7 +112,7 @@
 "Dock 會重新啟動一下，套用前會自動備份" = "The Dock restarts briefly. A backup is made first";
 "關閉訊息" = "Dismiss";
 "類別之間" = "Between categories";
-"個別類別" = "Single categories";
+"個別的地方" = "Single places";
 "樣式" = "Style";
 "線的樣式" = "Line Style";
 "實線" = "Solid";
@@ -138,6 +135,7 @@
 "細線" = "Thin Line";
 "寬線" = "Wide Line";
 "小間隔" = "Small Gap";
+"中間隔" = "Medium Gap";
 "大間隔" = "Large Gap";
 "無" = "None";
 "無法建立分隔線或資料夾，Dock 沒有變更：%@" = "Could not make the dividers or folders. The Dock was not changed: %@";
@@ -153,7 +151,6 @@
 "收合類別" = "Collapse Category";
 "調整分隔線" = "Change Divider";
 "變更分隔方式" = "Change Separator";
-"變更區塊距離" = "Change Distance Between Blocks";
 "恢復區塊預設" = "Restore Block Defaults";
 "調整 Dock 出現方式" = "Change How the Dock Appears";
 "建立子群組" = "Make Group";
@@ -219,6 +216,8 @@
 "Dock 重新啟動後沒有保留新的排列。可以再套用一次，或從備份還原。" = "The Dock did not keep the new arrangement after restarting. Apply again, or restore from a backup.";
 "檢查更新…" = "Check for Updates…";
 "自動檢查更新" = "Automatically Check for Updates";
+"在沒有固定的執行中 app 前面斷開" = "Break before running apps that are not kept in the Dock";
+"開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。斷開後它們和後面的項目自成一塊" = "Open apps that are not in the arrangement come last, and so do apps inside groups. The break makes them, and what follows them, a block of their own";
 "在沒有固定的執行中 app 前面加細線" = "Thin line before running apps that are not kept in the Dock";
 "開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。這條線把它們和固定的 app 分開" = "Open apps that are not in the arrangement come last, and so do apps inside groups. This line sets them apart from the apps kept in the Dock";
 "開著但沒有固定在 Dock 上的 app 會出現在這裡" = "Open apps that are not kept in the Dock appear here";
@@ -229,6 +228,9 @@
 "Dock 有變動，已重新載入。還沒套用的順序和新增的 app 沒有保留。" = "The Dock changed and was reloaded. The order and the added apps that were not applied yet were not kept.";
 "「%@」前面的分隔" = "Separator before “%@”";
 "「%@」前面的分隔，點一下更改" = "Separator before “%@”. Click to change";
+"Finder 後面" = "After the Finder";
+"Finder 後面的分隔" = "Separator after the Finder";
+"Finder 後面的分隔，點一下更改" = "Separator after the Finder. Click to change";
 "「%@」的設定" = "Settings for “%@”";
 "一般" = "General";
 "取消選取" = "Deselect";
@@ -257,7 +259,7 @@
 "移動 %lld 個 app" = "Move %lld Apps";
 "移除 %lld 個 app" = "Remove %lld Apps";
 "空的類別，把 app 拖進來就會出現在 Dock。點一下可以改名稱和顏色。" = "Empty categories. Drag an app in and it appears in the Dock. Click one to change its name and color.";
-"要讓某個類別前面不一樣，在主視窗的預覽點那一處分隔。" = "To have something else before one category, click that separator in the preview in the main window.";
+"要讓某一處不一樣，在上面的預覽點那一處。Finder 後面也可以點，那裡原本什麼都不放。" = "To have something else at one place, click it in the preview above. The place after the Finder can be clicked too; it has nothing to begin with.";
 "要還原到這份備份嗎？" = "Restore this backup?";
 "設定" = "Settings";
 "設定…" = "Settings…";

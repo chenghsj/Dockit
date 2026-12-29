@@ -83,7 +83,11 @@ private func divider(_ index: Int) -> DockSection.Gap {
             "app:a", "spacer:spacer-tile", "spacer:small-spacer-tile", "app:b", "spacer:spacer-tile", "app:c",
             "spacer:spacer-tile", "spacer:small-spacer-tile",
         ])
-        #expect(BlockDistance.allCases.map(\.halves) == [1, 2, 3])
+        #expect([SpacerStyle.small, .regular, .large].map(\.halves) == [1, 2, 3])
+        // After the Finder there is a gap only where one is asked for, and it sets nothing apart.
+        let led = DockLayout.compose([DockSection(gap: .blank(halves: 3), tiles: tiles)], leads: true)
+        #expect(DockLayout.signature(led) == ["spacer:spacer-tile", "spacer:small-spacer-tile", "app:a", "app:b", "app:c"])
+        #expect(DockContents(apps: led).sections(folders: URL(fileURLWithPath: "/none")) == [["a", "b", "c"]])
         // They set apart no more than one gap does, and the last one still closes nothing.
         #expect(DockContents(apps: apps).sections(folders: URL(fileURLWithPath: "/none")) == [["a"], ["b"], ["c"]])
         #expect(DockContents(apps: apps).entries.last?.isGap == true)
@@ -226,7 +230,8 @@ private var downloads: [String: Any] {
         settings.grouped = ["a": settings.groups[0].id]
         settings.separators = ["ai": .none]
         settings.splitsDock = true
-        settings.blockDistance = .large
+        settings.blockSpacer = .large
+        settings.blockSeparators = ["ai": .divider, SorterSettings.afterFinder: .small]
         settings.blockPadding = 0.3
         settings.blockCorner = 0.45
         try storage.save(settings)
@@ -235,7 +240,30 @@ private var downloads: [String: Any] {
         // The Dock's gaps depend on whether it is in blocks and how far they are apart, so those do wait.
         let kept = SorterSettings().keepingPreferences(of: settings)
         #expect(kept.blockPadding == 0.3 && kept.blockCorner == 0.45)
-        #expect(!kept.splitsDock && kept.blockDistance == .small)
+        #expect(!kept.splitsDock && kept.blockSpacer == .small)
+    }
+
+    @Test func aDockInBlocksKeepsItsLookFromEarlierSettings() throws {
+        // All its gaps were as wide as one setting said, thin lines too. Lines that are apps and places
+        // with nothing stayed as they were.
+        let earlier = """
+            {"spacer": "line", "separators": {"ai": "small", "browser": "divider", "development": "none"},
+             "splitsDock": true, "blockDistance": "medium"}
+            """
+        let settings = try JSONDecoder().decode(SorterSettings.self, from: Data(earlier.utf8))
+        #expect(settings.blockSpacer == .regular)
+        #expect(settings.blockSeparators == ["ai": .regular, "browser": .divider, "development": .none])
+        // A Dock in one piece has what it had.
+        #expect(settings.spacer == .line && settings.separators["ai"] == .small)
+        #expect(settings.currentSpacer == .regular && settings.currentSeparators["ai"] == .regular)
+        // Once saved, the two are apart for good.
+        var changed = settings
+        changed.currentSpacer = .large
+        let saved = try JSONDecoder().decode(SorterSettings.self, from: JSONEncoder().encode(changed))
+        #expect(saved == changed && saved.spacer == .line && saved.blockSpacer == .large)
+        // Without the setting, the gaps were small.
+        let plain = try JSONDecoder().decode(SorterSettings.self, from: Data(#"{"spacer": "regular"}"#.utf8))
+        #expect(plain.blockSpacer == .small && plain.blockSeparators.isEmpty)
     }
 }
 

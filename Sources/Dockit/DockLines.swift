@@ -196,8 +196,10 @@ final class DockLines {
         let places: [(NSImage, CGRect)] = lines.compactMap { line in
             let middle: CGFloat
             if let url = line.url {
-                guard let index = paths.firstIndex(of: url.standardizedFileURL.path), index > 0,
-                      let gap = geometry.gap(between: geometry.items[index - 1].frame, and: geometry.items[index].frame)
+                guard let index = paths.firstIndex(of: url.standardizedFileURL.path),
+                      let gap = index > 0
+                        ? geometry.gap(between: geometry.items[index - 1].frame, and: geometry.items[index].frame)
+                        : geometry.gap(before: geometry.items[index].frame)
                 else { return nil }
                 middle = gap
             } else {

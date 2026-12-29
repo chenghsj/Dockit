@@ -52,6 +52,22 @@ import Testing
         #expect(abs(gaps[0] - 263.15) < 0.5)
     }
 
+    @Test func aLineAfterTheFinderGoesInTheGapBeforeTheFirstApp() {
+        // The Finder is not among the items, so the first app has no neighbour to measure from.
+        let safari = URL(fileURLWithPath: "/Applications/Safari.app")
+        let measure = DockMeasure(start: 262, length: 200, thickness: 60, places: [
+            DockMeasure.Place(kind: .item(nil), start: 270, length: 48), DockMeasure.Place(kind: .spacer, start: 318, length: 24),
+            DockMeasure.Place(kind: .item(safari), start: 342, length: 48),
+        ])
+        let geometry = DockGeometry(measure: measure, endsWithGap: false, screen: screen)
+        #expect(geometry.items.count == 1 && geometry.gap(before: geometry.items[0].frame) == 330)
+        // Without a gap there, there is no place for a line.
+        let close = DockGeometry(measure: DockMeasure(start: 262, length: 200, thickness: 60, places: [
+            DockMeasure.Place(kind: .item(nil), start: 270, length: 48), DockMeasure.Place(kind: .item(safari), start: 318, length: 48),
+        ]), endsWithGap: false, screen: screen)
+        #expect(close.gap(before: close.items[0].frame) == nil)
+    }
+
     @Test func givesUpWhenTheDockWouldShrink() {
         let many = contents([(0..<40).map(String.init)])
         #expect(DockGeometry(contents: many, extras: 0, tileSize: 53, screen: screen) == nil)
