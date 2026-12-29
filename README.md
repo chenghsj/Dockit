@@ -51,3 +51,7 @@ swift test
 The texts in the code are Traditional Chinese and are the translation keys as well. Translations are in `Resources/Localizations`; run `./script/check_localizations.py` after changing a text.
 
 `./script/release.sh <version>` builds, signs and publishes a release for [Sparkle](https://sparkle-project.org). Its settings are in `script/release.conf`.
+
+## License
+
+[MIT](LICENSE)

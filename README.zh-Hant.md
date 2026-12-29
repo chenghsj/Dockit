@@ -51,3 +51,7 @@ swift test
 程式裡的文字是繁體中文，同時也是翻譯的 key。翻譯放在 `Resources/Localizations`，改過文字後執行 `./script/check_localizations.py`。
 
 `./script/release.sh <版本>` 會建置、簽章並發布給 [Sparkle](https://sparkle-project.org) 用的新版本，設定在 `script/release.conf`。
+
+## 授權
+
+[MIT](LICENSE)
