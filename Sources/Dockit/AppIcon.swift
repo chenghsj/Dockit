@@ -6,7 +6,7 @@ import AppKit
 enum AppIcon {
     static let backgroundKey = "iconBackground"
     /// About the colour the app's own icon has.
-    static let standardBackground = NSColor(srgbRed: 0.63, green: 0.38, blue: 0.50, alpha: 1)
+    static let standardBackground = NSColor(srgbRed: 0.18, green: 0.15, blue: 0.43, alpha: 1)
 
     /// Six hexadecimal digits, or nil for the icon the app comes with.
     static var background: String? {

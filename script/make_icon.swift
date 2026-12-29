@@ -14,17 +14,17 @@ func draw(_ pixels: Int) -> Data {
         NSBezierPath(roundedRect: NSRect(x: x, y: y, width: w, height: h), xRadius: r, yRadius: r)
     }
     let square = box(100, 100, 824, 824, 186)
-    // Coral at the top left to violet at the bottom right.
-    NSGradient(starting: NSColor(red: 0.95, green: 0.51, blue: 0.38, alpha: 1),
-               ending: NSColor(red: 0.31, green: 0.25, blue: 0.63, alpha: 1))!
-        .draw(in: square, angle: -45)
+    // Indigo, darker towards the bottom. One hue: a blend of a warm and a cool colour turned dull in the middle.
+    NSGradient(starting: NSColor(red: 0.24, green: 0.20, blue: 0.58, alpha: 1),
+               ending: NSColor(red: 0.11, green: 0.09, blue: 0.28, alpha: 1))!
+        .draw(in: square, angle: -90)
     NSGraphicsContext.saveGraphicsState()
     square.addClip()
     // The Dock split in two: each plate runs off its own side of the square.
     for plate in [box(-100, 380, 667, 264, 88), box(657, 380, 467, 264, 88)] {
-        NSColor.white.withAlphaComponent(0.26).setFill()
+        NSColor.white.withAlphaComponent(0.16).setFill()
         plate.fill()
-        NSColor.white.withAlphaComponent(0.34).setStroke()
+        NSColor.white.withAlphaComponent(0.26).setStroke()
         plate.lineWidth = 5
         plate.stroke()
     }
