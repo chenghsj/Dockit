@@ -178,7 +178,7 @@ final class DockLines {
         // The Dock slides away once the pointer has left it, and gives no sign of that but where it says it is.
         // What is drawn here is seen a little later than the Dock at the place it gives.
         let followed = isNeeded ? watcher.followedAway(ahead: 0.015) : nil
-        let reach = lastShown.map { ($0.geometry.side == .bottom ? $0.geometry.bar.height : $0.geometry.bar.width) + 5 }
+        let reach = lastShown?.geometry.reach
         var isLeaving = false
         if shown == nil, watcher.isHiding, let last = lastShown, let reach {
             if let followed {
@@ -269,14 +269,7 @@ final class DockLines {
             if tintWindow.isVisible { tintWindow.orderOut(nil) }
             return
         }
-        let bar = geometry.bar
-        let thickness = geometry.side == .bottom ? bar.height : bar.width
-        let distance = (away * (thickness + 5)).rounded()
-        let frame = switch geometry.side {
-        case .bottom: bar.offsetBy(dx: 0, dy: -distance)
-        case .left: bar.offsetBy(dx: -distance, dy: 0)
-        case .right: bar.offsetBy(dx: distance, dy: 0)
-        }
+        let frame = geometry.slid(geometry.bar, away: away)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.backgroundColor = color.cgColor
@@ -309,7 +302,7 @@ final class DockLines {
             return
         }
         // On to the screen's edge, where the marks go out of sight with the Dock. The bar is this far from it.
-        let edge: CGFloat = 5
+        let edge = DockGeometry.barMargin
         let bar = geometry.bar
         let frame = switch geometry.side {
         case .bottom: CGRect(x: bounds.minX, y: bar.minY - edge, width: bounds.width, height: bounds.maxY - bar.minY + edge)
@@ -335,17 +328,16 @@ final class DockLines {
         }
         CATransaction.commit()
         if marksWindow.frame != frame { marksWindow.setFrame(frame, display: false) }
-        let thickness = geometry.side == .bottom ? bar.height : bar.width
         watcher.follower.carry(
             marks, home: CGPoint(x: frame.width / 2, y: frame.height / 2), side: geometry.side,
-            otherwise: (away * (thickness + edge)).rounded()
+            otherwise: geometry.distance(away: away)
         )
         if !marksWindow.isVisible { marksWindow.orderFrontRegardless() }
     }
 
     /// As round as `share` of the Dock's thickness, which to begin with is what the Dock's own corners are.
     private static func cornerRadius(of geometry: DockGeometry, share: CGFloat = SorterSettings.dockCorner) -> CGFloat {
-        (geometry.side == .bottom ? geometry.bar.height : geometry.bar.width) * share
+        geometry.thickness * share
     }
 
     /// `away` is how much of the Dock is still beyond the screen's edge, from 0 to 1.
@@ -353,7 +345,7 @@ final class DockLines {
         let paths = geometry.items.map(\.url.standardizedFileURL.path)
         let isAcross = geometry.side != .bottom
         let bar = geometry.bar
-        let side = (isAcross ? bar.width : bar.height).rounded()
+        let side = geometry.thickness.rounded()
         let places: [(NSImage, CGRect)] = lines.compactMap { line in
             let middle: CGFloat
             if let url = line.url {
@@ -379,7 +371,7 @@ final class DockLines {
         guard !places.isEmpty else { return hide() }
         let bounds = places.map(\.1).reduce(CGRect.null) { $0.union($1) }
         // On to the screen's edge, where the lines go out of sight with the Dock. The bar is this far from it.
-        let edge: CGFloat = 5
+        let edge = DockGeometry.barMargin
         let frame = switch geometry.side {
         case .bottom: CGRect(x: bounds.minX, y: bounds.minY - edge, width: bounds.width, height: bounds.height + edge)
         case .left: CGRect(x: bounds.minX - edge, y: bounds.minY, width: bounds.width + edge, height: bounds.height)

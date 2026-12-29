@@ -149,7 +149,7 @@ final class DockWatcher {
     func follow() {
         guard hides, let reach, let dock = Self.dockPID, let screen = NSScreen.screens.first?.frame else { return }
         follower.attend(DockFollower.Way(
-            dock: dock, side: edge.side, thickness: reach - 5, screen: screen.size, isMagnified: isMagnified
+            dock: dock, side: edge.side, thickness: reach - DockGeometry.barMargin, screen: screen.size, isMagnified: isMagnified
         ))
     }
 
@@ -175,7 +175,7 @@ final class DockWatcher {
     func remeasure() {
         guard geometry != nil, let screen = NSScreen.screens.first?.frame,
               let measure = DockMeasure.read(side: edge.side, screen: screen) else { return }
-        reach = measure.thickness + 5
+        reach = measure.barReach
         geometry = DockGeometry(measure: measure, side: edge.side, endsWithGap: endsWithGap, screen: screen)
     }
 
@@ -205,8 +205,7 @@ final class DockWatcher {
         // The Dock's own word is right at any size and on any side, also while items grow under the pointer.
         endsWithGap = contents.entries.last?.isGap == true && extras(contents) > 0
         if let measure = DockMeasure.read(side: edge.side, screen: screen) {
-            // The row is this far from the screen's edge.
-            reach = measure.thickness + 5
+            reach = measure.barReach
             geometry = DockGeometry(measure: measure, side: edge.side, endsWithGap: endsWithGap, screen: screen)
             return
         }

@@ -197,8 +197,7 @@ final class DockEnds: NSObject {
             wanted = nil
             return hide()
         }
-        let thickness = geometry.side == .bottom ? geometry.bar.height : geometry.bar.width
-        let (radius, ownRadius) = (thickness * corner, thickness * ownCorner)
+        let (radius, ownRadius) = (geometry.thickness * corner, geometry.thickness * ownCorner)
         if away == 0 {
             let new = Wanted(geometry: geometry, radius: radius, ownRadius: ownRadius)
             if new != wanted {
@@ -247,15 +246,9 @@ final class DockEnds: NSObject {
 
     private func show(_ fills: [DockGeometry.EndFill], in geometry: DockGeometry, away: Double) {
         guard !fills.isEmpty, let layer = window.contentView?.layer else { return hide() }
-        let bar = geometry.bar
-        // Towards the screen's edge that the Dock comes from, like the lines.
-        let distance = (away * ((geometry.side == .bottom ? bar.height : bar.width) + 5)).rounded()
         let bounds = fills.map(\.frame).reduce(CGRect.null) { $0.union($1) }
-        let frame = switch geometry.side {
-        case .bottom: bounds.offsetBy(dx: 0, dy: -distance)
-        case .left: bounds.offsetBy(dx: -distance, dy: 0)
-        case .right: bounds.offsetBy(dx: distance, dy: 0)
-        }
+        // Towards the screen's edge that the Dock comes from, like the lines.
+        let frame = geometry.slid(bounds, away: away)
         if window.frame != frame { window.setFrame(frame, display: false) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
