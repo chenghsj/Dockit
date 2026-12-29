@@ -1,0 +1,155 @@
+import CoreGraphics
+import DockitCore
+import Foundation
+
+/// Whether the Dock is on the screen, and how much of it. A Dock that hides itself slides in and out and gives
+/// no sign of leaving, so this is worked out from one look at it to the next. It is told what was seen and when,
+/// and looks at nothing itself.
+///
+/// `DockLines` asks with each of its looks, and `DockHover` only for the places once the Dock has settled.
+struct DockPresence {
+    /// What is known of the Dock when it is asked whether it is on the screen.
+    struct Sight {
+        /// When it is asked.
+        var time: TimeInterval
+        /// Whether the Dock hides itself.
+        var hides: Bool
+        /// Whether the pointer or an open group keeps it on the screen.
+        var isKept: Bool
+        /// Where things are in it, when that is known.
+        var geometry: DockGeometry?
+        /// The Dock's setting for how long it takes to slide in or out.
+        var slideTime: TimeInterval
+        /// Whether its window is on the screen, and when that was answered. Asking takes a while, so it is only
+        /// asked when it has to be.
+        var isOnScreen: () -> (answer: Bool, at: TimeInterval)
+    }
+
+    /// What one look at the Dock tells about its slide.
+    struct Look {
+        /// Where things are while the Dock is on the screen. Nil while it is leaving or away.
+        var shown: DockGeometry?
+        /// Where things were when it was last on the screen, for as long as it is leaving.
+        var leaving: DockGeometry?
+        /// How much of it is beyond the screen's edge, from 0 to 1.
+        var away: Double
+        /// Whether it is to be followed now, as it may set off or is on its way.
+        var isToFollow: Bool
+
+        var isLeaving: Bool { leaving != nil }
+        /// Where things are for as long as any of the Dock is on the screen.
+        var places: DockGeometry? { shown ?? leaving }
+        /// `away` for what is only there while the Dock is shown, and not while it leaves.
+        var coming: Double { shown == nil ? 0 : away }
+        var isSliding: Bool { shown != nil && away > 0 || isLeaving }
+    }
+
+    // MARK: Arriving
+
+    private var shownSince: TimeInterval?
+    /// When the Dock was last looked for with the pointer at it, and was not on the screen.
+    private var unseenAt: TimeInterval?
+    /// Since when the Dock has not been counted as on the screen.
+    private var goneSince: TimeInterval?
+    /// When the Dock was last seen on the screen.
+    private var seenAt: TimeInterval = -1
+
+    // MARK: Leaving
+
+    /// Where things were when the Dock was last on the screen, for the time it takes to slide away.
+    private var lastShown: (geometry: DockGeometry, at: TimeInterval)?
+    /// When the Dock was first found to be leaving.
+    private var leftAt: TimeInterval?
+    /// Where the pointer was at the last look.
+    private var lastPointer = CGPoint.zero
+    /// Whether the Dock has said that it is at its place, since it came.
+    private var hasSaidItArrived = false
+
+    /// Where things are while the Dock is on the screen, and how much of it is still beyond the screen's edge
+    /// while it slides in, from 1 to 0, as far as the time since it came tells. Nil while it is away.
+    private mutating func shown(_ dock: Sight) -> (geometry: DockGeometry, away: Double)? {
+        // It slides away as soon as the pointer leaves, and gives no sign of that.
+        if dock.hides, !dock.isKept {
+            (shownSince, goneSince) = (nil, nil)
+            return nil
+        }
+        var now = dock.time
+        // Asking takes a while, and this is asked many times a second. Once the Dock has arrived it is not
+        // asked as often: the pointer leaving is what sends it away, and that is seen above.
+        let hasArrived = shownSince.map { now - $0 > dock.slideTime } ?? false
+        let wasJustSeen = hasArrived && now - seenAt < 0.1
+        var isShown = true
+        if !wasJustSeen { (isShown, now) = dock.isOnScreen() }
+        if isShown {
+            if !wasJustSeen { seenAt = now }
+            goneSince = nil
+            // It came between the last look and this one. Halfway is the closest guess, also when this app
+            // was busy in between and only looks late.
+            if shownSince == nil { shownSince = unseenAt.map { now - $0 < 0.3 ? ($0 + now) / 2 : now } ?? now }
+        } else {
+            unseenAt = now
+            // While desktops are switched the Dock stays where it is, but is not counted as on the screen
+            // for a moment or two. Only being away for longer is taken as gone.
+            if goneSince == nil { goneSince = now }
+            if shownSince == nil || now - (goneSince ?? now) > 1.2 {
+                shownSince = nil
+                return nil
+            }
+        }
+        guard let geometry = dock.geometry, let shownSince else { return nil }
+        guard dock.hides else { return (geometry, 0) }
+        // For what is drawn now, which is seen a moment later.
+        let time = now - shownSince + DockSlide.drawingTime
+        return (geometry, DockSlide.away(arrivingFor: time, duration: dock.slideTime))
+    }
+
+    /// Where things are, once the Dock has finished sliding in. Nil while it is away or moving.
+    /// Changes nothing about its leaving.
+    mutating func settled(_ dock: Sight) -> DockGeometry? {
+        shown(dock).flatMap { $0.away <= 0 ? $0.geometry : nil }
+    }
+
+    /// One look, which began at `now`: `dock.time` may be a little later, when the places were read in between.
+    ///
+    /// `followed` is how far the Dock is from its place, in points, by its own word, and nil while it is not
+    /// followed. It is asked after the Dock's window has been looked for, as the Dock moves on meanwhile.
+    /// While nothing is drawn, `isNeeded` is false: the Dock is then not asked for, and not to be followed.
+    mutating func look(
+        at now: TimeInterval, _ dock: Sight, followed: () -> CGFloat?, pointer: CGPoint, isPointerAtEdge: Bool, isNeeded: Bool
+    ) -> Look {
+        let shown = isNeeded ? shown(dock) : nil
+        if let shown { lastShown = (shown.geometry, now) }
+        // The Dock slides away once the pointer has left it, and gives no sign of that but where it says it is.
+        let followed = isNeeded ? followed() : nil
+        let reach = lastShown?.geometry.reach
+        var isLeaving = false
+        if shown == nil, dock.hides, let last = lastShown, let reach {
+            if let followed {
+                // Still there for as long as any of it is, and a moment more: it is seen later than it says.
+                let isThere = followed < reach && now - last.at < 0.3
+                if isThere { lastShown?.at = now }
+                isLeaving = isThere || now - last.at < 0.05
+            } else {
+                isLeaving = now - last.at < dock.slideTime + 0.1
+            }
+        }
+        // The pointer left between the last look and this one. Halfway is the closest guess.
+        if !isLeaving { leftAt = nil } else if leftAt == nil { leftAt = lastShown.map { ($0.at + now) / 2 } ?? now }
+        // How much of the Dock is beyond the screen's edge. Without its word, as far as can be told from the time
+        // since it came or since the pointer left.
+        let told = shown != nil
+            ? shown?.away ?? 0
+            : leftAt.map { DockSlide.away(leavingFor: now - $0, duration: dock.slideTime) } ?? 0
+        let away = followed.flatMap { followed in reach.map { min(Double(followed / $0), 1) } } ?? told
+        // The Dock is asked where it is while it may set off or is on its way: when the pointer calls it or moves
+        // where it may leave it, and until it has come to rest.
+        let mayMove = shown != nil || isLeaving || isPointerAtEdge
+        // Once it has come to rest it stays, until the pointer moves.
+        if shown == nil { hasSaidItArrived = false } else if let followed { hasSaidItArrived = followed <= 0 }
+        let isToFollow = isNeeded && mayMove && (pointer != lastPointer || followed.map { $0 > 0 } ?? !hasSaidItArrived)
+        lastPointer = pointer
+        return Look(
+            shown: shown?.geometry, leaving: isLeaving ? lastShown?.geometry : nil, away: away, isToFollow: isToFollow
+        )
+    }
+}

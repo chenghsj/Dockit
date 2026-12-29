@@ -22,8 +22,6 @@ final class DockLines {
     private var categoryColors: (colors: [String: NSColor], at: TimeInterval) = ([:], -Double.infinity)
     private let cover: DockCover
     private let ends: DockEnds
-    /// Where things were when the Dock was last on the screen, for the time it takes to slide away.
-    private var lastShown: (geometry: DockGeometry, at: TimeInterval)?
     /// Whether items are growing under the pointer, and where they were at the last look: they are looked
     /// at again with every move of the pointer, see `watchPointer`.
     /// Whether items are growing under the pointer, and when everything was last looked at for them.
@@ -37,12 +35,6 @@ final class DockLines {
     private var growth: (isOn: Bool, lookedAt: TimeInterval) = (false, -Double.infinity)
     /// How often the items were found moved since `since`, for the log.
     private var looks: (since: TimeInterval, moved: Int) = (0, 0)
-    /// When the Dock was first found to be leaving.
-    private var leftAt: TimeInterval?
-    /// Where the pointer was when this last looked.
-    private var lastPointer = CGPoint.zero
-    /// Whether the Dock has said that it is at its place, since it came.
-    private var hasArrived = false
     /// Until when the Dock's items may still be moving to new places, after an app has come or gone.
     private var settlesUntil = -Double.infinity
     private var monitor: Any?
@@ -172,67 +164,34 @@ final class DockLines {
         let corner = model.drawn.blockCorner
         let roundsEnds = wantsBlocks && (corner > SorterSettings.dockCorner || trimsEdge && corner == SorterSettings.dockCorner)
         let covers = splits || roundsEnds || trimsEdge
-        let shown = isNeeded ? watcher.shownGeometry() : nil
-        if let shown { lastShown = (shown.geometry, now) }
+        let dock = watcher.look(at: now, isNeeded: isNeeded)
         growth = (isGrowing, now)
-        // The Dock slides away once the pointer has left it, and gives no sign of that but where it says it is.
-        // What is drawn here is seen a little later than the Dock at the place it gives.
-        let followed = isNeeded ? watcher.followedAway(ahead: 0.015) : nil
-        let reach = lastShown?.geometry.reach
-        var isLeaving = false
-        if shown == nil, watcher.isHiding, let last = lastShown, let reach {
-            if let followed {
-                // Still there for as long as any of it is, and a moment more: it is seen later than it says.
-                let isThere = followed < reach && now - last.at < 0.3
-                if isThere { lastShown?.at = now }
-                isLeaving = isThere || now - last.at < 0.05
-            } else {
-                isLeaving = now - last.at < watcher.slideTime + 0.1
-            }
-        }
-        // The pointer left between the last look and this one. Halfway is the closest guess.
-        if !isLeaving { leftAt = nil } else if leftAt == nil { leftAt = lastShown.map { ($0.at + now) / 2 } ?? now }
-        // How much of the Dock is beyond the screen's edge. Without its word, as far as can be told from the time
-        // since it came or since the pointer left.
-        let told = shown != nil
-            ? shown?.away ?? 0
-            : leftAt.map { DockSlide.away(leavingFor: now - $0, duration: watcher.slideTime) } ?? 0
-        let away = followed.flatMap { followed in reach.map { min(Double(followed / $0), 1) } } ?? told
-        let isAbout = shown != nil || isLeaving || watcher.isPointerAtDock || watcher.isHeld
+        let isAbout = dock.shown != nil || dock.isLeaving || watcher.isPointerAtDock || watcher.isHeld
         cover.update(
-            (shown?.geometry ?? (isLeaving ? lastShown?.geometry : nil))?.cut(atRecents: cutsRecents).whole(before: whole),
-            edge: watcher.edge, away: away,
-            follower: watcher.follower, isOn: covers, isNear: isAbout, stays: shown != nil,
+            dock.places?.cut(atRecents: cutsRecents).whole(before: whole),
+            edge: watcher.edge, away: dock.away,
+            follower: watcher.follower, isOn: covers, isNear: isAbout, stays: dock.shown != nil,
             padding: model.drawn.blockPadding, roundsEnds: roundsEnds, trimsEdge: trimsEdge,
             itemsGrow: watcher.isMagnified
         ) { Self.cornerRadius(of: $0, share: corner) }
-        // The Dock is asked where it is while it may set off or is on its way: when the pointer calls it or moves
-        // where it may leave it, and until it has come to rest.
-        let pointer = NSEvent.mouseLocation
-        let mayMove = shown != nil || isLeaving || watcher.isPointerAtEdge
-        // Once it has come to rest it stays, until the pointer moves.
-        if shown == nil { hasArrived = false } else if let followed { hasArrived = followed <= 0 }
-        if isNeeded, mayMove, pointer != lastPointer || followed.map({ $0 > 0 }) ?? !hasArrived { watcher.follow() }
-        lastPointer = pointer
+        if dock.isToFollow { watcher.follow() }
         // Corners that are less round than the Dock's own need more of its bar at the two ends. Not while items
         // grow under the pointer, as the bar is then never where it was a moment ago.
-        let coming = shown == nil ? 0 : away
         ends.update(
-            shown?.geometry, edge: watcher.edge, away: coming,
+            dock.shown, edge: watcher.edge, away: dock.coming,
             isOn: wantsBlocks && corner < SorterSettings.dockCorner && !watcher.isMagnified,
             isNear: isAbout,
             corner: corner, ownCorner: SorterSettings.dockCorner
         )
         // The lines come and go with the Dock.
-        if let geometry = shown?.geometry ?? (isLeaving ? lastShown?.geometry : nil) {
-            draw(lines, in: geometry, away: away)
+        if let geometry = dock.places {
+            draw(lines, in: geometry, away: dock.away)
         } else {
             hide()
         }
-        self.tint(tint, in: shown?.geometry, away: coming)
-        mark(wantsMarks ? shown?.geometry ?? (isLeaving ? lastShown?.geometry : nil) : nil, away: away)
-        let isSliding = shown != nil && away > 0 || isLeaving
-        let state = "lines=\(lines.count) splits=\(splits) geometry=\(watcher.geometry != nil) shown=\(shown != nil) visible=\(window.isVisible)"
+        self.tint(tint, in: dock.shown, away: dock.coming)
+        mark(wantsMarks ? dock.places : nil, away: dock.away)
+        let state = "lines=\(lines.count) splits=\(splits) geometry=\(watcher.geometry != nil) shown=\(dock.shown != nil) visible=\(window.isVisible)"
         if state != lastState {
             lastState = state
             Self.log.info("\(state, privacy: .public)")
@@ -243,11 +202,11 @@ final class DockLines {
         // The monitor does not hear of the pointer while this app is in front, so the pointer is looked at instead.
         // A colour being picked is followed as well.
         let isWatching = isNeeded && (watcher.isHiding || tint != nil) && NSApp.isActive
-        let isFollowing = isWatching || (covers && (isLeaving || isSettling))
+        let isFollowing = isWatching || (covers && (dock.isLeaving || isSettling))
         // While items grow, see `growth`.
         schedule(
-            after: isGrowing ? 1 / 120 : isSliding || isNear ? 1 / 60 : isFollowing ? 1 / 30 : 1,
-            isFast: isNear || isSliding || isGrowing
+            after: isGrowing ? 1 / 120 : dock.isSliding || isNear ? 1 / 60 : isFollowing ? 1 / 30 : 1,
+            isFast: isNear || dock.isSliding || isGrowing
         )
         // Sent to the screen now, and not when the app next comes to rest: every moment counts.
         if isGrowing { CATransaction.flush() }
