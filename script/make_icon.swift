@@ -13,24 +13,33 @@ func draw(_ pixels: Int) -> Data {
     func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) -> NSBezierPath {
         NSBezierPath(roundedRect: NSRect(x: x, y: y, width: w, height: h), xRadius: r, yRadius: r)
     }
-    NSGradient(starting: NSColor(red: 0.16, green: 0.20, blue: 0.33, alpha: 1),
-               ending: NSColor(red: 0.07, green: 0.09, blue: 0.17, alpha: 1))!
-        .draw(in: box(100, 100, 824, 824, 186), angle: -90)
-    // A light line just inside the edge, so that the square shows on a dark Dock.
-    NSColor.white.withAlphaComponent(0.28).setStroke()
-    let edge = box(104, 104, 816, 816, 182)
-    edge.lineWidth = 8
-    edge.stroke()
-    NSColor.white.withAlphaComponent(0.14).setFill()
-    box(148, 362, 728, 300, 84).fill()
-    // Three apps, each with the line of its category. More would not be readable at the size of the Dock.
-    for (color, x) in zip([NSColor.systemBlue, .systemOrange, .systemPink], [208, 424, 640] as [CGFloat]) {
-        color.setFill()
-        box(x, 446, 176, 176, 46).fill()
-        box(x, 402, 176, 22, 11).fill()
+    let square = box(100, 100, 824, 824, 186)
+    // Coral at the top left to violet at the bottom right.
+    NSGradient(starting: NSColor(red: 0.95, green: 0.51, blue: 0.38, alpha: 1),
+               ending: NSColor(red: 0.31, green: 0.25, blue: 0.63, alpha: 1))!
+        .draw(in: square, angle: -45)
+    NSGraphicsContext.saveGraphicsState()
+    square.addClip()
+    // The Dock split in two: each plate runs off its own side of the square.
+    for plate in [box(-100, 380, 667, 264, 88), box(657, 380, 467, 264, 88)] {
+        NSColor.white.withAlphaComponent(0.26).setFill()
+        plate.fill()
+        NSColor.white.withAlphaComponent(0.34).setStroke()
+        plate.lineWidth = 5
+        plate.stroke()
+    }
+    NSGraphicsContext.restoreGraphicsState()
+    // Three apps. More would not be readable at the size of the Dock.
+    let tiles: [(NSColor, NSColor, CGFloat)] = [
+        (NSColor(red: 0.16, green: 0.84, blue: 0.95, alpha: 1), NSColor(red: 0.08, green: 0.68, blue: 0.90, alpha: 1), 151),
+        (NSColor(red: 1.00, green: 0.82, blue: 0.18, alpha: 1), NSColor(red: 0.97, green: 0.64, blue: 0.07, alpha: 1), 355),
+        (NSColor(red: 0.99, green: 0.36, blue: 0.84, alpha: 1), NSColor(red: 0.90, green: 0.18, blue: 0.70, alpha: 1), 710),
+    ]
+    for (top, bottom, x) in tiles {
+        NSGradient(starting: top, ending: bottom)!.draw(in: box(x, 430, 163, 163, 38), angle: -90)
     }
     if CommandLine.arguments.dropFirst(2).first == "dev" {
-        box(100, 100, 824, 824, 186).addClip()
+        square.addClip()
         let corner = NSBezierPath()
         corner.move(to: NSPoint(x: 924, y: 100))
         corner.line(to: NSPoint(x: 924, y: 400))

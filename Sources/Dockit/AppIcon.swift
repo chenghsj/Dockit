@@ -6,7 +6,7 @@ import AppKit
 enum AppIcon {
     static let backgroundKey = "iconBackground"
     /// About the colour the app's own icon has.
-    static let standardBackground = NSColor(srgbRed: 0.13, green: 0.16, blue: 0.28, alpha: 1)
+    static let standardBackground = NSColor(srgbRed: 0.63, green: 0.38, blue: 0.50, alpha: 1)
 
     /// Six hexadecimal digits, or nil for the icon the app comes with.
     static var background: String? {
@@ -32,19 +32,28 @@ enum AppIcon {
             let color = background.usingColorSpace(.sRGB) ?? background
             let top = color.blended(withFraction: 0.12, of: .white) ?? color
             let bottom = color.blended(withFraction: 0.3, of: .black) ?? color
-            NSGradient(starting: top, ending: bottom)?.draw(in: box(100, 100, 824, 824, 186), angle: -90)
-            // The line at the edge and the plate have to show on a light background as well as on a dark one.
+            let square = box(100, 100, 824, 824, 186)
+            NSGradient(starting: top, ending: bottom)?.draw(in: square, angle: -90)
+            // The plates have to show on a light background as well as on a dark one.
             let isLight = 0.299 * color.redComponent + 0.587 * color.greenComponent + 0.114 * color.blueComponent > 0.6
-            (isLight ? NSColor.black.withAlphaComponent(0.18) : NSColor.white.withAlphaComponent(0.28)).setStroke()
-            let edge = box(104, 104, 816, 816, 182)
-            edge.lineWidth = 8
-            edge.stroke()
-            (isLight ? NSColor.black.withAlphaComponent(0.16) : NSColor.white.withAlphaComponent(0.14)).setFill()
-            box(148, 362, 728, 300, 84).fill()
-            for (tile, x) in zip([NSColor.systemBlue, .systemOrange, .systemPink], [208, 424, 640] as [CGFloat]) {
-                tile.setFill()
-                box(x, 446, 176, 176, 46).fill()
-                box(x, 402, 176, 22, 11).fill()
+            let glass = isLight ? NSColor.black : NSColor.white
+            NSGraphicsContext.saveGraphicsState()
+            square.addClip()
+            for plate in [box(-100, 380, 667, 264, 88), box(657, 380, 467, 264, 88)] {
+                glass.withAlphaComponent(isLight ? 0.14 : 0.26).setFill()
+                plate.fill()
+                glass.withAlphaComponent(isLight ? 0.20 : 0.34).setStroke()
+                plate.lineWidth = 5
+                plate.stroke()
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            let tiles: [(NSColor, NSColor, CGFloat)] = [
+                (NSColor(red: 0.16, green: 0.84, blue: 0.95, alpha: 1), NSColor(red: 0.08, green: 0.68, blue: 0.90, alpha: 1), 151),
+                (NSColor(red: 1.00, green: 0.82, blue: 0.18, alpha: 1), NSColor(red: 0.97, green: 0.64, blue: 0.07, alpha: 1), 355),
+                (NSColor(red: 0.99, green: 0.36, blue: 0.84, alpha: 1), NSColor(red: 0.90, green: 0.18, blue: 0.70, alpha: 1), 710),
+            ]
+            for (top, bottom, x) in tiles {
+                NSGradient(starting: top, ending: bottom)?.draw(in: box(x, 430, 163, 163, 38), angle: -90)
             }
             return true
         }
