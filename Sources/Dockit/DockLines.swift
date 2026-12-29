@@ -133,7 +133,8 @@ final class DockLines {
             if arrangement != nil { model.reload() }
             arrangement = watcher.arrangement
         }
-        let wantsBlocks = model.appliedSplits && DockCover.isAllowed
+        let blocks = model.drawnBlockLook
+        let wantsBlocks = blocks.isOn
         let drawn = model.lines
         // Followed closely while a button is down at the Dock: its size may be changing under the pointer.
         let isDragging = NSEvent.pressedMouseButtons != 0 && watcher.isPointerAtDock
@@ -147,31 +148,17 @@ final class DockLines {
         let isGrowing = isNeeded && watcher.isGrowing
         if isNeeded { watcher.refresh(maxAge: isDragging || isSettling ? 0.05 : 1) }
         if isGrowing { watcher.remeasure() }
-        // Only a Dock with gaps can be in blocks. A gap with a thin line in it is left whole, within a block.
-        // The gap in front of the running apps sets them apart, and so has no line.
-        // With suggested and recent apps the Dock has a line of its own where those begin, which is cut too
-        // when the apps without a place are set apart: see `DockModel.trailingGapHalves`.
-        let cutsRecents = wantsBlocks && model.drawn.separatesRunning && watcher.showsRecents
-        let splits = wantsBlocks
-            && (cutsRecents || watcher.arrangement.contains { $0.hasPrefix("spacer:") && $0.hasSuffix("spacer-tile") })
-        let lines = splits ? drawn.filter { $0.url != nil } : drawn
-        let whole = splits ? lines.compactMap(\.url) : []
-        // A block has no line at its edge, as the corners that the cover makes have none. Items that grow
-        // under the pointer reach across that edge: the cover is cut to them, see `DockGeometry.grown`.
-        let trimsEdge = wantsBlocks
-        // Corners that are rounder than the Dock's own are made at its two ends as well, gaps or not.
-        // So are corners as round as its own while the edge is covered, or they alone would keep the line.
-        let corner = model.drawn.blockCorner
-        let roundsEnds = wantsBlocks && (corner > SorterSettings.dockCorner || trimsEdge && corner == SorterSettings.dockCorner)
-        let covers = splits || roundsEnds || trimsEdge
+        // What the blocks come to on this Dock: where it is cut, and which of the lines are still drawn.
+        let cut = blocks.drawn(drawn, showsRecents: watcher.showsRecents, arrangement: watcher.arrangement)
+        let (lines, corner, covers) = (cut.lines, blocks.corner, cut.covers)
         let dock = watcher.look(at: now, isNeeded: isNeeded)
         growth = (isGrowing, now)
         let isAbout = dock.shown != nil || dock.isLeaving || watcher.isPointerAtDock || watcher.isHeld
         cover.update(
-            dock.places?.cut(atRecents: cutsRecents).whole(before: whole),
+            dock.places?.cut(atRecents: cut.cutsRecents).whole(before: cut.whole),
             edge: watcher.edge, away: dock.away,
             follower: watcher.follower, isOn: covers, isNear: isAbout, stays: dock.shown != nil,
-            padding: model.drawn.blockPadding, roundsEnds: roundsEnds, trimsEdge: trimsEdge,
+            padding: blocks.padding, roundsEnds: blocks.roundsEnds, trimsEdge: blocks.trimsEdge,
             itemsGrow: watcher.isMagnified
         ) { Self.cornerRadius(of: $0, share: corner) }
         if dock.isToFollow { watcher.follow() }
@@ -179,7 +166,7 @@ final class DockLines {
         // grow under the pointer, as the bar is then never where it was a moment ago.
         ends.update(
             dock.shown, edge: watcher.edge, away: dock.coming,
-            isOn: wantsBlocks && corner < SorterSettings.dockCorner && !watcher.isMagnified,
+            isOn: blocks.squaresEnds && !watcher.isMagnified,
             isNear: isAbout,
             corner: corner, ownCorner: SorterSettings.dockCorner
         )
@@ -191,7 +178,7 @@ final class DockLines {
         }
         self.tint(tint, in: dock.shown, away: dock.coming)
         mark(wantsMarks ? dock.places : nil, away: dock.away)
-        let state = "lines=\(lines.count) splits=\(splits) geometry=\(watcher.geometry != nil) shown=\(dock.shown != nil) visible=\(window.isVisible)"
+        let state = "lines=\(lines.count) splits=\(cut.splits) geometry=\(watcher.geometry != nil) shown=\(dock.shown != nil) visible=\(window.isVisible)"
         if state != lastState {
             lastState = state
             Self.log.info("\(state, privacy: .public)")

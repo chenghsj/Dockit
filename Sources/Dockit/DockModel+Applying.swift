@@ -45,9 +45,6 @@ extension DockModel {
         return settings.splitsDock ? max(runningGapHalves - 1, 0) : 0
     }
 
-    /// Whether the Dock is in blocks, which it only is with the permission to record the screen.
-    var isInBlocks: Bool { settings.splitsDock && DockCover.isAllowed }
-
     /// What there is to choose from for between two categories. A Dock in blocks has what cuts it first.
     var separatorKinds: [Separator.Kind] {
         settings.splitsDock ? [.gap, .line, .divider, .none] : [.line, .divider, .gap, .none]
