@@ -1,7 +1,9 @@
 import Foundation
 
-public enum DockError: LocalizedError {
+public enum DockError: LocalizedError, Equatable {
     case unreadable, managed, writeFailed, changedMeanwhile, notKept
+    /// Anything else that went wrong on the way, such as a backup that could not be saved, in the system's words.
+    case other(String)
 
     public var errorDescription: String? {
         switch self {
@@ -10,12 +12,20 @@ public enum DockError: LocalizedError {
         case .writeFailed: localized("無法寫入 Dock 的設定，Dock 沒有變更。")
         case .changedMeanwhile: localized("Dock 剛才有變動，已重新載入。請確認後再套用一次。")
         case .notKept: localized("Dock 重新啟動後沒有保留新的排列。可以再套用一次，或從備份還原。")
+        case .other(let description): description
         }
     }
 }
 
+/// Where the items people keep in the Dock are read and written. Tests have one that can fail.
+public protocol DockStore {
+    func read() throws -> DockContents
+    func write(_ contents: DockContents) throws
+    func restartDock() throws
+}
+
 /// Reads and writes the items people keep in the Dock.
-public struct DockPreferences {
+public struct DockPreferences: DockStore {
     public static let systemDomain = "com.apple.dock"
     private static let apps = "persistent-apps"
     private static let others = "persistent-others"

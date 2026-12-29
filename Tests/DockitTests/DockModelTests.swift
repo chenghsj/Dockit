@@ -11,6 +11,8 @@ final class Fixture {
     let preferences = DockPreferences(domain: "local.docksorter.tests.\(UUID().uuidString)")
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     let model: DockModel
+    /// The scratch domain keeps what is written at once, and there is no Dock to start.
+    static let noWait: DockWriter.Wait = { _ in }
 
     /// `installed` creates real, empty apps in a folder of their own.
     init(_ apps: [(String, String)], installed: [(String, String)] = []) throws {
@@ -24,7 +26,7 @@ final class Fixture {
         // Without suggested and recent apps, which a Dock shows unless that is turned off.
         CFPreferencesSetAppValue(DockPreferences.recents as CFString, kCFBooleanFalse, preferences.domain as CFString)
         try preferences.write(DockContents(apps: apps.map(Self.tile), others: [Self.downloads]))
-        model = DockModel(preferences: preferences, storage: Storage(directory: directory), appFolders: [folder])
+        model = DockModel(preferences: preferences, storage: Storage(directory: directory), appFolders: [folder], wait: Self.noWait)
     }
 
     func tearDown() {
@@ -273,7 +275,9 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(try fixture.others == ["Downloads"])
         #expect(model.backups.count == backups)
 
-        let again = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory), appFolders: [])
+        let again = DockModel(
+            preferences: fixture.preferences, storage: Storage(directory: fixture.directory), appFolders: [], wait: Fixture.noWait
+        )
         await again.arrangeDockAgain()
         #expect(try fixture.dock == arranged)
         #expect(try fixture.others.count == 2)
@@ -312,6 +316,39 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(model.placement["com.google.Chrome"] == mail)
     }
 
+    @Test func aDockThatDoesNotKeepItsArrangementGetsItOnceMore() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        fixture.model.setSpacer(.small)
+        await fixture.model.apply()
+        let arranged = try fixture.dock
+        await fixture.model.makeDockPlain()
+        let plain = try fixture.preferences.read()
+
+        // As at login: the Dock is still starting, and at first writes back what it had.
+        var waits: [Duration] = []
+        var refusals = 1
+        let preferences = fixture.preferences
+        let again = DockModel(preferences: preferences, storage: Storage(directory: fixture.directory), appFolders: []) {
+            waits.append($0)
+            guard $0 == .seconds(1.5), refusals > 0 else { return }
+            refusals -= 1
+            try? preferences.write(plain)
+        }
+        await again.arrangeDockAgain()
+        #expect(waits == [.seconds(1.5), .seconds(3), .seconds(1.5)])
+        #expect(try fixture.dock == arranged && again.status == .success("已套用到 Dock。"))
+
+        // Twice is enough. The next start tries again.
+        await again.makeDockPlain()
+        refusals = 2
+        await again.arrangeDockAgain()
+        #expect(again.status == .failure(DockError.notKept.localizedDescription))
+        #expect(try fixture.dock == DockLayout.signature(plain.apps))
+        await again.arrangeDockAgain()
+        #expect(try fixture.dock == arranged)
+    }
+
     @Test func aDockThatWasNeverArrangedIsLeftAlone() async throws {
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }
@@ -340,7 +377,9 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         await model.makeDockPlain()
         #expect(try !fixture.dock.contains { $0.hasPrefix("spacer:") })
 
-        let again = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory), appFolders: [])
+        let again = DockModel(
+            preferences: fixture.preferences, storage: Storage(directory: fixture.directory), appFolders: [], wait: Fixture.noWait
+        )
         await again.arrangeDockAgain()
         #expect(try fixture.dock == arranged, "The Dock is as it was, without what was never applied")
         #expect(again.hasChanges)
@@ -491,7 +530,9 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(target == "/Missing/Safari.app\ncom.apple.Safari\n")
 
         // A fresh start still knows the apps inside, and can put them back.
-        let again = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory), appFolders: [])
+        let again = DockModel(
+            preferences: fixture.preferences, storage: Storage(directory: fixture.directory), appFolders: [], wait: Fixture.noWait
+        )
         #expect(again.tiles(in: "browser").map(\.label) == ["Safari", "Chrome"])
         #expect(!again.hasChanges)
         again.toggleCollapsed("browser")
