@@ -1,7 +1,5 @@
 import AppKit
-import CoreMedia
 import DockPopup
-import ScreenCaptureKit
 import os
 
 extension DockGeometry {
@@ -413,16 +411,9 @@ final class DockCover: NSObject {
     private var settling: Task<Void, Never>?
     /// What has the cover slide with the Dock, while it is shown.
     private var follower: DockFollower?
-    private let frames = DispatchQueue(label: "local.docksorter.app.cover", qos: .userInteractive)
-
-    private var stream: SCStream?
-    /// What the stream records, in the coordinates of `NSScreen`, the windows it leaves out, and how often it looks.
-    private var recorded: CGRect?
-    private var leftOut: Set<CGWindowID> = []
-    private var isQuick = false
-    /// Whether the window of the cover itself is left out. A recording with the cover in it would show the cover in the cover.
-    private var leavesOutItself = false
-    private var isChanging = false
+    /// The Dock's part of the screen without the Dock, which is what the cover shows. A recording with the cover
+    /// in it would show the cover in the cover.
+    private let recording: StripRecording
     private var hasPicture = false
     private var checkedAt = -Double.infinity
     /// The Dock's process when its windows were last looked for, and since when it has been that one.
@@ -480,7 +471,9 @@ final class DockCover: NSObject {
 
     init(window: NSWindow) {
         panel = window
+        recording = StripRecording(leavingOut: window, label: "local.docksorter.app.cover", log: Self.log)
         super.init()
+        recording.onEvent = { [weak self] in self?.hear($0) }
         panel.contentView?.wantsLayer = true
         picture.contentsGravity = .resize
         shape.addSublayer(parts)
@@ -506,9 +499,10 @@ final class DockCover: NSObject {
     ) {
         settling?.cancel()
         guard isOn, let screen = NSScreen.screens.first else { return stop() }
-        let strip = geometry.map { Self.part(for: $0, of: screen.frame, recorded: recorded) } ?? recorded ?? Self.strip(of: screen.frame, at: edge)
+        let strip = geometry.map { Self.part(for: $0, of: screen.frame, recorded: recording.strip) } ?? recording.strip
+            ?? Self.strip(of: screen.frame, at: edge)
         keepRecording(strip, on: screen, isQuick: isNear)
-        guard let geometry, let recorded, hasPicture, leavesOutItself else { return hide() }
+        guard let geometry, let recorded = recording.strip, hasPicture, recording.leavesOutOwn else { return hide() }
         self.follower = follower ?? self.follower ?? DockFollower()
         // How far from its place it is now.
         let fallback = (away * Self.distance(of: geometry)).rounded()
@@ -642,10 +636,9 @@ final class DockCover: NSObject {
 
     private func stop() {
         hide()
-        guard let stream else { return }
-        (self.stream, recorded, hasPicture, shownPath, shownIn) = (nil, nil, false, nil, nil)
+        guard recording.stop() else { return }
+        (hasPicture, shownPath, shownIn) = (false, nil, nil)
         picture.contents = nil
-        Task { try? await stream.stopCapture() }
     }
 
     // MARK: Recording
@@ -679,132 +672,44 @@ final class DockCover: NSObject {
     }
 
     private func keepRecording(_ strip: CGRect, on screen: NSScreen, isQuick: Bool) {
-        guard !isChanging else { return }
+        guard !recording.isChanging else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        var ids = leftOut
+        var ids = recording.leftOut
         let dock = DockWatcher.dockPID
         if dock != checkedDock { (checkedDock, dockSince) = (dock, now) }
         // The Dock gets a new window when it starts again. Looking for it takes a while, so not every time,
         // and seldom while there is a recording, the Dock is away and has been the same for a while:
         // nothing is covered then. A recording that could not start, as with the screen locked, is tried again
         // as rarely as the windows are looked for.
-        let isDue = stream == nil || isQuick || now - dockSince < 10
+        let isDue = !recording.isOn || isQuick || now - dockSince < 10
         // More often while the Dock is there: what comes in front of it then is to be left out before it is seen.
         if now - checkedAt > (isQuick ? 1 : isDue ? 2 : 15) {
             checkedAt = now
             ids = windowsToLeaveOut
-        } else if stream == nil {
+        } else if !recording.isOn {
             return
         }
-        guard stream == nil || strip != recorded || ids != leftOut || isQuick != self.isQuick else { return }
-        isChanging = true
-        Task {
-            do {
-                try await record(strip, on: screen, leavingOut: ids, isQuick: isQuick)
-            } catch {
-                Self.log.error("recording failed: \(error.localizedDescription, privacy: .public)")
-                stream = nil
-            }
-            isChanging = false
-        }
-    }
-
-    private func configuration(_ strip: CGRect, on screen: NSScreen, isQuick: Bool) -> SCStreamConfiguration {
-        let scale = screen.backingScaleFactor
-        let configuration = SCStreamConfiguration()
-        // From the top left of the display.
-        configuration.sourceRect = CGRect(
-            x: strip.minX - screen.frame.minX, y: screen.frame.maxY - strip.maxY, width: strip.width, height: strip.height
-        )
-        configuration.width = Int((strip.width * scale).rounded())
-        configuration.height = Int((strip.height * scale).rounded())
         // As often as the screen is drawn while the Dock is there. While it is away, only so that the picture
         // is not an old one when the Dock comes.
-        configuration.minimumFrameInterval = isQuick ? CMTime(value: 1, timescale: 120) : CMTime(value: 1, timescale: 2)
-        configuration.queueDepth = 5
-        configuration.showsCursor = false
-        configuration.pixelFormat = kCVPixelFormatType_32BGRA
-        configuration.scalesToFit = false
-        configuration.captureResolution = .best
-        // The cover has to have the colours of what is around it.
-        if let name = screen.colorSpace?.cgColorSpace?.name { configuration.colorSpaceName = name }
-        return configuration
+        recording.keep(strip, on: screen, leavingOut: ids, upTo: isQuick ? 120 : 2)
     }
 
-    private func record(_ strip: CGRect, on screen: NSScreen, leavingOut ids: Set<CGWindowID>, isQuick: Bool) async throws {
-        let ownID = CGWindowID(panel.windowNumber)
-        if stream == nil || ids != leftOut {
-            var content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-            // A window that was never on the screen may not be among those that can be left out.
-            // Nothing is in it yet, so it is not seen.
-            if !content.displays.isEmpty, !content.windows.contains(where: { $0.windowID == ownID }) {
-                panel.orderFrontRegardless()
-                content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-            }
-            let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
-            // No display while the screen is locked or off.
-            guard let display = content.displays.first(where: { $0.displayID == number }) ?? content.displays.first else { return }
-            let windows = content.windows.filter { ids.contains($0.windowID) }
-            let filter = SCContentFilter(display: display, excludingWindows: windows)
-            leavesOutItself = windows.contains { $0.windowID == ownID }
-            if let stream, strip == recorded {
-                try await stream.updateContentFilter(filter)
-            } else {
-                if let old = stream {
-                    stream = nil
-                    try? await old.stopCapture()
-                }
-                // A picture of another part of the screen is of no use.
-                (hasPicture, picture.contents) = (false, nil)
-                let new = SCStream(filter: filter, configuration: configuration(strip, on: screen, isQuick: isQuick), delegate: self)
-                try new.addStreamOutput(self, type: .screen, sampleHandlerQueue: frames)
-                try await new.startCapture()
-                (stream, recorded, self.isQuick) = (new, strip, isQuick)
-            }
-            leftOut = ids
+    private func hear(_ event: StripRecording.Event) {
+        switch event {
+        case .picture(let buffer):
+            guard let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue() else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            picture.contents = surface
+            CATransaction.commit()
+            hasPicture = true
+        case .outdated:
+            (hasPicture, picture.contents) = (false, nil)
+        case .failed:
+            break
+        case .stopped:
+            hasPicture = false
+            hide()
         }
-        if let stream, strip != recorded || isQuick != self.isQuick {
-            if strip != recorded { (hasPicture, picture.contents) = (false, nil) }
-            try await stream.updateConfiguration(configuration(strip, on: screen, isQuick: isQuick))
-            (recorded, self.isQuick) = (strip, isQuick)
-        }
-    }
-
-    private func show(_ surface: IOSurfaceRef, from stream: ObjectIdentifier) {
-        guard let current = self.stream, ObjectIdentifier(current) == stream else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        picture.contents = surface
-        CATransaction.commit()
-        hasPicture = true
-    }
-
-    private func stopped(_ stream: ObjectIdentifier, _ reason: String) {
-        Self.log.error("recording stopped: \(reason, privacy: .public)")
-        guard let current = self.stream, ObjectIdentifier(current) == stream else { return }
-        // Started again when it is next needed.
-        (self.stream, hasPicture) = (nil, false)
-        hide()
-    }
-}
-
-extension DockCover: SCStreamOutput, SCStreamDelegate {
-    nonisolated func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        // Only pictures in which something has changed carry one.
-        guard type == .screen, sampleBuffer.isValid,
-              let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false)
-                as? [[SCStreamFrameInfo: Any]],
-              let status = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: status) == .complete,
-              let buffer = sampleBuffer.imageBuffer,
-              let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue() else { return }
-        nonisolated(unsafe) let picture = surface
-        let id = ObjectIdentifier(stream)
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.show(picture, from: id) } }
-    }
-
-    nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
-        let id = ObjectIdentifier(stream)
-        let reason = error.localizedDescription
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.stopped(id, reason) } }
     }
 }
