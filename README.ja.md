@@ -1,6 +1,10 @@
-# Dockit
+<div align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="Dockit のアプリアイコン">
+  <h1>Dockit</h1>
 
 [English](README.md) · [繁體中文](README.zh-Hant.md) · [简体中文](README.zh-Hans.md) · 日本語
+
+</div>
 
 macOS の Dock にあるアプリをカテゴリごとに並べ、カテゴリの間に線や間隔を入れます。
 macOS 標準の Dock を並べ替えるもので、Dock の代わりになるものではありません。

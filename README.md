@@ -1,6 +1,10 @@
-# Dockit
+<div align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="The Dockit app icon">
+  <h1>Dockit</h1>
 
 English · [繁體中文](README.zh-Hant.md) · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md)
+
+</div>
 
 Sorts the apps in your macOS Dock into categories, with lines or gaps between them.
 It arranges the Dock that comes with macOS and does not replace it.

@@ -1,6 +1,10 @@
-# Dockit
+<div align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="Dockit 的 app 圖示">
+  <h1>Dockit</h1>
 
 [English](README.md) · 繁體中文 · [简体中文](README.zh-Hans.md) · [日本語](README.ja.md)
+
+</div>
 
 把 macOS Dock 上的 app 依類別排好，類別之間加上分隔線或間隔。
 改的是系統內建的 Dock，不是另一個替代品。
