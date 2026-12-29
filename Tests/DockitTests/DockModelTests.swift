@@ -708,10 +708,10 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(model.runs(in: "browser").count == 3)
         model.beginDrag()
         // The group goes to the front, and an app in front of it again.
-        model.previewMove(group.id, to: "browser", before: "com.apple.Safari")
+        model.preview(group.id, .place(in: "browser", before: "com.apple.Safari"))
         #expect(model.items(in: "browser").map(\.id).first == group.id)
-        model.previewMove(tileID: "com.microsoft.edgemac", to: "browser", before: group.id)
-        model.previewMove(tileID: "org.mozilla.firefox", to: "browser", group: group.id, at: 1)
+        model.preview("com.microsoft.edgemac", .place(in: "browser", before: group.id))
+        model.preview("org.mozilla.firefox", .place(in: "browser", group: group.id))
         model.endDrag()
         #expect(model.items(in: "browser").map(\.id) == ["com.microsoft.edgemac", group.id, "com.apple.Safari"])
         #expect(model.tiles(in: group).map(\.label) == ["Chrome", "Firefox"])
@@ -725,7 +725,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         model.move(tileID: "com.google.Chrome", to: "browser")
         #expect(model.items(in: "browser").map(\.id) == ["com.microsoft.edgemac", group.id, "com.apple.Safari", "com.google.Chrome"])
         model.beginDrag()
-        model.previewMove(group.id, to: "browser", before: nil)
+        model.preview(group.id, .place(in: "browser"))
         model.endDrag()
         #expect(model.items(in: "browser").map(\.id).last == group.id)
     }

@@ -61,14 +61,21 @@ struct AppLabel: View {
     var candidateColor: Color?
     var showsName = true
 
+    /// Around the image and the name.
+    static let padding: CGFloat = 4
+    private static let imageSize: CGFloat = 44
+    /// Icons have a clear margin, so what is visible is smaller than the image.
+    private static let imageMargin: CGFloat = 4
+
     /// The visible part of the icon in a label with this frame.
     static func iconFrame(in frame: CGRect) -> CGRect {
-        CGRect(x: frame.midX - 18, y: frame.minY + 8, width: 36, height: 36)
+        let size = imageSize - 2 * imageMargin
+        return CGRect(x: frame.midX - size / 2, y: frame.minY + padding + imageMargin, width: size, height: size)
     }
 
     var body: some View {
         VStack(spacing: 4) {
-            Image(nsImage: icon).resizable().frame(width: 44, height: 44)
+            Image(nsImage: icon).resizable().frame(width: Self.imageSize, height: Self.imageSize)
                 .scaleEffect(mergeColor == nil ? 1 : 0.7)
                 .background {
                     if let mergeColor {
@@ -80,13 +87,12 @@ struct AppLabel: View {
                             .padding(-4)
                     }
                 }
-                // Icons have a clear margin, so the outline is smaller than the image.
-                .landingSpot(outline != nil, color: outline ?? .clear, cornerRadius: 9, inset: 4)
+                .landingSpot(outline != nil, color: outline ?? .clear, cornerRadius: 9, inset: Self.imageMargin)
             Text(mergeColor == nil ? name : localized("合成子群組")).font(.caption).lineLimit(2).multilineTextAlignment(.center)
                 .opacity(outline == nil && showsName ? 1 : 0)
         }
         .frame(maxWidth: .infinity)
-        .padding(4)
+        .padding(Self.padding)
     }
 }
 
@@ -121,6 +127,9 @@ struct CategoryCard: View {
     static let cellWidth: CGFloat = 76
     /// How far the apps in a group are below the top of its box.
     static let groupLead: CGFloat = 30
+    /// The row with the category's name, and how far below it the card can still be picked up.
+    private static let titleHeight: CGFloat = 24
+    private static let titleReach: CGFloat = 6
 
     /// The button for the category's settings, at the end of the row with its name, and its distance from the name.
     private static let moreWidth: CGFloat = 20
@@ -129,7 +138,8 @@ struct CategoryCard: View {
     /// The part that drags the whole category: the row with its name, without the button at its end.
     static func isHeader(_ point: CGPoint, of card: CGRect?) -> Bool {
         guard let card, card.contains(point) else { return false }
-        return point.y < card.minY + padding + 30 && point.x < card.minX + padding + titleWidth - moreWidth - moreGap
+        return point.y < card.minY + padding + titleHeight + titleReach
+            && point.x < card.minX + padding + titleWidth - moreWidth - moreGap
     }
 
     /// Whether a point in a card is beside the apps, where the name is.
@@ -186,7 +196,7 @@ struct CategoryCard: View {
                 Button("「\(category.name)」的設定", systemImage: "ellipsis") { state?.info = (category.id, .board) }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
-                    .frame(width: Self.moreWidth, height: 24)
+                    .frame(width: Self.moreWidth, height: Self.titleHeight)
                     .help("名稱、顏色、圖示、在 Dock 上的樣子和前面的分隔")
                     .categoryInfo(category, at: .board, model: model, state: state, arrowEdge: .trailing)
             }
@@ -223,7 +233,7 @@ struct CategoryCard: View {
                 }
             }
         }
-        .frame(minHeight: 24)
+        .frame(minHeight: Self.titleHeight)
         .padding(.horizontal, 6)
         .background(.primary.opacity(isTitleHovered ? 0.06 : 0), in: .rect(cornerRadius: 7))
         .padding(.leading, -6)

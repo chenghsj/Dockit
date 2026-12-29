@@ -12,15 +12,24 @@ struct AppGroupBox<Apps: View>: View {
     let isEditable: Bool
     @ViewBuilder let apps: Apps
 
-    /// The part that drags the whole group: the title row without its button.
+    // Computed, since a generic type cannot store them.
+    /// Around the title row and the apps, and once more at the ends of the title row.
+    private static var padding: CGFloat { 6 }
+    /// Between the title and the button with the group's options.
+    private static var titleGap: CGFloat { 6 }
+    /// The button sizes itself. This is about how wide it is.
+    private static var menuWidth: CGFloat { 20 }
+
+    /// The part that drags the whole group: the title row without its button, down to the icons of the apps.
     static func isHeader(_ point: CGPoint, of box: CGRect?) -> Bool {
         guard let box, box.contains(point) else { return false }
-        return point.y < box.minY + 34 && point.x < box.maxX - 38
+        return point.y < box.minY + CategoryCard.groupLead + AppLabel.padding
+            && point.x < box.maxX - 2 * padding - titleGap - menuWidth
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
+            HStack(spacing: Self.titleGap) {
                 if isEditable, model.renaming == group.id {
                     NameField(model: model, prompt: localized("子群組名稱"))
                 } else {
@@ -42,10 +51,10 @@ struct AppGroupBox<Apps: View>: View {
                     .menuIndicator(.hidden)
                     .fixedSize()
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, Self.padding)
             apps
         }
-        .padding(6)
+        .padding(Self.padding)
         .background(shade.fill.opacity(isTarget ? 1 : 0.6), in: .rect(cornerRadius: 10))
         .overlay {
             RoundedRectangle(cornerRadius: 10)
