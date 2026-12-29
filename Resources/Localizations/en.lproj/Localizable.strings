@@ -242,6 +242,8 @@
 "在 Dock 上" = "In the Dock";
 "已在 Dock 上" = "Already in the Dock";
 "已選 %lld 個 app" = "%lld selected";
+"1 個 app" = "1 app";
+"%lld 個 app" = "%lld apps";
 "已還原 Dock。你的排列還留在這裡，尚未套用。" = "The Dock was restored. Your arrangement is still here, not applied.";
 "從 Dock 移除所選的 app（⌫）" = "Remove the selected apps from the Dock (⌫)";
 "把 app 拖到另一個 app 的圖示上停一下，可以合成子群組，在 Dock 上只佔一格。直接放開則是調整順序。" = "Drag an app onto another app’s icon and hold it there for a moment to make a group, which takes one place in the Dock. Drop it right away to reorder.";
