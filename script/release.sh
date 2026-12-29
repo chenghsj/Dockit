@@ -17,12 +17,52 @@ printf '%s\n' "$VERSION" > "$PROJECT_DIR/VERSION"
 OUT="$PROJECT_DIR/dist/release"
 rm -rf -- "$OUT"
 mkdir -p "$OUT"
-# A disk image with the app beside a link to Applications, to drag one onto the other.
+# A disk image with the app beside a link to Applications, to drag one onto the other: a small window with the
+# two as large icons and nothing else, on Finder's own background, which is right in light and in dark appearance.
+# Finder lays the window out, which it does on an image that can still be written to.
 STAGE="$(mktemp -d)"
 trap 'rm -rf -- "$STAGE"' EXIT
-ditto "$PROJECT_DIR/dist/Dockit.app" "$STAGE/Dockit.app"
-ln -s /Applications "$STAGE/Applications"
-hdiutil create -quiet -volname "Dockit" -srcfolder "$STAGE" -fs HFS+ -format UDZO "$OUT/Dockit-$VERSION.dmg"
+mkdir "$STAGE/root"
+ditto "$PROJECT_DIR/dist/Dockit.app" "$STAGE/root/Dockit.app"
+ln -s /Applications "$STAGE/root/Applications"
+hdiutil create -quiet -volname "Dockit" -srcfolder "$STAGE/root" -fs HFS+ -format UDRW "$STAGE/draft.dmg"
+# Finder calls a disk after the place it is at. One of its own, because a disk called Dockit may be open already.
+DISK="dockit-release-$$"
+mkdir "$STAGE/$DISK"
+hdiutil attach -quiet -noautoopen -mountpoint "$STAGE/$DISK" "$STAGE/draft.dmg"
+# The window is 560 by 340 and its title bar. Places are of the icons' middles, from the top left.
+osascript <<APPLESCRIPT
+tell application "Finder"
+  tell disk "$DISK"
+    open
+    set current view of container window to icon view
+    set toolbar visible of container window to false
+    set statusbar visible of container window to false
+    set bounds of container window to {200, 120, 760, 488}
+    set options to icon view options of container window
+    set arrangement of options to not arranged
+    set icon size of options to 128
+    set text size of options to 13
+    set position of item "Dockit.app" of container window to {160, 150}
+    set position of item "Applications" of container window to {400, 150}
+    update without registering applications
+    -- Finder writes the layout down as the window closes, and the window's size only the second time.
+    close
+    open
+    set bounds of container window to {200, 120, 760, 488}
+    delay 2
+    close
+  end tell
+end tell
+APPLESCRIPT
+sync
+# Finder may still be holding the disk for a moment after its window has closed.
+for attempt in 1 2 3 4 5; do
+  hdiutil detach -quiet "$STAGE/$DISK" && break
+  [[ "$attempt" != 5 ]] || { echo "The draft disk at $STAGE/$DISK would not eject." >&2; exit 1; }
+  sleep 2
+done
+hdiutil convert -quiet "$STAGE/draft.dmg" -format UDZO -o "$OUT/Dockit-$VERSION.dmg"
 "$PROJECT_DIR/.build/artifacts/sparkle/Sparkle/bin/generate_appcast" --account "$SPARKLE_KEY_ACCOUNT" \
   --download-url-prefix "https://github.com/$GITHUB_REPO/releases/download/v$VERSION/" -o "$OUT/appcast.xml" "$OUT"
 
