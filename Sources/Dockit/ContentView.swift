@@ -125,7 +125,18 @@ struct ContentView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
         }
-        // Only what changes the arrangement. Undo and redo are in the Edit menu, and automatic sorting in "排列".
+        // On every page, as changes to the settings can be taken back as well.
+        ToolbarItemGroup {
+            Button("還原", systemImage: "arrow.uturn.backward") { undoManager?.undo() }
+                .help("還原上一步（⌘Z）")
+                .disabled(!model.canUndo)
+            Button("重做", systemImage: "arrow.uturn.forward") { undoManager?.redo() }
+                .help("重做下一步（⇧⌘Z）")
+                .disabled(!model.canRedo)
+        }
+        // Otherwise they share one shape with what follows.
+        if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
+        // Only what changes the arrangement. Automatic sorting is in the menu "排列".
         ToolbarItemGroup {
             // The settings have no categories to add one to.
             if !state.showsSettings {
