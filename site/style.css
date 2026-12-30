@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --page: white;
   --band: #eef5fb;
   --line: #dce3e9;
@@ -107,6 +107,10 @@ nav > a, .source {
 }
 .source { gap: 8px; }
 .source svg { width: 18px; height: 18px; }
+/* As large to press as the links, without looking further away from them. */
+.theme { display: grid; place-items: center; width: 44px; height: 44px; margin-inline: -12px; padding: 0; background: none; }
+.theme[hidden], .theme[aria-pressed="false"] .sun, .theme[aria-pressed="true"] .moon { display: none; }
+.theme svg { width: 20px; height: 20px; }
 
 .intro {
   text-align: center;
@@ -154,7 +158,7 @@ h1 {
 }
 .download:hover { background: var(--button-hover); }
 .download:active { background: var(--button-active); }
-.section-link:hover, .source:hover { color: var(--hover); }
+.section-link:hover, .source:hover, .theme:hover { color: var(--hover); }
 
 /* Each group shares a glass base except in the split layout. */
 .preview {
@@ -599,39 +603,3 @@ footer .source { margin-left: auto; font-weight: 520; }
 .lake-bird:nth-child(odd) path { animation-duration: .74s; animation-delay: -.3s; }
 /* The wings come down nearly level and go up again. Never so flat that the bird is a line. */
 @keyframes flap { to { transform: scaleY(.42); } }
-
-/* Dark, when the Mac is: the same lake after sunset. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #0c141f;
-    --band: #121d2b;
-    --line: #263546;
-    --ink: #e8eff7;
-    --secondary: #a2b2c3;
-    --strong: #d3deea;
-    --code: #b5d3f2;
-    --blue: #74b7f5;
-    --hover: #a6d2fb;
-    --step: #1f3650;
-    --step-ink: #a9d2f8;
-    --focus: #8cc6ff;
-    --sky: #1b2d49;
-    --lead: #c9d6e5;
-    --note: #afbfd1;
-    --note-small: #bccada;
-    --button: #eef4fa;
-    --button-hover: white;
-    --button-active: #cbd9e7;
-    --button-ink: #101f32;
-    --glass: linear-gradient(150deg, #ffffff24, #a9c6ea1a);
-    --glass-edge: inset 0 0 0 1px #ffffff2b, inset 0 1.5px 2px #ffffff1c;
-    --running: #ffffffd9;
-    --bird: #0b1626;
-  }
-  .desktop { background-image: url("lake-night.webp"); }
-  .shot span { background-color: #2c4560; }
-  .lake-boat svg { filter: brightness(.62); }
-}
-@media (prefers-color-scheme: dark) and (max-width: 740px) {
-  .desktop { background-image: url("lake-narrow-night.webp"); }
-}

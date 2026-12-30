@@ -9,7 +9,6 @@
   if (!desktop) return;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const narrow = matchMedia('(max-width: 740px)');
-  const dark = matchMedia('(prefers-color-scheme: dark)');
 
   // What is where on each picture, by day and by night alike, as fractions of its width and height from the top left.
   const PICTURES = {
@@ -371,7 +370,7 @@
 
   const start = () => {
     const which = narrow.matches ? 'narrow' : 'wide';
-    const hour = dark.matches ? 'night' : 'day';
+    const hour = document.documentElement.dataset.theme === 'dark' ? 'night' : 'day';
     const picture = PICTURES[which][hour];
     due = picture;
     if (calm.matches) return remove();
@@ -412,6 +411,7 @@
   document.addEventListener('visibilitychange', () => (document.hidden ? stop() : run()));
   calm.addEventListener('change', start);
   narrow.addEventListener('change', start);
-  dark.addEventListener('change', start);
+  // From theme.js.
+  document.addEventListener('themechange', start);
   start();
 })();
