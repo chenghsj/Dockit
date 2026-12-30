@@ -16,13 +16,14 @@ import Testing
     }
 
     /// A bar 60 thick, so that the Dock reaches 65 in from the screen's edge.
-    private func dock(at side: DockEdge.Side) -> DockGeometry {
-        DockGeometry(measure: DockMeasure(start: 262, length: 400, thickness: 60, places: []), side: side, endsWithGap: false,
+    private func dock(at side: DockEdge.Side, thickness: CGFloat = 60) -> DockGeometry {
+        DockGeometry(measure: DockMeasure(start: 262, length: 400, thickness: thickness, places: []), side: side, endsWithGap: false,
                      screen: CGRect(x: 0, y: 0, width: 1920, height: 1080))
     }
 
-    private func lay(_ frames: [CGRect], at side: DockEdge.Side = .bottom, away: Double = 0) {
-        sheet.lay(frames.enumerated().map { (picture: "\($0)", frame: $1) }, in: dock(at: side), away: away) { $1.name = $0 }
+    private func lay(_ frames: [CGRect], at side: DockEdge.Side = .bottom, thickness: CGFloat = 60, away: Double = 0) {
+        let dock = dock(at: side, thickness: thickness)
+        sheet.lay(frames.enumerated().map { (picture: "\($0)", frame: $1) }, in: dock, away: away) { $1.name = $0 }
     }
 
     private var rider: CALayer? { window.contentView?.layer?.sublayers?.first }
@@ -66,5 +67,8 @@ import Testing
             lay([frame], at: side)
             #expect(rider?.frame.origin == .zero && window.frame == there)
         }
+        // The Dock's own distance: three quarters of 65.6 points, and not of 66.
+        lay([sides[0].frame], thickness: 60.6, away: 0.75)
+        #expect(rider?.frame.origin == CGPoint(x: 0, y: -49))
     }
 }

@@ -198,10 +198,12 @@ final class DockLines {
         let pictures = geometry.places(of: shown).map { line, frame in
             (picture: image(for: line, side: frame.width, isAcross: geometry.side != .bottom), frame: frame)
         }
+        // Asked once, and before the changes to the screen are held up.
+        let scale = lines.scale
         lines.show(pictures, in: geometry, away: away) { image, layer in
             guard layer.contents as AnyObject? !== image else { return }
             layer.contents = image
-            layer.contentsScale = lines.scale
+            layer.contentsScale = scale
         }
     }
 

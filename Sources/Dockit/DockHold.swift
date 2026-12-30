@@ -46,7 +46,7 @@ final class DockHold {
         var changes: DockShield.Changes?
         /// Whether the names of groups can be kept from showing, also while they are not.
         var keepsNamesAway = false
-        /// The Dock that is to hear that the pointer has left it.
+        /// The Dock that is to hear that the pointer has left it, unless the pointer is at it by then.
         var left: pid_t?
 
         var isHolding: Bool { changes?.band != nil }
@@ -103,12 +103,15 @@ final class DockHold {
 
     private func update(_ facts: Facts) {
         let step = Self.step(facts, &memory, isReady: system.isReady)
-        system.change(step.changes)
-        (isHolding, hidesNames) = (step.isHolding, step.hidesNames)
+        let isChanged = system.change(step.changes)
+        // The names only count as away when they really are: the way to the Dock can go between two looks at it.
+        (isHolding, hidesNames) = (step.isHolding, step.hidesNames && isChanged)
         // The groups' own apps read this, to know whether their popup has to leave room for the name.
         system.say(keepsNamesAway: step.keepsNamesAway)
-        // After the change: while the Dock is held, it does not get to hear of this.
-        if let dock = step.left { system.tellThePointerLeft(dock) }
+        // After the change: while the Dock is held, it does not get to hear of this. The pointer is looked for
+        // after it as well. With the pointer really in the Dock, the Dock sees it leave by itself, but only
+        // once it is let go of.
+        if let dock = step.left, !facts.isPointerNear() { system.tellThePointerLeft(dock) }
     }
 
     private func stay(_ facts: Facts) {
@@ -143,8 +146,7 @@ final class DockHold {
         // Only once no group is open any more, or the Dock is not to be kept: not when the Dock gives no answer.
         if !isWanted, memory.hasTold {
             memory.hasTold = false
-            // With the pointer really in the Dock, the Dock sees it leave by itself.
-            if !facts.isPointerNear() { step.left = facts.dock }
+            step.left = facts.dock
         }
         return step
     }
@@ -169,8 +171,8 @@ final class DockHold {
 protocol HoldSystem: AnyObject {
     /// Whether what the Dock hears of the pointer can be changed, without changing anything yet.
     func isReady(for dock: pid_t) -> Bool
-    /// Changes what the Dock hears of the pointer, or no longer does.
-    func change(_ changes: DockShield.Changes?)
+    /// Changes what the Dock hears of the pointer, or no longer does. Whether anything is changed after it.
+    @discardableResult func change(_ changes: DockShield.Changes?) -> Bool
     func tell(_ dock: pid_t, thePointerIsAt place: CGPoint)
     func tellThePointerLeft(_ dock: pid_t)
     /// Tells the groups' own apps whether the names of groups can be kept from showing.
@@ -188,7 +190,7 @@ final class DockHearing: HoldSystem {
 
     func isReady(for dock: pid_t) -> Bool { shield.isReady(for: dock) }
 
-    func change(_ changes: DockShield.Changes?) { shield.change(changes) }
+    func change(_ changes: DockShield.Changes?) -> Bool { shield.change(changes) }
 
     func tell(_ dock: pid_t, thePointerIsAt place: CGPoint) {
         CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: place, mouseButton: .left)?.postToPid(dock)

@@ -44,7 +44,7 @@ final class DockSheet {
         _ pictures: [(picture: Picture, frame: CGRect)], in geometry: DockGeometry, away: Double, draw: (Picture, CALayer) -> Void
     ) {
         // On to the screen's edge, where the pictures go out of sight with the Dock.
-        let frame = geometry.reachingEdge(pictures.map(\.frame).reduce(CGRect.null) { $0.union($1) })
+        let frame = geometry.reachingEdge(pictures.reduce(CGRect.null) { $0.union($1.frame) })
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         while (rider.sublayers?.count ?? 0) > pictures.count { rider.sublayers?.last?.removeFromSuperlayer() }

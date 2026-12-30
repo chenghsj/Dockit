@@ -241,8 +241,8 @@ private final class Standin: DockSystem {
     @Test func oneLookAsksInOrder() {
         system.place = Standin.atEdge
         _ = watcher.look(for: lines)
-        let others = system.asked.filter { $0 != .pointer }
-        #expect(system.asked.first == .pointer && others == [.contents, .places, .shown])
+        // The pointer is asked for each time it counts, as it moves while the Dock is read.
+        #expect(system.asked == [.pointer, .contents, .pointer, .places, .pointer, .pointer, .pointer, .pointer, .shown])
     }
 
     @Test func withNothingToDrawTheDockIsLeftAlone() {
@@ -297,7 +297,7 @@ private final class Standin: DockSystem {
         arrive()
         // The window list is only asked for now and then once the Dock has arrived.
         system.now += 0.2
-        system.happens[.shown] = { [system] in system.place = Standin.away }
+        system.happens[.shown] = { [unowned system] in system.place = Standin.away }
         let scene = watcher.look(for: lines)
         #expect(system.place == Standin.away && scene.slide.shown != nil && scene.isKept)
         #expect(pace(scene) == always, "Or nobody would see it go")
@@ -308,25 +308,26 @@ private final class Standin: DockSystem {
 
     @Test func aPointerThatLeavesWhileTheDockIsReadHasLeft() {
         arrive()
-        system.happens[.places] = { [system] in system.place = Standin.away }
+        system.happens[.places] = { [unowned system] in system.place = Standin.away }
         // Looked at as often as ever, until the time comes to read it again.
         var scene = watcher.look(for: lines)
-        while system.place != Standin.away {
+        for _ in 0..<100 where system.place != Standin.away {
             system.now += 0.05
             scene = watcher.look(for: lines)
         }
+        #expect(system.place == Standin.away, "The Dock was read again")
         #expect(!scene.isKept && scene.slide.shown == nil && scene.slide.isLeaving && pace(scene) == always)
     }
 
     @Test func aDockThatWasNeverThereIsNotWaitedForOnceThePointerIsGone() {
         system.place = Standin.atDock
-        system.happens[.contents] = { [system] in system.place = Standin.away }
+        system.happens[.contents] = { [unowned system] in system.place = Standin.away }
         let scene = watcher.look(for: lines)
         #expect(!scene.isKept && scene.slide.places == nil && system.count(.places) == 0 && pace(scene) == seldom)
     }
 
     @Test func aPointerThatComesWhileTheDockIsReadIsNotMissed() {
-        system.happens[.contents] = { [system] in system.place = Standin.atEdge }
+        system.happens[.contents] = { [unowned system] in system.place = Standin.atEdge }
         let scene = watcher.look(for: lines)
         #expect(scene.isKept && scene.isAbout && scene.slide.shown != nil && system.count(.places) == 1)
         #expect(pace(scene) == always)

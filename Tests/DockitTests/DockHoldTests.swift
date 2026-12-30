@@ -10,6 +10,10 @@ private final class Recorder: HoldSystem {
 
     /// Whether the system lets what the Dock hears be changed. It may not, although the permission is given.
     var allowsChanges = true
+    /// Whether a change still takes, once it was said that it can be made.
+    var takesChanges = true
+    /// What happens while what the Dock hears is being changed.
+    var whileChanging: (() -> Void)?
     /// For which Dock that was asked, and what the Dock hears changed now.
     private(set) var asked: [pid_t] = []
     private(set) var inForce: DockShield.Changes?
@@ -32,10 +36,12 @@ private final class Recorder: HoldSystem {
         asked.append(dock)
         return allowsChanges
     }
-    func change(_ changes: DockShield.Changes?) {
-        let changes = allowsChanges ? changes : nil
+    func change(_ changes: DockShield.Changes?) -> Bool {
+        let changes = allowsChanges && takesChanges ? changes : nil
         if changes != inForce { told.append(.change(changes)) }
         inForce = changes
+        whileChanging?()
+        return changes != nil
     }
     func tell(_ dock: pid_t, thePointerIsAt place: CGPoint) { told.append(.at(place, dock)) }
     func tellThePointerLeft(_ dock: pid_t) { told.append(.left(dock)) }
@@ -344,5 +350,31 @@ private final class Held {
         held.groups = []
         held.hold.update()
         #expect(held.system.keepsNamesAway == false, "No group in the Dock")
+    }
+
+    /// While the Dock is held, it does not hear the pointer leave. So where the pointer is counts as of after that.
+    @Test func aPointerThatLeavesAsTheDockIsLetGoOfIsToldOf() {
+        let held = Held()
+        held.open()
+        held.isPointerNear = false
+        held.hold.tick()
+        held.isPointerNear = true
+        held.system.forget()
+        held.system.whileChanging = { held.isPointerNear = false }
+        held.close()
+        #expect(held.system.told == [.change(names), .left(7)])
+    }
+
+    /// The way to the Dock can go between being asked for and being used.
+    @Test func namesThatCouldNotBeKeptAwayCountAsShowing() {
+        let held = Held()
+        held.system.takesChanges = false
+        held.hold.update()
+        #expect(!held.hold.hidesNames && held.system.inForce == nil)
+        held.hold.hear(openByClick: ["a"])
+        #expect(held.system.delays.isEmpty, "Nothing to take away")
+        held.system.takesChanges = true
+        held.hold.update()
+        #expect(held.hold.hidesNames && held.system.inForce == both)
     }
 }

@@ -73,8 +73,9 @@ final class DockShield {
     private var isNeeded = false
 
     /// Has the Dock hear of the pointer with these changes, or directly. Also directly when the system does not allow
-    /// changes, which it only does with the permission under Accessibility.
-    func change(_ changes: Changes?) {
+    /// changes, which it only does with the permission under Accessibility. Whether anything is changed after it.
+    @discardableResult
+    func change(_ changes: Changes?) -> Bool {
         if let changes, !changes.isEmpty, let screen = NSScreen.screens.first?.frame, listen(to: changes.dock) {
             func heard(_ rect: CGRect) -> CGRect {
                 CGRect(x: rect.minX, y: screen.maxY - rect.maxY, width: rect.width, height: rect.height)
@@ -86,6 +87,7 @@ final class DockShield {
             isNeeded = false
         }
         listenWhileNeeded()
+        return isNeeded
     }
 
     /// Whether the Dock's hearing of the pointer can be changed, without changing anything yet.

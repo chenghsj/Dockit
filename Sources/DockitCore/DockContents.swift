@@ -132,8 +132,9 @@ public enum DockEntry: Equatable {
 extension DockContents {
     /// Everything in the app part, in order.
     public var entries: [DockEntry] {
-        apps.map(DockItem.init).map { item in
-            switch item.kind {
+        apps.map { app in
+            let item = DockItem(app)
+            return switch item.kind {
             case .gap(halves: 1): .smallSpacer
             case .gap(halves: 2): .spacer
             default: .item(item.address)
