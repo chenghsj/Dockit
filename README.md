@@ -6,6 +6,8 @@ English · [繁體中文](README.zh-Hant.md) · [简体中文](README.zh-Hans.md
 
 [![Requires macOS 14 or later](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)](https://github.com/chenghsj/Dockit/releases/latest)
 
+**[chenghsj.github.io/Dockit](https://chenghsj.github.io/Dockit/)**
+
 </div>
 
 Sorts the apps in your macOS Dock into categories, with lines or gaps between them.

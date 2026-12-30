@@ -6,13 +6,69 @@ Usage: build_site.py <output folder> [--version 0.3.3]
 The version is the one the download button gets. Without it, the one in VERSION.
 """
 import argparse
+import datetime
+import html
+import json
+import re
 import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
+REPO = "https://github.com/chenghsj/Dockit"
+BASE = "https://chenghsj.github.io/Dockit/"
 # What the page loads, beside the app's icon and its screenshots, which are the ones in docs/.
-FILES = ["style.css", "dock.js", "lake.js", "lake.webp", "lake-narrow.webp"]
+FILES = ["style.css", "dock.js", "lake.js", "lake.webp", "lake-narrow.webp", "social.jpg"]
+
+
+def plain(text):
+    """The text of a piece of the page, without its tags."""
+    return html.unescape(re.sub(r"<[^>]+>", "", text)).strip()
+
+
+def structured_data(page, version):
+    """What the page says, in the form search engines and AI tools read: the app, and its questions and answers.
+
+    The questions are taken from the page, so the two always say the same.
+    """
+    description = re.search(r'<meta name="description" content="([^"]*)"', page).group(1)
+    questions = re.findall(r"<summary>(.*?)<svg.*?</summary>\s*<p>(.*?)</p>", page, re.S)
+    if not questions:
+        raise ValueError("The page has no questions to describe.")
+    data = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "SoftwareApplication",
+                "@id": BASE + "#app",
+                "name": "Dockit",
+                "description": html.unescape(description),
+                "url": BASE,
+                "image": BASE + "assets/icon.png",
+                "screenshot": [BASE + "assets/screenshots/arrange.png", BASE + "assets/screenshots/separators.png"],
+                "applicationCategory": "UtilitiesApplication",
+                "operatingSystem": "macOS 14 or later",
+                "softwareVersion": version,
+                "downloadUrl": f"{REPO}/releases/download/v{version}/Dockit-{version}.dmg",
+                "releaseNotes": f"{REPO}/releases",
+                "license": f"{REPO}/blob/main/LICENSE",
+                "isAccessibleForFree": True,
+                "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+                "sameAs": [REPO],
+            },
+            {
+                "@type": "FAQPage",
+                "@id": BASE + "#questions",
+                "mainEntity": [
+                    {"@type": "Question", "name": plain(question),
+                     "acceptedAnswer": {"@type": "Answer", "text": plain(answer)}}
+                    for question, answer in questions
+                ],
+            },
+        ],
+    }
+    # "</" would end the script the data is in.
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 
 
 def main():
@@ -34,7 +90,17 @@ def main():
     shutil.copytree(ROOT / "docs" / "screenshots", assets / "screenshots")
 
     page = (SITE / "template.html").read_text(encoding="utf-8")
-    (output / "index.html").write_text(page.replace("{{version}}", version), encoding="utf-8")
+    page = page.replace("{{structured_data}}", structured_data(page, version)).replace("{{version}}", version)
+    (output / "index.html").write_text(page, encoding="utf-8")
+    # The same in plain text, for AI tools that look for it.
+    summary = (SITE / "llms.txt").read_text(encoding="utf-8").replace("{{version}}", version)
+    (output / "llms.txt").write_text(summary, encoding="utf-8")
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    (output / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"  <url><loc>{BASE}</loc><lastmod>{today}</lastmod></url>\n"
+        "</urlset>\n", encoding="utf-8")
     print(f"Built the page for version {version} in {output}")
 
 
