@@ -183,8 +183,9 @@ final class DockEnds: NSObject {
         if isNear || geometry != nil { neededAt = now }
         // A recording takes a moment to start, so it is kept for a while after the Dock has gone.
         if now - neededAt < 5 {
-            let strip = geometry?.strip(of: screen.frame, margin: DockCover.margin) ?? recording.strip
-                ?? DockCover.strip(of: screen.frame, at: edge)
+            // The part that is recorded already for as long as all of the Dock is in it, as for the cover.
+            let strip = geometry.map { DockCover.part(for: $0, of: screen.frame, recorded: recording.strip) }
+                ?? recording.strip ?? DockCover.strip(of: screen.frame, at: edge)
             keepRecording(strip, on: screen)
         } else {
             stopRecording()
