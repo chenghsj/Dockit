@@ -20,7 +20,23 @@ struct DockGeometry: Equatable {
     /// The middle of a gap after the last app, when running apps without a place of their own follow it.
     /// A wide gap is several side by side, and counts as one.
     let runningGap: CGFloat?
+    /// How far the bar goes on beyond its first item and beyond its last, along the Dock: as far at both ends
+    /// but for rounding, so the lesser of the two.
+    var endRoom: CGFloat = 0
+    /// An item whose picture takes more of its place along the Dock than an app's does, or less: by `amount`
+    /// at each of its two sides, which is less than nothing for a picture that is narrower.
+    struct Bulge: Equatable {
+        let frame: CGRect
+        let amount: CGFloat
+    }
+
+    /// The folders that fill their places, and the Trash, which is narrow. A block reaches as far beyond the
+    /// picture of the item at its end as it would beyond an app's: further beyond a folder's place, and less
+    /// far beyond the Trash's. See `cuts(inset:)` and `cover`.
+    var bulges: [Bulge] = []
     /// The Dock's gaps between items, as far in from the screen's edge as the items. Gaps side by side are one.
+    /// The place of the Dock's own line in front of the folders and the Trash is among them, and that of
+    /// a line of its own next to a gap: see `ownLines`.
     var spaces: [CGRect]
     /// Where the pictures of items that are growing under the pointer are, to within about a point: these
     /// reach beyond the bar, where nothing may be drawn over them. See `DockGeometry.init(measure:)`.
@@ -29,8 +45,11 @@ struct DockGeometry: Equatable {
     /// that part: the middle of the line's place. And the gaps with that place among them.
     var recentsLine: CGRect?
     var spacesWithRecents: [CGRect] = []
+    /// The place of the Dock's own line in front of the folders and the Trash: see `ends(cutsRunning:cutsFolders:)`.
+    var foldersPlace: CGRect?
     /// Lines of the Dock's own that are in a gap where it is cut, and so under the cover whatever room
-    /// the blocks on both sides take. See `cut(atRecents:)`.
+    /// the blocks on both sides take: the line in front of the folders and the Trash, a line next to a gap,
+    /// and the one that `cut(atRecents:)` adds.
     var ownLines: [CGRect] = []
 
     /// `extras` counts running apps without a place of their own, which come after the others.
@@ -64,8 +83,15 @@ struct DockGeometry: Equatable {
             }
             x += width
         }
+        // The Dock's own line in front of the folders and the Trash, after the apps without a place: a gap
+        // as well, as in `init(measure:)`.
+        let line = CGRect(x: x + CGFloat(extras) * pitch, y: screen.minY, width: separator, height: height + Self.barMargin)
+        let reach = max(3, separator * 0.15)
+        ownLines = [CGRect(x: line.midX - reach, y: line.minY, width: 2 * reach, height: line.height)]
         self.items = items
-        self.spaces = Self.joined(spaces)
+        self.spaces = Self.joined(spaces + [line])
+        foldersPlace = line
+        endRoom = padding
         axes = DockAxes(side: .bottom, screen: screen)
         let last = entries.reversed().prefix { $0.isGap }.map(width).reduce(0, +)
         runningGap = last > 0 && extras > 0 ? x - last / 2 : nil

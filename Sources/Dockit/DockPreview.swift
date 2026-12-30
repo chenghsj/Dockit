@@ -19,6 +19,8 @@ struct DockPreview: View {
     /// The category whose separator is being chosen. Kept here and not with the place between the categories,
     /// which is another view once a choice puts the category in the block before it, or takes it out.
     @State private var openGap: String?
+    /// The same for the two places after the last app.
+    @State private var openEnd: EndPlace?
 
     /// Drawn for exactly this size. Scaled down from a larger picture, a thin line turns into a faint blur,
     /// and changes to its color or thickness can hardly be seen.
@@ -98,19 +100,28 @@ struct DockPreview: View {
 
     private func strip(size: CGFloat) -> some View {
         let blocks = isSplit ? model.blocks : [model.expandedCategories]
-        // The gap in front of the running apps sets them apart, with all that follows them.
-        let endsApart = look.cutsAtRunning
+        // After the last app come the apps that are open without a place, and then the folders and the Trash.
+        // A gap in front of either cuts a Dock in blocks there. In one piece the Dock has its own line in front
+        // of the folders, and nothing to choose.
+        let running = model.settings.runningSeparator
+        let (cutsRunning, cutsFolders) = (look.cutsAtRunning, look.cutsAtFolders)
         // A gap right after the Finder leaves it a block of its own.
         let first = model.expandedCategories.first
         let finderIsApart = first.map(isBetweenBlocks) ?? false
         let finder = icon(Self.finder, localized("Finder（固定在最左邊）"), size)
-        // How wide the gap in front of each block is, and the one after the last, in halves of an item.
+        // The room at the two ends of the Dock. One in blocks has its ends made as near the items as a cut is,
+        // where the cover makes them: see `DockGeometry.cover`.
+        let dockEnd: CGFloat = isSplit && look.roundsEnds ? min(3 + 16 * look.padding, 12) : 12
+        // The place of the Dock's own line is about as long as a small gap.
+        let (runningEnd, lineEnd) = (blockEnd(at: running.halves, size: size), blockEnd(at: 1, size: size))
+        // What a bar has at its end when the folders are not in it.
+        let beforeFolders = cutsFolders ? lineEnd : dockEnd
+        // How wide the gap in front of each block is, in halves of an item.
         let before = blocks.map { $0.first.map { model.separator(before: $0.id).halves } ?? 1 }
-        let after = Array(before.dropFirst()) + [model.runningGapHalves]
         return HStack(alignment: .top, spacing: 0) {
             if finderIsApart, let first {
                 let end = blockEnd(at: before[0], size: size)
-                bar(leading: 12, trailing: end, size: size) { finder }
+                bar(leading: dockEnd, trailing: end, size: size) { finder }
                 gap(before: first, size: size).padding(.top, 8).padding(.horizontal, 6 - end)
             }
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, categories in
@@ -118,11 +129,12 @@ struct DockPreview: View {
                 if index > 0, let first = categories.first {
                     gap(before: first, size: size).padding(.top, 8).padding(.horizontal, 6 - blockEnd(at: before[index], size: size))
                 }
-                let isLast = index == blocks.count - 1 && !endsApart
+                let isLast = index == blocks.count - 1
                 let hasFinder = index == 0 && !finderIsApart
                 bar(
-                    leading: hasFinder ? 12 : blockEnd(at: before[index], size: size),
-                    trailing: isLast ? 12 : blockEnd(at: after[index], size: size), size: size
+                    leading: hasFinder ? dockEnd : blockEnd(at: before[index], size: size),
+                    trailing: !isLast ? blockEnd(at: before[index + 1], size: size) : cutsRunning ? runningEnd : beforeFolders,
+                    size: size
                 ) {
                     HStack(alignment: .top, spacing: 4) {
                         if hasFinder { finder }
@@ -133,14 +145,16 @@ struct DockPreview: View {
                             icons(of: category, size: size, isQuiet: isSplit && categories.count == 1)
                         }
                     }
-                    if isLast { rest(size: size) }
+                    if isLast, !cutsRunning { rest(size: size, withFolders: !cutsFolders) }
                 }
             }
-            if endsApart {
-                let end = blockEnd(at: model.runningGapHalves, size: size)
-                Color.clear.frame(width: blank(model.runningGapHalves, size: size), height: size)
-                    .padding(.horizontal, 6 - end)
-                bar(leading: end, trailing: 12, size: size) { rest(size: size) }
+            if cutsRunning {
+                endGap(.running, size: size).padding(.top, 8).padding(.horizontal, 6 - runningEnd)
+                bar(leading: runningEnd, trailing: beforeFolders, size: size) { rest(size: size, withFolders: !cutsFolders) }
+            }
+            if cutsFolders {
+                endGap(.folders, size: size).padding(.top, 8).padding(.horizontal, 6 - lineEnd)
+                bar(leading: lineEnd, trailing: dockEnd, size: size) { folders(size: size) }
             }
         }
     }
@@ -161,7 +175,7 @@ struct DockPreview: View {
     }
 
     /// A piece of the Dock's bar with `items` on it, and so much room at its two ends.
-    /// The ends of the Dock have more than those of a block inside it.
+    /// The ends of a Dock in one piece have more than those of a block.
     private func bar(leading: CGFloat, trailing: CGFloat, size: CGFloat, @ViewBuilder items: () -> some View) -> some View {
         // In one piece the bar is as high as with the line under a category, which not every part of it has.
         // In blocks the line lies in the room under the items, as the real Dock has no line there.
@@ -199,17 +213,50 @@ struct DockPreview: View {
         }
     }
 
-    /// What comes after the apps: the running ones without a place of their own, folders and the Trash.
+    /// What follows the apps within a bar: the place in front of the apps without a place, unless the Dock is
+    /// cut there, then where those go, and `withFolders` the Dock's own line, the folders and the Trash.
     @ViewBuilder
-    private func rest(size: CGFloat) -> some View {
-        if model.settings.separatesRunning {
-            if !isSplit { line(size).opacity(0.6) }
-            RoundedRectangle(cornerRadius: size * 0.22)
-                .strokeBorder(.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                .frame(width: size * 0.8, height: size * 0.8).frame(width: size, height: size)
-                .help("開著但沒有固定在 Dock 上的 app 會出現在這裡")
+    private func rest(size: CGFloat, withFolders: Bool) -> some View {
+        if !look.cutsAtRunning { endGap(.running, size: size) }
+        running(size: size)
+        if withFolders {
+            endGap(.folders, size: size)
+            folders(size: size)
         }
-        line(size)
+    }
+
+    /// One of the two places after the last app, as it was chosen. A click on it chooses, where there is a
+    /// choice: a Dock in one piece has its own line in front of the folders, and that is all.
+    @ViewBuilder
+    private func endGap(_ place: EndPlace, size: CGFloat) -> some View {
+        let running = model.settings.runningSeparator
+        let isOpen = Binding { openEnd == place } set: { openEnd = $0 ? place : openEnd == place ? nil : openEnd }
+        if place == .folders, !isSplit {
+            line(size)
+        } else {
+            EndGapButton(model: model, place: place, isOpen: isOpen) {
+                switch place == .running ? running.kind : model.foldersSeparatorKind {
+                case .gap: Color.clear.frame(width: blank(place == .running ? running.halves : 1, size: size), height: size)
+                // The Dock's own line is as strong as it is, and the one this app draws a little fainter here.
+                case .line, .divider: line(size).opacity(place == .running ? 0.6 : 1).frame(width: 12)
+                // Still wide enough to be clicked.
+                case .none: Color.clear.frame(width: 6, height: size)
+                }
+            }
+        }
+    }
+
+    /// Where the apps that are open without a place in the Dock go.
+    private func running(size: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: size * 0.22)
+            .strokeBorder(.secondary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+            .frame(width: size * 0.8, height: size * 0.8).frame(width: size, height: size)
+            .help("開著但沒有固定在 Dock 上的 app 會出現在這裡")
+    }
+
+    /// The folders and the Trash, which are a block of their own in a Dock in blocks.
+    @ViewBuilder
+    private func folders(size: CGFloat) -> some View {
         ForEach(model.collapsedCategories) { category in
             // In blocks the folder's own icon is enough.
             underlined(category, isQuiet: isSplit) {
@@ -302,6 +349,56 @@ private struct Underlined<Icons: View>: View {
 }
 
 /// The place between two categories in the preview. A click chooses what goes there.
+/// The two places after the last app: in front of the apps that are open without a place of their own, and in
+/// front of the folders and the Trash.
+enum EndPlace {
+    case running, folders
+
+    var name: String {
+        switch self {
+        case .running: localized("沒有固定的執行中 app 前面")
+        case .folders: localized("資料夾和垃圾桶前面")
+        }
+    }
+}
+
+/// One of those two places in the preview. A click on it chooses what goes there.
+private struct EndGapButton<Content: View>: View {
+    let model: DockModel
+    let place: EndPlace
+    @Binding var isOpen: Bool
+    @ViewBuilder let content: Content
+    @State private var isHovered = false
+
+    var body: some View {
+        Button { isOpen = true } label: {
+            content
+                .background(.primary.opacity(isHovered || isOpen ? 0.14 : 0), in: .rect(cornerRadius: 4))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .help(place == .running ? "沒有固定的執行中 app 前面的分隔，點一下更改" : "資料夾和垃圾桶前面的分隔，點一下更改")
+        .accessibilityLabel(place == .running ? "沒有固定的執行中 app 前面的分隔" : "資料夾和垃圾桶前面的分隔")
+        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(place.name).font(.headline)
+                EndSeparatorPicker(model: model, place: place, isList: true)
+                Group {
+                    if place == .folders {
+                        Text("細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。")
+                    } else if model.settings.splitsDock {
+                        Text("間隔處斷開，細線和無則連成一塊。")
+                    }
+                }
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: 260, alignment: .leading)
+            .padding(14)
+        }
+    }
+}
+
 private struct GapButton<Content: View>: View {
     let model: DockModel
     let category: DockCategory

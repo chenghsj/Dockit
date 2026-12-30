@@ -12,6 +12,13 @@ public struct DockLook: Equatable, Sendable {
     /// The place between the Finder and the first app. Not a category's own, so that it stays there
     /// when the categories change places.
     public static let afterFinder = "@finder"
+    /// The place after the last app, in front of the apps that are open without a place of their own: a gap
+    /// or a thin line there, where one was chosen. It only counts with `separatesRunning`.
+    public static let beforeRunning = "@running"
+    /// The place of the Dock's own line, in front of the folders and the Trash, in a Dock in blocks: a gap
+    /// there has the Dock cut at that line, which is what it is unless chosen, and a line leaves the Dock's own.
+    public static let beforeFolders = "@folders"
+    public static let ends: Set<String> = [beforeRunning, beforeFolders]
     /// The same two for a Dock in blocks, which has its own: a gap is where it is cut, so how wide the gaps
     /// are is how far the blocks are apart. It has no thin lines, which would be under the cover.
     public var blockSpacer: Separator = .small
@@ -51,6 +58,24 @@ public struct DockLook: Equatable, Sendable {
         get { splitsDock ? blockSeparators : separators }
         set { if splitsDock { blockSeparators = newValue } else { separators = newValue } }
     }
+
+    /// What goes in front of the apps that are open without a place of their own. Unless chosen, that is a
+    /// thin line in a Dock in one piece and a gap in a Dock in blocks. A gap there is as wide as the gaps
+    /// between the categories, where those have gaps.
+    public var runningSeparator: Separator {
+        guard separatesRunning else { return .none }
+        let between = currentSpacer
+        let gap = Separator(.gap, halves: between.kind == .gap ? between.halves : Separator.line.halves)
+        switch currentSeparators[Self.beforeRunning]?.kind {
+        case .gap: return gap
+        case .line: return .line
+        default: return splitsDock ? gap : .line
+        }
+    }
+
+    /// Whether a Dock in blocks is cut at its own line in front of the folders and the Trash, which leaves
+    /// those a block of their own.
+    public var cutsAtFolders: Bool { splitsDock && currentSeparators[Self.beforeFolders]?.kind != .line }
 
     /// What its user takes for one change, however many of its settings are other ones.
     public enum Part: Sendable {

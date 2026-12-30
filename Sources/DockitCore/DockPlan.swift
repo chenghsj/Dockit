@@ -90,21 +90,15 @@ extension Arrangement {
         )
     }
 
-    /// The gap in front of the running apps, in halves of an item: a thin line's in a Dock in one piece,
-    /// and as wide as the gaps between the other blocks in a Dock in blocks.
-    public var runningGapHalves: Int {
-        let between = settings.currentSpacer
-        return settings.splitsDock && between.kind == .gap ? between.halves : Separator.line.halves
-    }
-
-    /// The gap that is put after the last app for that. A Dock that shows suggested and recent apps has a line
+    /// The gap that is put after the last app, in halves of an item, for `DockLook.runningSeparator`. A Dock that shows suggested and recent apps has a line
     /// of its own there, in a place about half an item wide. In one piece that line is the separator, and no
     /// gap is added. In blocks the line's place is cut as well, see `DockGeometry.cut(atRecents:)`, so the gap
     /// is that much narrower.
     public func trailingGapHalves(showsRecents: Bool) -> Int {
-        guard settings.separatesRunning else { return 0 }
-        guard showsRecents else { return runningGapHalves }
-        return settings.splitsDock ? max(runningGapHalves - 1, 0) : 0
+        let running = settings.runningSeparator
+        guard showsRecents else { return running.halves }
+        // A thin line there is the Dock's own in a Dock in blocks as well.
+        return settings.splitsDock && running.kind == .gap ? max(running.halves - 1, 0) : 0
     }
 
     /// What this app draws on top of a Dock that is arranged like this.
@@ -116,7 +110,8 @@ extension Arrangement {
             guard separator.kind == .line, let url = section.items.first?.url else { return nil }
             return DockLine(url: url, category: category, style: style, position: separator.position)
         }
-        if settings.separatesRunning, !tiles.isEmpty, !expandedCategories.isEmpty {
+        // Whether it is drawn is for `BlockLook` to tell: not where a gap sets those apps apart.
+        if settings.runningSeparator.kind != .none, !tiles.isEmpty, !expandedCategories.isEmpty {
             lines.append(DockLine(url: nil, category: .other, style: style))
         }
         let colors = Dictionary(categories.map { ($0.id, $0.color) }) { first, _ in first }

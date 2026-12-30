@@ -29,6 +29,9 @@ final class DockWatcher {
     private var endsWithGap = false
     /// Whether the Dock shows suggested and recent apps, which it has a line of its own in front of.
     private(set) var showsRecents = false
+    /// How much of its place each folder's picture takes along the Dock, by the folder's path: for those the
+    /// Dock shows as a folder, with the folder's own icon. See `DockGeometry.bulges`.
+    private var folderShares: [String: CGFloat] = [:]
 
     /// What is in the Dock and in which order, as last read. Changes when its user moves something in it.
     private(set) var arrangement: [String] = []
@@ -213,7 +216,7 @@ final class DockWatcher {
         guard geometry != nil, let screen = NSScreen.screens.first?.frame,
               let measure = DockMeasure.read(side: edge.side, screen: screen) else { return }
         reach = measure.barReach
-        geometry = DockGeometry(measure: measure, side: edge.side, endsWithGap: endsWithGap, screen: screen)
+        geometry = DockGeometry(measure: measure, side: edge.side, endsWithGap: endsWithGap, screen: screen, folderShare: folderShare)
     }
 
     /// Reads the Dock's items again, unless that was just done.
@@ -242,9 +245,10 @@ final class DockWatcher {
         }
         // The Dock's own word is right at any size and on any side, also while items grow under the pointer.
         endsWithGap = contents.entries.last?.isGap == true && extras(contents) > 0
+        folderShares = Self.folderShares(of: contents.others, known: folderShares)
         if let measure = DockMeasure.read(side: edge.side, screen: screen) {
             reach = measure.barReach
-            geometry = DockGeometry(measure: measure, side: edge.side, endsWithGap: endsWithGap, screen: screen)
+            geometry = DockGeometry(measure: measure, side: edge.side, endsWithGap: endsWithGap, screen: screen, folderShare: folderShare)
             return
         }
         // With the permission, the Dock gives no answer while it starts or while something is dragged in it.
@@ -259,6 +263,23 @@ final class DockWatcher {
         // Recent apps add items that are not in the settings. Clicking still works there.
         guard Self.isWorkedOut(side: edge.side, isMagnified: isMagnified) else { return }
         geometry = DockGeometry(contents: contents, extras: extras(contents), tileSize: value("tilesize") as? Double ?? 64, screen: screen)
+    }
+
+    private func folderShare(_ url: URL) -> CGFloat? { folderShares[url.standardizedFileURL.path] }
+
+    /// The shares of the folders among `others`, which is what the Dock has after its apps. A folder that is
+    /// shown as a pile of what is in it has no picture of its own. `known` has those worked out before: an
+    /// icon is drawn to tell, which is not for every time the Dock is read.
+    static func folderShares(of others: [[String: Any]], known: [String: CGFloat] = [:]) -> [String: CGFloat] {
+        var shares: [String: CGFloat] = [:]
+        for other in others {
+            guard other["tile-type"] as? String == "directory-tile", let data = other["tile-data"] as? [String: Any],
+                  data["displayas"] as? Int == 1,
+                  let string = (data["file-data"] as? [String: Any])?["_CFURLString"] as? String,
+                  let path = URL(string: string)?.standardizedFileURL.path else { continue }
+            shares[path] = known[path] ?? DockGeometry.pictureShare(of: NSWorkspace.shared.icon(forFile: path))
+        }
+        return shares
     }
 
     private func extras(_ contents: DockContents) -> Int {

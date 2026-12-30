@@ -1004,6 +1004,54 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(!model.hasChanges && model.applied.drawing.lines.count == 1)
     }
 
+    @Test func whatGoesInFrontOfTheRunningAppsAndTheFoldersCanBeChosen() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        await model.apply()
+        let plain = ["app:com.apple.Safari", "app:com.google.Chrome", "spacer:small-spacer-tile", "app:com.apple.mail"]
+        // In one piece: a thin line, a gap without one, or nothing. The Dock's own line is all there is at the folders.
+        #expect(model.runningSeparatorKinds == [.line, .gap, .none] && model.settings.runningSeparator == .none)
+        model.setRunningSeparator(.gap)
+        #expect(model.settings.separatesRunning && model.settings.runningSeparator == .small && model.hasChanges)
+        await model.apply()
+        #expect(try fixture.dock == plain + ["spacer:small-spacer-tile"])
+        // The gap has no line in it.
+        #expect(BlockLook(model.applied.drawing.look, isAllowed: true).drawn(model.applied.drawing.lines, showsRecents: false, arrangement: []).lines.count == 1)
+        model.setFoldersSeparator(.line)
+        #expect(model.settings.separators[DockLook.beforeFolders] == nil)
+        // In blocks: a gap, where the Dock is cut, as wide as the gaps between the other blocks.
+        model.setSplitsDock(true)
+        model.setSpacer(.regular)
+        #expect(model.runningSeparatorKinds == [.gap, .line, .none])
+        #expect(model.settings.runningSeparator == .regular && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 2)
+        model.setSpacer(.large)
+        #expect(model.settings.runningSeparator == .large)
+        model.setRunningSeparator(.line)
+        #expect(model.settings.runningSeparator == .line && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 1)
+        model.setRunningSeparator(.none)
+        #expect(!model.settings.separatesRunning && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 0)
+        model.setRunningSeparator(.gap)
+        #expect(model.settings.runningSeparator == .large)
+        // The Dock is cut at its own line in front of the folders, unless that line is chosen.
+        #expect(model.foldersSeparatorKind == .gap)
+        let undo = UndoManager()
+        model.undoManager = undo
+        model.setFoldersSeparator(.line)
+        #expect(model.foldersSeparatorKind == .line && !model.settings.cutsAtFolders)
+        undo.undo()
+        #expect(model.foldersSeparatorKind == .gap)
+        // Having the places between the categories follow the overall one again leaves these two as chosen.
+        model.setFoldersSeparator(.line)
+        #expect(!model.hasOwnSeparators)
+        model.setSeparator(.divider, before: "communication")
+        model.resetSeparators()
+        #expect(model.settings.blockSeparators == [DockLook.beforeRunning: Separator(.gap), DockLook.beforeFolders: .line])
+        // What was chosen in one piece is still there.
+        model.setSplitsDock(false)
+        #expect(model.settings.runningSeparator == .small)
+    }
+
     @Test func aDockWithSuggestedAndRecentAppsHasItsOwnLineInFrontOfThem() async throws {
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }
@@ -1023,9 +1071,9 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         // In blocks the line's own place is cut along with the gap, and is about half an item wide:
         // the gap is that much narrower, and gone where a small one is all there would be.
         model.setSplitsDock(true)
-        #expect(model.runningGapHalves == 1 && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 0)
+        #expect(model.settings.runningSeparator.halves == 1 && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 0)
         model.setSpacer(.regular)
-        #expect(model.runningGapHalves == 2 && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 1)
+        #expect(model.settings.runningSeparator.halves == 2 && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 1)
         await model.apply()
         #expect(try fixture.dock.last == "spacer:small-spacer-tile" && fixture.dock.filter { $0.hasPrefix("spacer:") }.count == 2)
         // Turned off again, the gap is all there is.

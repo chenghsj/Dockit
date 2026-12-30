@@ -3,8 +3,6 @@ import DockitCore
 
 // What goes into the Dock, and putting it there.
 extension DockModel {
-    var runningGapHalves: Int { arrangement.runningGapHalves }
-
     /// What there is to choose from for between two categories. A Dock in blocks has what cuts it first.
     var separatorKinds: [Separator.Kind] {
         settings.splitsDock ? [.gap, .line, .divider, .none] : [.line, .divider, .gap, .none]
