@@ -58,9 +58,9 @@ struct RealDock: DockSystem {
     var tileSize: Double { preferences.tileSize }
 
     func places(side: DockEdge.Side, screen: CGRect) -> DockAnswer {
-        // Asked first: a Dock that gave no answer is left alone for a second, also once the permission is given.
-        guard Permissions.shared.mayReadDock else { return .notAllowed }
-        return DockMeasure.read(side: side, screen: screen).map(DockAnswer.places) ?? .silent
+        if let measure = DockMeasure.read(side: side, screen: screen) { return .places(measure) }
+        // Only asked once there is no answer: the places are wanted for every picture while items grow.
+        return Permissions.shared.mayReadDock ? .silent : .notAllowed
     }
 
     /// The Dock only has windows on the screen while the Dock is on the screen.
