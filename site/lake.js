@@ -9,11 +9,13 @@
   if (!desktop) return;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const narrow = matchMedia('(max-width: 740px)');
+  const dark = matchMedia('(prefers-color-scheme: dark)');
 
-  // What is where on each picture, as fractions of its width and height from the top left.
+  // What is where on each picture, by day and by night alike, as fractions of its width and height from the top left.
   const PICTURES = {
     wide: {
-      file: 'lake.webp',
+      day: 'lake.webp',
+      night: 'lake-night.webp',
       horizon: 0.633,
       sun: 0.5,
       // What is painted on the picture and moves here instead: the boat with its reflection, and three birds.
@@ -34,7 +36,8 @@
       ],
     },
     narrow: {
-      file: 'lake-narrow.webp',
+      day: 'lake-narrow.webp',
+      night: 'lake-narrow-night.webp',
       horizon: 0.7165,
       sun: 0.5,
       painted: [[0.6152, 0.7111, 0.6591, 0.7586]],
@@ -44,7 +47,11 @@
   };
   // The pictures are beside this script.
   const here = document.currentScript ? document.currentScript.src : location.href;
-  for (const which in PICTURES) PICTURES[which].file = new URL(PICTURES[which].file, here).href;
+  for (const about of Object.values(PICTURES)) {
+    for (const hour of ['day', 'night']) about[hour] = new URL(about[hour], here).href;
+  }
+  // The light the water throws back: the sun's, and what is left of it after sunset.
+  const SHINE = {day: [1, .95, .82], night: [.5, .4, .42]};
 
   const RINGS = 12;
   const VERTEX = `
@@ -58,6 +65,7 @@
     precision highp float;
     uniform sampler2D picture;
     uniform float time, horizon, sun, strength, shape;
+    uniform vec3 shine;
     uniform vec4 painted[4];
     // Where the pointer touched the water: across, down, when, and how hard.
     uniform vec4 rings[${RINGS}];
@@ -121,7 +129,7 @@
             (p.x - box.x) / (box.z - box.x));
         }
       }
-      gl_FragColor = vec4(colour + vec3(1., .95, .82) * light, 1.);
+      gl_FragColor = vec4(colour + shine * light, 1.);
     }`;
 
   const BOAT = `
@@ -139,6 +147,8 @@
 
   let scene = null;
   let layer = null;
+  // The picture there should be now.
+  let due = '';
   let frame = 0;
   let seen = true;
   let clock = 0;
@@ -159,7 +169,7 @@
     desktop.classList.remove('lake-live');
   };
 
-  const build = (which, image) => {
+  const build = (which, hour, image) => {
     const about = PICTURES[which];
     layer = document.createElement('div');
     layer.className = 'lake';
@@ -199,6 +209,7 @@
     const uniform = name => gl.getUniformLocation(program, name);
     gl.uniform1f(uniform('horizon'), about.horizon);
     gl.uniform1f(uniform('sun'), about.sun);
+    gl.uniform3fv(uniform('shine'), SHINE[hour]);
     const boxes = new Float32Array(16);
     about.painted.forEach((box, index) => boxes.set(box, index * 4));
     gl.uniform4fv(uniform('painted[0]'), boxes);
@@ -222,7 +233,7 @@
       remove();
     });
     scene = {
-      which, about, canvas, gl, boat, birds,
+      picture: about[hour], about, canvas, gl, boat, birds,
       time: uniform('time'), strength: uniform('strength'), shape: uniform('shape'), rings: uniform('rings[0]'),
       touches: new Float32Array(RINGS * 4), next: 0, touched: null,
       // Where the boat is, how fast it is going, which way it faces, and since when it is on its own course.
@@ -341,17 +352,20 @@
 
   const start = () => {
     const which = narrow.matches ? 'narrow' : 'wide';
+    const hour = dark.matches ? 'night' : 'day';
+    const picture = PICTURES[which][hour];
+    due = picture;
     if (calm.matches) return remove();
-    if (scene && scene.which === which) return run();
+    if (scene && scene.picture === picture) return run();
     remove();
     const image = new Image();
     image.onload = () => {
       // The answer may be out of date by the time the picture has loaded.
-      if (scene || calm.matches || (narrow.matches ? 'narrow' : 'wide') !== which) return;
-      if (build(which, image)) run();
+      if (scene || calm.matches || due !== picture) return;
+      if (build(which, hour, image)) run();
       else remove();
     };
-    image.src = PICTURES[which].file;
+    image.src = picture;
   };
 
   const place = event => {
@@ -379,5 +393,6 @@
   document.addEventListener('visibilitychange', () => (document.hidden ? stop() : run()));
   calm.addEventListener('change', start);
   narrow.addEventListener('change', start);
+  dark.addEventListener('change', start);
   start();
 })();
