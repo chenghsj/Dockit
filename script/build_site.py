@@ -18,8 +18,8 @@ SITE = ROOT / "site"
 REPO = "https://github.com/chenghsj/Dockit"
 BASE = "https://chenghsj.github.io/Dockit/"
 # What the page loads, beside the app's icon and its screenshots, which are the ones in docs/.
-FILES = ["style.css", "dock.js", "lake.js", "lake.webp", "lake-narrow.webp", "lake-night.webp", "lake-narrow-night.webp",
-         "social.jpg"]
+FILES = ["style.css", "dark.css", "theme.js", "dock.js", "boat.js", "bird.js", "lake.js", "lake.webp",
+         "lake-narrow.webp", "lake-night.webp", "lake-narrow-night.webp", "social.jpg"]
 
 
 def plain(text):

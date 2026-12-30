@@ -1,6 +1,6 @@
 // The lake behind the first screen, moving: the water ripples and glints, the sailboat crosses it and birds fly
-// past. The pointer takes part: it leaves rings on the water where it goes, the boat sails towards it, and the
-// birds keep away from it.
+// past. The pointer takes part: it leaves rings on the water where it goes, which push the boat away and rock it
+// as they reach it, and the birds keep away from it. The boat itself is in boat.js, and a bird in bird.js.
 // The picture is still the wallpaper's own. The boat and the birds painted on it are covered with the sky and
 // water beside them, and drawn again as things that can move.
 // Without WebGL, or for someone who asked for less motion, none of this starts and the still picture stays.
@@ -9,7 +9,6 @@
   if (!desktop) return;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const narrow = matchMedia('(max-width: 740px)');
-  const dark = matchMedia('(prefers-color-scheme: dark)');
 
   // What is where on each picture, by day and by night alike, as fractions of its width and height from the top left.
   const PICTURES = {
@@ -26,13 +25,16 @@
         [0.1941, 0.2808, 0.2042, 0.2917],
         [0.149, 0.3244, 0.1601, 0.3365],
       ],
-      // The boat that sails: its height, the line it floats on, the two ends of its course, and how far to
-      // either side there is water for it.
-      sail: {height: 0.0353, water: 0.6559, from: 0.6393, to: 0.455, reach: [0.385, 0.652]},
+      // The boat that sails: its height at the far end of its course, the two ends, across and down, and how
+      // far to either side and up and down there is water for it.
+      sail: {height: 0.044, from: [0.6393, 0.6559], to: [0.455, 0.6625], across: [0.385, 0.652], down: [0.651, 0.678]},
+      // The ways the birds fly: places across and down the picture, and how far away, where 1 is as far as the
+      // picture is high. In from the left, through the place of the painted birds, and off into the valley, and
+      // then out of the valley, once round over the right shore, and past.
       flights: [
-        // Through the place of the painted birds, which is where the first flight is when the page opens.
-        {from: [-0.03, 0.40], to: [0.26, 0.2587], start: 0.714},
-        {from: [1.03, 0.36], to: [0.76, 0.235]},
+        [[-0.25, 0.41, 0.8], [0.177, 0.3, 1], [0.285, 0.365, 1.3], [0.36, 0.43, 1.7], [0.415, 0.49, 2.4]],
+        [[0.585, 0.49, 2.4], [0.66, 0.42, 1.75], [0.75, 0.36, 1.35], [0.85, 0.27, 1.1], [0.89, 0.3, 1.3],
+          [0.835, 0.333, 1.5], [0.775, 0.287, 1.3], [0.85, 0.214, 1.05], [1.4, 0.1, 0.72]],
       ],
     },
     narrow: {
@@ -41,7 +43,8 @@
       horizon: 0.7165,
       sun: 0.5,
       painted: [[0.6152, 0.7111, 0.6591, 0.7586]],
-      sail: {height: 0.0252, water: 0.7389, from: 0.637, to: 0.37, reach: [0.28, 0.655]},
+      sail: {height: 0.031, from: [0.637, 0.7389], to: [0.37, 0.7455], across: [0.28, 0.655], down: [0.734, 0.76]},
+      // Its sky is full of words.
       flights: [],
     },
   };
@@ -132,24 +135,21 @@
       gl_FragColor = vec4(colour + shine * light, 1.);
     }`;
 
-  const BOAT = `
-    <svg viewBox="0 0 40 48"><path fill="#fffaf0" d="M20.6 2.5v37H36C33.5 26.5 28 12.5 20.6 2.5zM19.4 10v29.5H6.5C9.5 28 14 18 19.4 10z"/>
-      <path fill="none" stroke="#3a4b5c" d="M20 1v40"/>
-      <path fill="#1f4763" d="M3.5 41.5h33l-3 5.2H7z"/></svg>`;
-  // A gull seen from far off, wings up.
-  const BIRD = '<svg viewBox="0 0 24 10"><path d="M.4 2.2C5.5 2.4 9.3 4.3 12.2 7.6 14.6 4.3 18.6 1.4 23.6.8 19.3 2.6 15.8 5.7 12.6 9.8 9.6 6 5.6 3.5.4 2.2z"/></svg>';
-  // The flock, as on the picture: one large bird and two small ones, by how far they are from the large one
-  // when they are nearest the viewer.
-  const FLOCK = [[0, 0, 1], [0.0324, -0.0194, 0.5], [-0.0333, 0.0464, 0.5]];
-  const FLIGHT = 46;
-  const REST = 14;
+  // The flock: how far each is from the first to the right, up and away, in heights of the picture, and how large.
+  const FLOCK = [[0, 0, 0, 1], [-0.06, 0.13, 0.25, 0.75], [-0.17, 0, 0.1, 0.62]];
+  // From wing tip to wing tip, and how far they fly in a second, in the same measure.
+  const SPAN = 0.068;
+  const SPEED = 0.08;
+  // Seconds between one flight and the next.
+  const REST = 0.5;
   const CROSSING = 110;
-  // The boat's hull is this much of its height long. It makes no more than so many of its lengths a second, which
-  // for one of 8 metres is 7 knots, comes about at so much of a circle a second, and heels over by this much.
-  const HULL = 33 / 48;
-  const TOP_SPEED = 0.45;
-  const TURN = Math.PI / 3;
-  const HEEL = 0.3;
+  // How long the boat takes to come about at an end of its course.
+  const COMING_ABOUT = 7;
+  // How wide the view is: the distance at which a thing is as high as the picture, in its own heights.
+  const VIEW = 1.2;
+  // How the boat answers a push, in turns of a circle a second and how soon it is still again: it rolls and
+  // pitches quickly, swings round slower, and is a good while getting back to its course.
+  const ANSWERS = {roll: [3.9, 0.13], pitch: [4.6, 0.2], swing: [1.7, 0.4], across: [0.42, 0.9], away: [0.42, 0.9]};
 
   let scene = null;
   let layer = null;
@@ -159,7 +159,7 @@
   let seen = true;
   let clock = 0;
   let last = 0;
-  // Where the pointer is over the first screen, in pixels from its top left, and when it last moved.
+  // Where the pointer is over the first screen, in pixels from its top left.
   let pointer = null;
 
   const stop = () => {
@@ -220,18 +220,16 @@
     about.painted.forEach((box, index) => boxes.set(box, index * 4));
     gl.uniform4fv(uniform('painted[0]'), boxes);
 
-    const boat = document.createElement('div');
+    const boat = document.createElement('canvas');
     boat.className = 'lake-boat';
-    boat.innerHTML = BOAT + BOAT;
     layer.append(boat);
     const birds = about.flights.length ? FLOCK.map(() => {
-      const bird = document.createElement('div');
+      const bird = document.createElement('canvas');
       bird.className = 'lake-bird';
-      bird.innerHTML = BIRD;
       layer.append(bird);
-      // How far the pointer has pushed it off its way.
-      bird.pushed = [0, 0];
-      return bird;
+      // How far the pointer has driven it off its way, in pixels, and how fast that changes. Then where it is
+      // heading, how it leans, where in a beat its wings are, how hard they beat, and how frightened it is.
+      return {canvas: bird, off: [0, 0], speed: [0, 0], heading: null, roll: 0, beat: 0, work: 1, fear: 0};
     }) : [];
 
     canvas.addEventListener('webglcontextlost', event => {
@@ -239,14 +237,43 @@
       remove();
     });
     scene = {
-      picture: about[hour], about, canvas, gl, boat, birds,
+      picture: about[hour], hour, about, canvas, gl, boat, birds,
       time: uniform('time'), strength: uniform('strength'), shape: uniform('shape'), rings: uniform('rings[0]'),
       touches: new Float32Array(RINGS * 4), next: 0, touched: null,
-      // Where the boat is, how fast it is going, where its bow points (0 is right, half a circle left), the side
-      // it is to go to, and since when it is on its own course.
-      boatAt: about.sail.from, way: 0, bow: Math.PI, side: -1, course: null,
+      // What the rings have done to the boat: how far it is from how it would be, and how fast that changes.
+      // Angles are in parts of a circle's radius, and places in heights of the boat.
+      pushed: Object.fromEntries(Object.keys(ANSWERS).map(way => [way, {at: 0, speed: 0}])),
     };
     return true;
+  };
+
+  // A smooth way through places in the air, by how far along it one is.
+  const fly = places => {
+    const at = part => {
+      const index = Math.min(places.length - 2, Math.floor(part));
+      const t = part - index;
+      const [b, c] = [places[index], places[index + 1]];
+      const a = places[index - 1] || b.map((v, axis) => 2 * v - c[axis]);
+      const d = places[index + 2] || c.map((v, axis) => 2 * v - b[axis]);
+      return b.map((v, axis) => v + 0.5 * t * (c[axis] - a[axis] + t * (2 * a[axis] - 5 * v + 4 * c[axis] - d[axis]
+        + t * (3 * (v - c[axis]) + d[axis] - a[axis]))));
+    };
+    const steps = (places.length - 1) * 24;
+    const points = Array.from({length: steps + 1}, (_, index) => at(index / 24));
+    const far = [0];
+    for (let index = 1; index <= steps; index++) {
+      far.push(far[index - 1] + Math.hypot(...points[index].map((v, axis) => v - points[index - 1][axis])));
+    }
+    return {
+      long: far[steps],
+      // To the second place, which is where the painted birds are.
+      second: far[24],
+      at: gone => {
+        let index = 1;
+        while (index < steps && far[index] < gone) index++;
+        return at((index - 1 + (gone - far[index - 1]) / (far[index] - far[index - 1])) / 24);
+      },
+    };
   };
 
   // A touch of the water at a place on the screen. Nothing above the far shore.
@@ -285,79 +312,153 @@
     gl.uniform1f(scene.strength, Math.min(1, clock / 2.5));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-    // The boat sails towards the pointer while it is over the water and has moved lately. Left alone it
-    // goes to the far end of its course and back.
-    const sail = about.sail;
-    const size = sail.height * height;
-    // Everything about its speed goes by its own length: as fractions of the picture's width, like its place.
-    const long = size * HULL / width;
-    const steered = pointer && pointer.y / height > about.horizon && now - pointer.moved < 6000;
-    let towards;
-    if (steered) {
-      towards = Math.min(sail.reach[1], Math.max(sail.reach[0], pointer.x / width));
-      scene.course = null;
-    } else {
-      // Its own course takes up from where it is, the way it is heading.
-      if (scene.course === null) {
-        const along = Math.min(1, Math.max(0, (scene.boatAt - sail.from) / (sail.to - sail.from)));
-        const out = Math.sign(Math.cos(scene.bow)) === Math.sign(sail.to - sail.from) ? 1 : -1;
-        scene.course = clock - out * Math.acos(1 - 2 * along) / Math.PI * CROSSING;
-      }
-      const along = 0.5 - 0.5 * Math.cos((clock - scene.course) / CROSSING * Math.PI);
-      towards = sail.from + (sail.to - sail.from) * along;
-    }
-    // It only ever goes where its bow points. To go back it has to come about first, for which it needs
-    // some way on, and which it does not do for less than its own length.
-    const off = towards - scene.boatAt;
-    const top = TOP_SPEED * long;
-    const ahead = off * Math.cos(scene.bow) > 0;
-    if (!ahead && Math.abs(off) > long) scene.side = Math.sign(off);
-    const wantedBow = scene.side > 0 ? 0 : Math.PI;
-    const turning = scene.bow !== wantedBow;
-    scene.bow += Math.max(-step * TURN, Math.min(step * TURN, wantedBow - scene.bow));
-    // It gathers way and loses it slowly, and lets itself run out before it is there.
-    const wantedWay = turning ? top * 0.35 : ahead ? Math.min(top, Math.abs(off) * (steered ? 0.12 : 0.5)) : 0;
-    scene.way += (wantedWay - scene.way) * Math.min(1, step * (steered ? 0.5 : 1));
-    scene.boatAt += scene.way * Math.cos(scene.bow) * step;
+    // The boat goes to the other end of its course and back, slowest at the ends, where it comes about. The
+    // ends are not as far away from the viewer, so it is in the lake's own measure that its way is straight.
+    const {sail, horizon} = about;
+    const shape = width / height;
+    const {pushed} = scene;
+    const inLake = ([across, down]) => [(across - 0.5) * shape / (down - horizon), VIEW / (down - horizon)];
+    const [from, to] = [inLake(sail.from), inLake(sail.to)];
+    const along = 0.5 - 0.5 * Math.cos(clock / CROSSING * Math.PI);
+    const [right, far] = from.map((start, axis) => start + (to[axis] - start) * along);
+    // Pushed off its course it slows down towards the edge of the water there is for it.
+    const within = (at, off, [least, most]) => {
+      const room = off < 0 ? at - least : most - at;
+      return room > 0 ? at + room * Math.tanh(off / room) : at;
+    };
+    const down = within(horizon + VIEW / far, -pushed.away.at * sail.height / 7, sail.down);
+    const large = sail.height * (down - horizon) / (sail.from[1] - horizon);
+    const across = within(0.5 + right * VIEW / far / shape, pushed.across.at * large / shape, sail.across);
 
-    // Drawn heading left. Coming about it is seen from its end, where it is narrow.
-    const across = -Math.cos(scene.bow);
-    const wide = (across < 0 ? -1 : 1) * Math.max(0.12, Math.abs(across));
-    // The wind is from the side, so it heels away from the viewer: from here that only makes it a little lower.
-    const tall = Math.cos(HEEL * Math.min(1, scene.way / top) * Math.abs(across));
-    const pose = `translateY(${Math.sin(clock * 1.3) * size * 0.012}px) scale(${wide}, ${tall}) rotate(${Math.sin(clock * 0.9) * 0.6}deg)`;
-    boat.style.height = size + 'px';
-    boat.style.transform = `translate(${scene.boatAt * width}px, ${sail.water * height}px) translate(-50%, -100%)`;
-    boat.firstElementChild.style.transform = pose;
-    // The water shows the same upside down, so what leans or rises there does so the other way up.
-    boat.lastElementChild.style.transform = 'scaleY(-1) ' + pose;
+    const end = Math.round(clock / CROSSING);
+    const come = end ? Math.min(1, Math.max(0, (clock - end * CROSSING) / COMING_ABOUT + 0.5)) : 1;
+    const course = Math.atan2(from[1] - to[1], to[0] - from[0]);
+    const turned = end ? end - 1 + come * come * (3 - 2 * come) : 0;
+    const heading = course - Math.PI * turned + pushed.swing.at;
+    const [ahead, near] = [Math.cos(heading), Math.sin(heading)];
+
+    // A ring pushes it as it passes, just when it is seen to reach the boat: these are the sums of the shader.
+    let [pushRight, pushFar, ruffle] = [0, 0, 0];
+    for (let index = 0; index < RINGS; index++) {
+      const [ringAcross, ringDown, began, hard] = scene.touches.subarray(index * 4, index * 4 + 4);
+      const age = clock - began;
+      if (!hard || age <= 0 || age >= 4.5) continue;
+      const spread = 0.45 + 1.4 * (ringDown - horizon) / (1 - horizon);
+      const dx = (across - ringAcross) * shape / spread;
+      const dy = (ringDown - down) * 3.2 / spread;
+      const apart = Math.hypot(dx, dy);
+      const off = apart - age * 0.16;
+      const push = hard * Math.exp(-off * off * 190) * Math.exp(-age * 0.9);
+      pushRight += push * dx / (apart + 0.0001);
+      pushFar += push * dy / (apart + 0.0001);
+      ruffle += push;
+    }
+    // Many at once, from a quick stroke, do not throw it over.
+    const most = Math.hypot(pushRight, pushFar);
+    const held = most ? Math.tanh(most * 2.5) / most : 0;
+    pushRight *= held;
+    pushFar *= held;
+    // Along the boat, towards its bow, a push lifts its stern, and across it, to starboard, it rolls it over.
+    const alongIt = pushRight * ahead - pushFar * near;
+    const acrossIt = -pushRight * near - pushFar * ahead;
+    const pushes = {
+      roll: 1.9 * acrossIt, pitch: -1.1 * alongIt, swing: 0.9 * acrossIt * Math.sign(alongIt || 1),
+      across: 3.4 * pushRight, away: 2.6 * pushFar,
+    };
+    for (const way in ANSWERS) {
+      const [quick, calms] = ANSWERS[way];
+      const one = pushed[way];
+      one.speed += (pushes[way] - one.at * quick * quick - 2 * calms * quick * one.speed) * step;
+      one.at += one.speed * step;
+    }
+
+    // The wind is across its course and from behind it, seen from the shore. It fills the sails to one side
+    // on the way there and to the other on the way back, and has the boat lean over.
+    const out = Math.sin(course) * -near - Math.cos(course) * ahead;
+    const size = large * height;
+    const unit = size / lakeBoat.TALL;
+    boat.style.width = unit * lakeBoat.WIDE + 'px';
+    boat.style.transform = `translate(${across * width}px, ${down * height}px) translate(-50%, -50%)`;
+    lakeBoat.draw(boat, unit * Math.min(3, Math.max(2, window.devicePixelRatio || 1)), {
+      heading, out, hour: scene.hour, time: clock, ruffle: Math.min(1, ruffle),
+      roll: out * 0.09 + Math.sin(clock * 0.9) * 0.022 + pushed.roll.at,
+      pitch: Math.sin(clock * 1.3 + 1) * 0.012 + pushed.pitch.at,
+      lift: Math.sin(clock * 1.3) * 0.5 + Math.min(1, ruffle) * 1.2,
+      // The light comes from the middle of the picture.
+      sun: Math.max(-1, Math.min(1, (about.sun - across) * 12)),
+    });
 
     if (birds.length) {
-      const round = FLIGHT + REST;
-      const elapsed = clock + about.flights[0].start * FLIGHT;
-      const flight = about.flights[Math.floor(elapsed / round) % about.flights.length];
-      const gone = (elapsed % round) / FLIGHT;
-      // Flying away from the viewer: smaller and fainter towards the end, and out of sight between flights.
-      const shown = gone > 1 ? 0 : Math.min(1, gone / 0.06) * Math.min(1, (1 - gone) / 0.22);
-      const far = 1 - 0.45 * Math.min(1, gone);
-      const middle = [0, 1].map(axis => flight.from[axis] + (flight.to[axis] - flight.from[axis]) * Math.min(1, gone));
+      // The ways in the air, right of the middle, above the far shore and away, for a picture of this shape.
+      if (scene.shaped !== shape) {
+        scene.shaped = shape;
+        scene.flights = about.flights.map(places => fly(places.map(([x, y, away]) =>
+          [(x - 0.5) * shape * away, (horizon - y) * away, away])));
+      }
+      const {flights} = scene;
+      const lasts = flights.map(({long}) => long / SPEED + REST);
+      let since = (clock + flights[0].second / SPEED) % lasts.reduce((sum, one) => sum + one, 0);
+      let which = 0;
+      while (since >= lasts[which]) since -= lasts[which++];
+      const flight = flights[which];
+      const gone = Math.min(flight.long, since * SPEED);
+      const [middle, before, after] = [gone, Math.max(0, gone - 0.02), Math.min(flight.long, gone + 0.02)].map(flight.at);
+      const way = after.map((v, axis) => (v - before[axis]) / 0.04 * SPEED);
       const shy = Math.max(70, width * 0.07);
       birds.forEach((bird, index) => {
-        const [dx, dy, large] = FLOCK[index];
-        const bx = (middle[0] + dx * far) * width;
-        const by = (middle[1] + dy * far + Math.sin(clock * 0.5 + index * 2) * 0.004) * height;
+        const [dx, dy, dz, large] = FLOCK[index];
+        // Each keeps its place in the flock only roughly.
+        const [x, y, away] = [middle[0] + dx + Math.sin(clock * 0.31 + index * 2.3) * 0.015,
+          middle[1] + dy + Math.sin(clock * 0.5 + index * 2) * 0.008, middle[2] + dz];
+        const [bx, by] = [width / 2 + x / away * height, (horizon - y / away) * height];
+        // Far off they are lost in the haze.
+        const shown = since * SPEED > flight.long ? 0 : Math.max(0, Math.min(1, (2.35 - away) / 0.4));
+        bird.canvas.style.opacity = shown;
+        if (!shown) {
+          Object.assign(bird, {off: [0, 0], speed: [0, 0], heading: null, roll: 0, fear: 0});
+          return;
+        }
         // A bird the pointer comes near swerves away from it, then drifts back to its way.
         let push = [0, 0];
-        if (pointer && shown) {
-          const away = [bx + bird.pushed[0] - pointer.x, by + bird.pushed[1] - pointer.y];
-          const apart = Math.hypot(away[0], away[1]);
-          if (apart < shy) push = away.map(part => part / (apart + 1) * (shy - apart) * 0.9);
+        if (pointer) {
+          const apart = [bx + bird.off[0] - pointer.x, by + bird.off[1] - pointer.y];
+          const long = Math.hypot(...apart);
+          if (long < shy) push = apart.map(part => part / (long + 1) * (shy - long) * 1.4);
         }
-        const quick = push[0] || push[1] ? 7 : 1.2;
-        bird.pushed = bird.pushed.map((part, axis) => part + (push[axis] - part) * Math.min(1, step * quick));
-        bird.style.opacity = shown;
-        bird.style.width = Math.max(18, width * 0.0264) * large * far + 'px';
-        bird.style.transform = `translate(${bx + bird.pushed[0]}px, ${by + bird.pushed[1]}px) translate(-50%, -50%)`;
+        const scared = push[0] || push[1];
+        bird.fear += ((scared ? 1 : 0) - bird.fear) * Math.min(1, step * (scared ? 6 : 0.8));
+        const quick = scared ? 4 : 0.9;
+        for (const axis of [0, 1]) {
+          bird.speed[axis] += ((push[axis] - bird.off[axis]) * quick * quick - 2 * quick * bird.speed[axis]) * step;
+          bird.off[axis] += bird.speed[axis] * step;
+        }
+
+        // It heads where it really goes, as seen along the line from the viewer to it, and leans into its turns.
+        const going = [way[0] + bird.speed[0] / height * away, way[1] - bird.speed[1] / height * away, way[2]];
+        const side = Math.atan2(x + bird.off[0] / height * away, away);
+        const goes = Math.atan2(-(going[0] * Math.sin(side) + going[2] * Math.cos(side)),
+          going[0] * Math.cos(side) - going[2] * Math.sin(side));
+        if (bird.heading === null) bird.heading = goes;
+        const turn = Math.atan2(Math.sin(goes - bird.heading), Math.cos(goes - bird.heading));
+        const rate = Math.max(-2.2, Math.min(2.2, turn * 3));
+        bird.heading += rate * step;
+        bird.roll += (Math.atan(rate * 0.9) - bird.roll) * Math.min(1, step * 4);
+        const climb = Math.atan2(going[1], Math.hypot(going[0], going[2]));
+
+        // It beats its wings for a while and then glides for a while, and beats them harder in a fright.
+        const beats = Math.sin(clock * 0.62 + index * 2.4 + 0.6) > -0.25 ? 0.8 : 0;
+        bird.work += (Math.max(beats, bird.fear * 1.15) - bird.work) * Math.min(1, step * 2.5);
+        bird.beat += step * (9.5 + index * 0.7 + bird.fear * 7);
+
+        const unit = SPAN * large / away * height / lakeBird.SPAN;
+        bird.canvas.style.width = unit * lakeBird.WIDE + 'px';
+        bird.canvas.style.transform = `translate(${bx + bird.off[0]}px, ${by + bird.off[1]}px) translate(-50%, -50%)`;
+        lakeBird.draw(bird.canvas, unit * Math.min(3, Math.max(2, window.devicePixelRatio || 1)), {
+          heading: bird.heading, roll: bird.roll, pitch: 0.08 + Math.max(-0.5, Math.min(0.5, climb * 0.6)),
+          // From further under than from so far away, or it would be a line.
+          below: 0.22 + Math.atan2(y, away), beat: bird.beat, work: bird.work, hour: scene.hour,
+          sun: Math.max(-1, Math.min(1, (about.sun - bx / width) * 4)),
+        });
       });
     }
 
@@ -376,7 +477,7 @@
 
   const start = () => {
     const which = narrow.matches ? 'narrow' : 'wide';
-    const hour = dark.matches ? 'night' : 'day';
+    const hour = document.documentElement.dataset.theme === 'dark' ? 'night' : 'day';
     const picture = PICTURES[which][hour];
     due = picture;
     if (calm.matches) return remove();
@@ -398,7 +499,7 @@
   };
   desktop.addEventListener('pointermove', event => {
     const [x, y] = place(event);
-    pointer = {x, y, moved: performance.now()};
+    pointer = {x, y};
     // A ring for every stretch the pointer has gone over the water, so a quick stroke leaves a trail.
     const from = scene && scene.touched;
     if (!from || Math.hypot(x - from[0], y - from[1]) > 46) touch(x, y, 0.6);
@@ -417,6 +518,7 @@
   document.addEventListener('visibilitychange', () => (document.hidden ? stop() : run()));
   calm.addEventListener('change', start);
   narrow.addEventListener('change', start);
-  dark.addEventListener('change', start);
+  // From theme.js.
+  document.addEventListener('themechange', start);
   start();
 })();
