@@ -6,13 +6,10 @@ import Testing
 @testable import Dockit
 
 private func app(_ id: String) -> [String: Any] {
-    ["tile-type": "file-tile", "tile-data": [
-        "file-label": id, "bundle-identifier": id,
-        "file-data": ["_CFURLString": "file:///Applications/\(id).app/", "_CFURLStringType": 15],
-    ] as [String: Any]]
+    DockItem.app(at: URL(filePath: "/Applications/\(id).app", directoryHint: .isDirectory), name: id, identifier: id).raw
 }
 
-private var gap: [String: Any] { ["tile-type": "spacer-tile", "tile-data": [String: Any]()] }
+private var gap: [String: Any] { DockItem.gaps(halves: 2)[0].raw }
 
 private func measure(start: CGFloat = 300) -> DockMeasure {
     DockMeasure(start: start, length: 200, thickness: 60, places: [

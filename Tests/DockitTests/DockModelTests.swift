@@ -35,22 +35,15 @@ final class Fixture {
     }
 
     static func tile(_ id: String, _ label: String) -> [String: Any] {
-        ["tile-type": "file-tile", "tile-data": [
-            "file-label": label, "bundle-identifier": id,
-            "file-data": ["_CFURLString": "file:///Missing/\(label).app/", "_CFURLStringType": 15],
-        ] as [String: Any]]
+        DockItem.app(at: URL(filePath: "/Missing/\(label).app", directoryHint: .isDirectory), name: label, identifier: id).raw
     }
 
-    static let downloads: [String: Any] = ["tile-type": "directory-tile", "tile-data": [
-        "file-label": "Downloads", "file-data": ["_CFURLString": "file:///Users/me/Downloads/", "_CFURLStringType": 15],
-    ] as [String: Any]]
+    static let downloads = DockItem.folder(at: URL(filePath: "/Users/me/Downloads", directoryHint: .isDirectory), name: "Downloads").raw
 
     var dock: [String] { get throws { try DockLayout.signature(preferences.read().apps) } }
     /// Names of what is on the right side.
     var others: [String] {
-        get throws {
-            try preferences.read().others.compactMap { ($0["tile-data"] as? [String: Any])?["file-label"] as? String }
-        }
+        get throws { try preferences.read().others.compactMap { DockItem($0).name } }
     }
 }
 
@@ -346,7 +339,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         defer { fixture.tearDown() }
         // A gap that its user put there.
         var contents = try fixture.preferences.read()
-        contents.apps.insert(["tile-type": "small-spacer-tile", "tile-data": [String: Any]()], at: 1)
+        contents.apps.insert(DockItem.gaps(halves: 1)[0].raw, at: 1)
         try fixture.preferences.write(DockContents(apps: contents.apps, others: contents.others))
         let before = try fixture.dock
         #expect(before.count == 4)
@@ -512,9 +505,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(!model.hasChanges)
 
         // The folder holds an opener for each app.
-        let data = try #require(try fixture.preferences.read().others[0]["tile-data"] as? [String: Any])
-        let link = try #require((data["file-data"] as? [String: Any])?["_CFURLString"] as? String)
-        let folder = try #require(URL(string: link))
+        let folder = try #require(DockItem(try fixture.preferences.read().others[0]).address)
         let openers = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
                                                                   options: .skipsHiddenFiles)
         #expect(openers.map(\.lastPathComponent).sorted() == ["Chrome.app", "Safari.app"])
@@ -786,9 +777,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(dock.count == 3 && dock[1] == "app:company.thebrowser.dia" && dock[2] == "app:com.apple.mail")
         #expect(dock[0].hasPrefix("group:local.docksorter.group."))
         #expect(!model.hasChanges)
-        let data = try #require(try fixture.preferences.read().apps[0]["tile-data"] as? [String: Any])
-        let link = try #require((data["file-data"] as? [String: Any])?["_CFURLString"] as? String)
-        let bundle = try #require(URL(string: link).flatMap(Bundle.init(url:)))
+        let bundle = try #require(DockItem(try fixture.preferences.read().apps[0]).address.flatMap(Bundle.init(url:)))
         #expect("group:\(bundle.bundleIdentifier ?? "")" == dock[0])
         #expect(FileManager.default.isExecutableFile(atPath: bundle.executablePath ?? ""))
         let contents = try PropertyListDecoder().decode(
@@ -933,9 +922,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         await model.apply()
         #expect(model.status == .success("已套用到 Dock。"))
         #expect(!model.hasChanges)
-        let data = try #require(try fixture.preferences.read().others[0]["tile-data"] as? [String: Any])
-        let link = try #require((data["file-data"] as? [String: Any])?["_CFURLString"] as? String)
-        let folder = try #require(URL(string: link))
+        let folder = try #require(DockItem(try fixture.preferences.read().others[0]).address)
         func names(_ url: URL) throws -> [String] {
             try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
                 .map(\.lastPathComponent).sorted()

@@ -11,7 +11,7 @@ import Testing
     private let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
 
     private func contents(_ groups: [[String]]) -> DockContents {
-        let spacer: [String: Any] = ["tile-type": "small-spacer-tile", "tile-data": [String: Any]()]
+        let spacer = DockItem.gaps(halves: 1)[0].raw
         let apps = groups.map { $0.map { Fixture.tile($0, $0) } }
         return DockContents(apps: Array(apps.joined(separator: [spacer])), others: [Fixture.downloads])
     }
@@ -19,7 +19,7 @@ import Testing
     @Test func theGapBeforeRunningAppsIsAfterTheLastApp() throws {
         var dock = contents([["A", "B"], ["C"]])
         #expect(try #require(DockGeometry(contents: dock, extras: 2, tileSize: 53, screen: screen)).runningGap == nil)
-        dock.apps.append(["tile-type": "small-spacer-tile", "tile-data": [String: Any]()])
+        dock.apps.append(DockItem.gaps(halves: 1)[0].raw)
         let geometry = try #require(DockGeometry(contents: dock, extras: 2, tileSize: 53, screen: screen))
         let last = try #require(geometry.items.last?.frame)
         // In the middle of the gap, which is half as wide as an app.
@@ -27,7 +27,7 @@ import Testing
         // With nothing after it, there is nothing to set apart.
         #expect(try #require(DockGeometry(contents: dock, extras: 0, tileSize: 53, screen: screen)).runningGap == nil)
         // A wide gap is a large one and a small one side by side, with the line in the middle of both.
-        dock.apps.insert(["tile-type": "spacer-tile", "tile-data": [String: Any]()], at: dock.apps.count - 1)
+        dock.apps.insert(DockItem.gaps(halves: 2)[0].raw, at: dock.apps.count - 1)
         let wide = try #require(DockGeometry(contents: dock, extras: 2, tileSize: 53, screen: screen))
         let end = try #require(wide.items.last?.frame)
         #expect(abs(try #require(wide.runningGap) - (end.maxX + end.width * 0.75)) < 0.01)
@@ -322,12 +322,13 @@ import Testing
         }
         #expect(DockGeometry.pictureShare(of: icon) == 0.5)
         #expect(DockGeometry.pictureShare(of: NSImage(size: CGSize(width: 32, height: 32))) == nil)
-        // Only folders that the Dock shows as folders have such a picture.
+        // Only folders that the Dock shows as folders have such a picture. By hand, as this app makes no pile and
+        // no file with the setting of a folder.
         func tile(_ type: String, _ path: String, displayas: Int) -> [String: Any] {
             ["tile-type": type, "tile-data": ["displayas": displayas, "file-data": ["_CFURLString": "file://\(path)/"]]]
         }
-        let others = [tile("directory-tile", "/tmp/shown-as-folder", displayas: 1), tile("directory-tile", "/tmp/pile", displayas: 0),
-                      tile("file-tile", "/tmp/file", displayas: 1)]
+        let shown = DockItem.folder(at: URL(filePath: "/tmp/shown-as-folder", directoryHint: .isDirectory), name: "Shown").raw
+        let others = [shown, tile("directory-tile", "/tmp/pile", displayas: 0), tile("file-tile", "/tmp/file", displayas: 1)]
         let shares = DockWatcher.folderShares(of: others, known: ["/tmp/shown-as-folder": 0.9])
         #expect(shares == ["/tmp/shown-as-folder": 0.9])
     }

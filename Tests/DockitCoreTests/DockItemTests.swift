@@ -113,8 +113,29 @@ struct Recognised {
         }
         #expect(DockItem.gaps(halves: 5).map(\.kind) == [.gap(halves: 2), .gap(halves: 2), .gap(halves: 1)])
         #expect(DockItem.gaps(halves: 0).isEmpty && DockItem.gaps(halves: -1).isEmpty)
-        // The Dock tells its items apart by this.
-        #expect(Set((0..<20).map { _ in DockItem.app(at: url, name: "Work", identifier: "a").raw["GUID"] as? Int }).count == 20)
+    }
+
+    @Test func aNewItemIsWrittenAsTheDockWritesIt() throws {
+        let url = URL(filePath: "/none/My Work.app", directoryHint: .isDirectory)
+        let address: [String: Any] = ["_CFURLString": "file:///none/My%20Work.app/", "_CFURLStringType": 15]
+        let app: [String: Any] = ["file-label": "Work", "file-type": 41, "file-data": address]
+        let expected: [(made: DockItem, type: String, data: [String: Any])] = [
+            (.app(at: url, name: "Work", identifier: "a"), "file-tile", app.merging(["bundle-identifier": "a"]) { $1 }),
+            (.app(at: url, name: "Work", identifier: nil), "file-tile", app),
+            // By name, as a folder, which shows our icon, and opened as a grid.
+            (.folder(at: url, name: "Work"), "directory-tile", [
+                "arrangement": 1, "displayas": 1, "showas": 2, "preferreditemsize": -1,
+                "file-label": "Work", "file-type": 2, "file-data": address,
+            ]),
+            (DockItem.gaps(halves: 2)[0], "spacer-tile", [:]), (DockItem.gaps(halves: 1)[0], "small-spacer-tile", [:]),
+        ]
+        for (made, type, data) in expected {
+            var raw = made.raw
+            // Another one each time, so only its range can be told.
+            let number = try #require(raw.removeValue(forKey: "GUID") as? Int)
+            #expect((1...Int(UInt32.max)).contains(number))
+            #expect(raw as NSDictionary == ["tile-type": type, "tile-data": data] as NSDictionary)
+        }
     }
 
     @Test func anItemKeepsWhatIsNotKnownHere() throws {

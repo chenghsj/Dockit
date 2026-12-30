@@ -246,9 +246,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         await model.apply()
         #expect(try fixture.others.count == 2)
         await model.makeDockPlain()
-        let documents: [String: Any] = ["tile-type": "directory-tile", "tile-data": [
-            "file-label": "Documents", "file-data": ["_CFURLString": "file:///Users/me/Documents/", "_CFURLStringType": 15],
-        ] as [String: Any]]
+        let documents = DockItem.folder(at: URL(filePath: "/Users/me/Documents", directoryHint: .isDirectory), name: "Documents").raw
         let plain = try fixture.preferences.read()
         try fixture.preferences.write(DockContents(apps: plain.apps, others: plain.others + [documents]))
         let again = start(fixture)
@@ -310,7 +308,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }
         // A gap that its user put there, which makes as many parts as there are categories.
-        let gap: [String: Any] = ["tile-type": "small-spacer-tile", "tile-data": [String: Any]()]
+        let gap = DockItem.gaps(halves: 1)[0].raw
         func write(_ apps: [[String: Any]]) throws {
             try fixture.preferences.write(DockContents(apps: apps, others: [Fixture.downloads]))
         }
