@@ -537,29 +537,6 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(try fixture.others == ["Downloads"])
     }
 
-    @Test func blocksBeginAtTheGaps() throws {
-        let fixture = try Fixture(apps + [("com.apple.TV", "TV"), ("com.apple.dt.Xcode", "Xcode")])
-        defer { fixture.tearDown() }
-        let model = fixture.model
-        func blocks() -> [[String]] { model.blocks.map { $0.map(\.id) } }
-        // A thin line is in a gap of the Dock, but that gap is left whole: the line is within a block.
-        #expect(blocks() == [["browser", "communication", "development", "entertainment"]])
-        model.setSpacer(.small)
-        #expect(blocks() == [["browser"], ["communication"], ["development"], ["entertainment"]])
-        // Nothing in front of a category, or a divider that is an app, leaves it with the one before.
-        model.setSeparator(Separator.none, before: "communication")
-        model.setSeparator(.divider, before: "development")
-        #expect(blocks() == [["browser", "communication", "development"], ["entertainment"]])
-        model.setSeparator(Separator(.line, halves: 3), before: "entertainment")
-        #expect(blocks() == [["browser", "communication", "development", "entertainment"]])
-        model.setSpacer(.divider)
-        model.setSeparator(.regular, before: "entertainment")
-        #expect(blocks() == [["browser", "communication", "development"], ["entertainment"]])
-        // A Dock in blocks can have thin lines as well.
-        model.setSplitsDock(true)
-        #expect(model.separatorKinds.contains(.line))
-    }
-
     @Test func blocksAreAsFarApartAsTheirGapsAreWide() async throws {
         let fixture = try Fixture(apps + [("com.apple.TV", "TV"), ("com.apple.dt.Xcode", "Xcode")])
         defer { fixture.tearDown() }
@@ -578,7 +555,8 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(try fixture.dock == plain)
         // A Dock in blocks has separators of its own, to begin with a small gap everywhere.
         model.setSplitsDock(true)
-        #expect(model.hasChanges && model.blocks.count == 4)
+        #expect(model.hasChanges)
+        #expect(model.separatorKinds == [.gap, .line, .divider, .none], "It can have thin lines as well")
         // Each place can have its own width. The gap in front of the running apps is as wide as most are.
         model.setSpacer(.regular)
         model.setSeparator(.large, before: "communication")
@@ -591,7 +569,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(!model.hasChanges)
         // The categories are still told apart in a Dock with such gaps.
         let again = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory))
-        #expect(!again.hasChanges && again.blocks.map { $0.map(\.id) } == [["browser"], ["communication"], ["development", "entertainment"]])
+        #expect(!again.hasChanges && DockPieces.categories(again) == [["browser"], ["communication"], ["development", "entertainment"]])
         // A width waits for "apply", and can be taken back.
         undo.removeAllActions()
         model.setSeparator(.small, before: "communication")
@@ -739,7 +717,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         ])
         // The gap at the start opens no category of its own, and the thin line between the two is within a block.
         let again = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory))
-        #expect(!again.hasChanges && again.blocks.map { $0.map(\.id) } == [["browser", "communication"]])
+        #expect(!again.hasChanges && DockPieces.categories(again) == [["browser", "communication"]])
         // A thin line there is drawn in front of the first app.
         model.setSeparator(.line, before: "browser")
         await model.apply()

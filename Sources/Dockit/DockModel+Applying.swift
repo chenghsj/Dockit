@@ -8,17 +8,6 @@ extension DockModel {
         settings.splitsDock ? [.gap, .line, .divider, .none] : [.line, .divider, .gap, .none]
     }
 
-    /// The categories that are in one block together when the Dock is in blocks. A new block begins wherever
-    /// the Dock has a gap in front of a category. A gap with a thin line in it is left whole, and a divider
-    /// that is an app, and no divider at all, are no gap.
-    var blocks: [[DockCategory]] {
-        expandedCategories.reduce(into: [[]]) { blocks, category in
-            let isFirst = blocks[0].isEmpty
-            if !isFirst, separator(before: category.id, isFirst: false).kind == .gap { blocks.append([]) }
-            blocks[blocks.count - 1].append(category)
-        }
-    }
-
     /// What the Dock would be made of.
     private var plan: DockPlan { arrangement.plan(on: applied.site(side: timing.side)) }
 

@@ -13,7 +13,7 @@ struct SeparatorSettings: View {
     private var style: DividerStyle { model.settings.dividerStyle }
     /// Each has a place in front of it. For the first one that is the place after the Finder.
     private var separated: [DockCategory] { model.expandedCategories }
-    /// Thin lines are not drawn in a Dock in blocks, so there is nothing to choose for them.
+    /// Whether there is any line, wide or thin, so that there is something to choose for them.
     private var showsLines: Bool {
         // In a Dock in blocks the gap in front of the running apps is where it is cut, and has no line.
         usesWideLines || BlockLook(model.settings.look, isAllowed: maySplit).drawsRunningLine
@@ -147,13 +147,12 @@ struct SeparatorSettings: View {
         }
     }
 
-    /// How far two blocks look apart at a gap as wide as all categories have: what the gap is wide, less what
-    /// the blocks on both sides take of it. Nothing where they have no gap between them.
+    /// How far two blocks look apart at a gap as wide as all categories have. Nothing where they have no gap
+    /// between them.
     private var blockDistance: String {
         let between = model.settings.currentSpacer
         guard between.kind == .gap else { return "" }
-        // Of a gap that is too narrow for it, about a sixth of a small gap stays open.
-        let open = max(Double(between.halves) - 2 * model.settings.blockPadding, 1.0 / 6) / 2
+        let open = BlockRoom.open(of: between.halves, padding: model.settings.blockPadding)
         return String(localized: "兩塊看起來相距約 \(open.formatted(.number.precision(.fractionLength(0...1)))) 個圖示。", bundle: .shown)
     }
 

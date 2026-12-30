@@ -20,7 +20,7 @@ public struct DockLook: Equatable, Sendable {
     public static let beforeFolders = "@folders"
     public static let ends: Set<String> = [beforeRunning, beforeFolders]
     /// The same two for a Dock in blocks, which has its own: a gap is where it is cut, so how wide the gaps
-    /// are is how far the blocks are apart. It has no thin lines, which would be under the cover.
+    /// are is how far the blocks are apart. A gap with a thin line in it is left whole, within a block.
     public var blockSpacer: Separator = .small
     public var blockSeparators: [String: Separator] = [:]
     /// Whether a line goes after the last app, in front of the running apps that have no place of their own.

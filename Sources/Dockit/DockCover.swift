@@ -10,14 +10,13 @@ extension DockGeometry {
     /// How far a block reaches beyond its items, when that is `share` of a small gap.
     /// The same at every gap and whatever its width, so that all blocks have as much room at their ends.
     func inset(taking share: CGFloat) -> CGFloat {
-        // An item is this much shorter than the bar is thick, and a small gap is half as long as an item.
-        let small = (thickness - 16) / 2
-        return max(small * share, 0)
+        // An item is this much shorter than the bar is thick.
+        BlockRoom.reach(taking: share, item: thickness - 16)
     }
 
     /// No less than this is left open of a gap, however much room the blocks on both sides want:
     /// with less, they would look like one.
-    static let leastCut: CGFloat = 4
+    static let leastCut: CGFloat = BlockRoom.leastOpen
 
     /// How much further a block reaches beyond the place of the item that ends or begins at `edge` along the
     /// Dock, for that item's picture: see `bulges`.
