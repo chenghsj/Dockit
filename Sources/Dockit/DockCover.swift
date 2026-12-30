@@ -115,6 +115,17 @@ struct WindowLooks {
         return isQuick && glances(at: now) ? .onScreen : nil
     }
 
+    /// Whether the cover has to glance by itself, on a clock of its own. A Dock that hides is looked at as
+    /// often as the screen is drawn while it is there, and each of those looks may glance. One that is always
+    /// there is looked at once a second, and for as long a window that comes in front of it without the
+    /// pointer's doing would be seen twice in the gaps.
+    static func glancesByItself(dockHides: Bool) -> Bool { !dockHides }
+
+    /// How far apart those glances are. Each takes about a thousandth and a half of a second of this app's
+    /// time, all day at a Dock that is always there: at ten a second that was half as much again as the app
+    /// takes there without them.
+    static let alone = 0.25
+
     /// Whether the last look was long enough ago for a glance at the windows on the screen, which then counts
     /// as taken. Asked by itself while something is dragged: see `DockCover.pointerDragged`.
     mutating func glances(at now: Double) -> Bool {
@@ -161,6 +172,8 @@ final class DockCover: NSObject {
     private let recording: StripRecording
     private var hasPicture = false
     private var looks = WindowLooks()
+    /// Glances at the windows on the screen for a Dock that is always there: see `WindowLooks.glancesByItself`.
+    private var glancing: Timer?
     /// The Dock's process when its windows were last looked for, and since when it has been that one.
     private var checkedDock: pid_t?
     private var dockSince = -Double.infinity
@@ -229,6 +242,21 @@ final class DockCover: NSObject {
             lay(strip, as: index, side: look.side, otherwise: look.distance)
         }
         if !panel.isVisible { panel.orderFrontRegardless() }
+        // Only while the cover is shown: `hide` ends it.
+        glance(byItself: WindowLooks.glancesByItself(dockHides: scene.hides))
+    }
+
+    private func glance(byItself: Bool) {
+        guard byItself != (glancing != nil) else { return }
+        glancing?.invalidate()
+        glancing = nil
+        guard byItself else { return }
+        let timer = Timer(timeInterval: WindowLooks.alone, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.leaveOutArrivals() }
+        }
+        timer.tolerance = WindowLooks.alone / 4
+        RunLoop.main.add(timer, forMode: .common)
+        glancing = timer
     }
 
     /// Puts the mend at `strip` in the window, to slide with the Dock from there, or takes it away.
@@ -283,6 +311,7 @@ final class DockCover: NSObject {
 
     private func hide() {
         settling?.cancel()
+        glance(byItself: false)
         follower.drop(parts)
         for mend in mends { follower.drop(mend) }
         if panel.isVisible { panel.orderOut(nil) }
@@ -399,7 +428,10 @@ final class DockCover: NSObject {
     /// that kind that its user moves. The Dock is looked at once a second or less often while the pointer
     /// is not at it, and for as long such a window would be seen twice in the gaps. Looked for here it is
     /// left out before it gets there.
-    func pointerDragged() {
+    func pointerDragged() { leaveOutArrivals() }
+
+    /// Leaves out what has come in front of the Dock since the last look, if a glance is due.
+    private func leaveOutArrivals() {
         guard recording.isOn, !recording.isChanging, let strip = recording.strip, let screen = NSScreen.screens.first,
               looks.glances(at: ProcessInfo.processInfo.systemUptime) else { return }
         let ids = recording.leftOut.union(arrivals(near: strip))

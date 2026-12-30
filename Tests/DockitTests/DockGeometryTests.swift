@@ -608,6 +608,12 @@ import Testing
         #expect(later)
     }
 
+    /// A Dock that is always there is looked at once a second: too seldom for what comes in front of it.
+    @Test func glancesByItselfOnlyAtADockThatIsAlwaysThere() {
+        #expect(WindowLooks.glancesByItself(dockHides: false))
+        #expect(!WindowLooks.glancesByItself(dockHides: true), "Looked at often enough while it is there")
+    }
+
     @Test func looksSeldomAndNeverGlancesWhileTheDockIsAway() {
         var looks = WindowLooks()
         #expect(looks.due(at: 100, isQuick: false, isDue: false) == .all)
