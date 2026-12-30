@@ -618,14 +618,14 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(model.settings.blockPadding == 1 && model.settings.blockCorner == 0)
         #expect(model.hasChanges && !model.changesDock && model.changeCount == 1 && model.drawn.blockPadding != 1)
         model.setBlockCorner(1)
-        #expect(model.settings.blockCorner == 0.5 && SorterSettings().blockCorner == SorterSettings.dockCorner)
+        #expect(model.settings.blockCorner == 0.5 && SorterSettings().blockCorner == DockLook.dockCorner)
         // Back to how the blocks are to begin with, which can be taken back in one step.
         #expect(!model.hasStandardBlocks)
         // Steps that follow each other without a pause, as here, would be taken back together.
         undo.removeAllActions()
         model.resetBlocks()
         #expect(model.hasStandardBlocks && !model.hasChanges)
-        #expect(model.settings.blockPadding == SorterSettings().blockPadding && model.settings.blockCorner == SorterSettings.dockCorner)
+        #expect(model.settings.blockPadding == SorterSettings().blockPadding && model.settings.blockCorner == DockLook.dockCorner)
         undo.undo()
         #expect(model.settings.blockPadding == 1 && model.settings.blockCorner == 0.5)
     }
@@ -740,7 +740,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         // Nothing is after the Finder unless chosen, whatever goes between categories.
         #expect(model.separator(before: "browser") == .none && model.settings.spacer == .line)
         model.setSeparator(.regular, before: "browser")
-        #expect(model.settings.separators == [SorterSettings.afterFinder: .regular] && model.hasChanges)
+        #expect(model.settings.separators == [DockLook.afterFinder: .regular] && model.hasChanges)
         await model.apply()
         #expect(try fixture.dock == [
             "spacer:spacer-tile", "app:com.apple.Safari", "app:com.google.Chrome", "spacer:small-spacer-tile", "app:com.apple.mail",

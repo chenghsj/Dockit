@@ -158,7 +158,7 @@ struct SeparatorSettings: View {
             LabeledContent {
                 slider(
                     localized("區塊留白"), Binding { model.settings.blockPadding } set: { model.setBlockPadding($0) },
-                    in: SorterSettings.blockPaddings, from: localized("窄"), to: localized("寬")
+                    in: DockLook.blockPaddings, from: localized("窄"), to: localized("寬")
                 )
             } label: {
                 Text("區塊留白")
@@ -167,7 +167,7 @@ struct SeparatorSettings: View {
             LabeledContent {
                 slider(
                     localized("圓角"), Binding { model.settings.blockCorner } set: { model.setBlockCorner($0) },
-                    in: SorterSettings.blockCorners, from: localized("無"), to: localized("最圓")
+                    in: DockLook.blockCorners, from: localized("無"), to: localized("最圓")
                 )
             } label: {
                 Text("圓角")

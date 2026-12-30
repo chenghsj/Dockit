@@ -284,7 +284,7 @@ final class DockModel {
     }
 
     static func separator(before categoryID: String, isFirst: Bool, in settings: SorterSettings) -> Separator {
-        isFirst ? settings.currentSeparators[SorterSettings.afterFinder] ?? .none
+        isFirst ? settings.currentSeparators[DockLook.afterFinder] ?? .none
             : settings.currentSeparators[categoryID] ?? settings.currentSpacer
     }
 

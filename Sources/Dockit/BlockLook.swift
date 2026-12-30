@@ -32,10 +32,10 @@ struct BlockLook: Equatable {
     /// Corners that are rounder than the Dock's own are made at its two ends as well, gaps or not.
     /// So are corners as round as its own while the edge is covered, or they alone would keep the line.
     var roundsEnds: Bool {
-        isOn && (corner > SorterSettings.dockCorner || trimsEdge && corner == SorterSettings.dockCorner)
+        isOn && (corner > DockLook.dockCorner || trimsEdge && corner == DockLook.dockCorner)
     }
     /// Corners that are less round than the Dock's own need more of its bar at the two ends.
-    var squaresEnds: Bool { isOn && corner < SorterSettings.dockCorner }
+    var squaresEnds: Bool { isOn && corner < DockLook.dockCorner }
 
     /// What the blocks come to on the Dock as it is.
     struct Drawn {

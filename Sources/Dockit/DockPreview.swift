@@ -154,10 +154,10 @@ struct DockPreview: View {
     /// How round the corners of a bar that is `height` high are: as in a Dock in one piece, or for blocks
     /// from square to half circles.
     private func corner(height: CGFloat) -> CGFloat {
-        let own = SorterSettings.dockCorner
+        let own = DockLook.dockCorner
         let corner = isSplit ? look.corner : own
         guard corner > own else { return 18 * corner / own }
-        return 18 + max(height / 2 - 18, 0) * (corner - own) / (SorterSettings.blockCorners.upperBound - own)
+        return 18 + max(height / 2 - 18, 0) * (corner - own) / (DockLook.blockCorners.upperBound - own)
     }
 
     /// A piece of the Dock's bar with `items` on it, and so much room at its two ends.

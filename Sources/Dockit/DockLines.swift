@@ -182,7 +182,7 @@ final class DockLines {
             dock.shown, edge: watcher.edge, away: dock.coming,
             isOn: blocks.squaresEnds && !watcher.isMagnified,
             isNear: isAbout,
-            corner: corner, ownCorner: SorterSettings.dockCorner
+            corner: corner, ownCorner: DockLook.dockCorner
         )
         // The lines come and go with the Dock.
         if let geometry = dock.places {
@@ -300,7 +300,7 @@ final class DockLines {
     }
 
     /// As round as `share` of the Dock's thickness, which to begin with is what the Dock's own corners are.
-    private static func cornerRadius(of geometry: DockGeometry, share: CGFloat = SorterSettings.dockCorner) -> CGFloat {
+    private static func cornerRadius(of geometry: DockGeometry, share: CGFloat = DockLook.dockCorner) -> CGFloat {
         geometry.thickness * share
     }
 

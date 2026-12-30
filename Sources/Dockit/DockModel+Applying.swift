@@ -114,22 +114,14 @@ extension DockModel {
     /// How many places in the Dock would look different: an app, group, gap or folder that is added,
     /// taken out or moved counts once.
     var changeCount: Int {
-        let (chosen, shown) = (settings.look, drawn.look)
-        var marks = chosen.indicator != shown.indicator
+        var drawn = settings.look.changes(from: drawn.look)
         // With the Dock's own dots turned on or off for it, that is the one change.
-        if chosen.indicator.isOwn != shown.indicator.isOwn, timing.showsIndicators != dockTiming.showsIndicators { marks = false }
-        let separators = [chosen.spacer != shown.spacer || chosen.separators != shown.separators,
-                          chosen.blockSpacer != shown.blockSpacer || chosen.blockSeparators != shown.blockSeparators,
-                          chosen.separatesRunning != shown.separatesRunning]
-        let drawn = [
-            chosen.splitsDock != shown.splitsDock,
-            chosen.blockPadding != shown.blockPadding || chosen.blockCorner != shown.blockCorner,
-            chosen.dockColor != shown.dockColor || chosen.dockOpacity != shown.dockOpacity,
-            marks, chosen.dividerStyle != shown.dividerStyle,
-            // Separators that put other gaps in the Dock are counted with those.
-            separators.contains(true) && dockSignature == arrangedSignature,
-        ]
-        return Self.differences(dockSignature, arrangedSignature) + (timing != dockTiming ? 1 : 0) + drawn.filter { $0 }.count
+        if settings.indicator.isOwn != self.drawn.indicator.isOwn, timing.showsIndicators != dockTiming.showsIndicators {
+            drawn.remove(.marks)
+        }
+        // Separators that put other gaps in the Dock are counted with those.
+        if dockSignature != arrangedSignature { drawn.remove(.separators) }
+        return Self.differences(dockSignature, arrangedSignature) + (timing != dockTiming ? 1 : 0) + drawn.count
     }
 
     /// The items that are not part of the longest run both lists have in common, in the longer list.

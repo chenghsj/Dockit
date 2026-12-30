@@ -101,7 +101,7 @@ extension DockModel {
     /// Nil follows the setting for all categories. In front of the first one, after the Finder, nil is nothing.
     func setSeparator(_ separator: Separator?, before categoryID: String, recordsUndo: Bool = true) {
         let isFirst = categoryID == expandedCategories.first?.id
-        let key = isFirst ? SorterSettings.afterFinder : categoryID
+        let key = isFirst ? DockLook.afterFinder : categoryID
         let separator = isFirst && separator == Separator.none ? nil : separator
         guard separator != settings.currentSeparators[key] else { return }
         if recordsUndo { recordSeparatorChange() }
@@ -151,14 +151,14 @@ extension DockModel {
     }
 
     func setBlockPadding(_ padding: Double) {
-        let padding = min(max(padding, SorterSettings.blockPaddings.lowerBound), SorterSettings.blockPaddings.upperBound)
+        let padding = min(max(padding, DockLook.blockPaddings.lowerBound), DockLook.blockPaddings.upperBound)
         guard padding != settings.blockPadding else { return }
         settings.blockPadding = padding
         save()
     }
 
     func setBlockCorner(_ corner: Double) {
-        let corner = min(max(corner, SorterSettings.blockCorners.lowerBound), SorterSettings.blockCorners.upperBound)
+        let corner = min(max(corner, DockLook.blockCorners.lowerBound), DockLook.blockCorners.upperBound)
         guard corner != settings.blockCorner else { return }
         settings.blockCorner = corner
         save()

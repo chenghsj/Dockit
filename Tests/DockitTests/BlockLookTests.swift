@@ -8,7 +8,7 @@ import Testing
     private let gaps = ["app:a", "spacer:small-spacer-tile", "app:b"]
 
     private func look(
-        splits: Bool = true, isAllowed: Bool = true, corner: Double = SorterSettings.dockCorner, separatesRunning: Bool = false
+        splits: Bool = true, isAllowed: Bool = true, corner: Double = DockLook.dockCorner, separatesRunning: Bool = false
     ) -> BlockLook {
         var settings = SorterSettings()
         settings.splitsDock = splits
@@ -75,7 +75,7 @@ import Testing
     }
 
     @Test func cornersAsRoundAsTheDocksOwnOrRounderAreMadeAtItsEnds() {
-        let own = SorterSettings.dockCorner
+        let own = DockLook.dockCorner
         #expect(look(corner: own).roundsEnds && !look(corner: own).squaresEnds)
         #expect(look(corner: 0.5).roundsEnds && !look(corner: 0.5).squaresEnds)
     }
