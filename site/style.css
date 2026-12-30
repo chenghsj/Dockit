@@ -24,7 +24,6 @@
   --glass: linear-gradient(150deg, #ffffff51, #e6f2ff42);
   --glass-edge: inset 0 0 0 1px #ffffff78, inset 0 1.5px 2px #ffffff50;
   --running: #122432d9;
-  --bird: #2c4668;
   --wrap: min(1060px, 86vw);
   color: var(--ink);
   background: var(--page);
@@ -584,22 +583,6 @@ footer .source { margin-left: auto; font-weight: 520; }
 .desktop { position: relative; }
 .intro, .preview { position: relative; }
 .lake { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.lake canvas { display: block; width: 100%; height: 100%; }
+.lake canvas { display: block; }
+.lake canvas:first-child { width: 100%; height: 100%; }
 .lake-boat, .lake-bird { position: absolute; left: 0; top: 0; will-change: transform; }
-.lake-boat { aspect-ratio: 40 / 48; }
-/* The boat and its reflection, both on the waterline, where lake.js turns the second one over. */
-.lake-boat svg { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 100%; }
-.lake-boat svg + svg { transform: scaleY(-1); opacity: .28; }
-.lake-bird svg { display: block; width: 100%; overflow: visible; }
-.lake-bird path {
-  fill: var(--bird);
-  stroke: var(--bird);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-  transform-box: view-box;
-  transform-origin: 12px 8.5px;
-  animation: flap .9s ease-in-out infinite alternate;
-}
-.lake-bird:nth-child(odd) path { animation-duration: .74s; animation-delay: -.3s; }
-/* The wings come down nearly level and go up again. Never so flat that the bird is a line. */
-@keyframes flap { to { transform: scaleY(.42); } }
