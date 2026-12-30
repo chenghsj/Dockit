@@ -19,8 +19,10 @@ public final class PopupPresenter {
 
     static func way(from anchor: CGRect, to frame: CGRect, side: DockEdge.Side) -> CGRect {
         let both = frame.union(anchor)
-        return side == .bottom ? CGRect(x: anchor.minX, y: both.minY, width: anchor.width, height: both.height)
-            : CGRect(x: both.minX, y: anchor.minY, width: both.width, height: anchor.height)
+        // Only the side counts here, and any screen does to go there and back.
+        let axes = DockAxes(side: side, screen: both)
+        let item = axes.atDock(anchor)
+        return axes.onScreen(axes.atDock(both).along(from: item.start, to: item.end))
     }
     public var didClose: (() -> Void)?
     /// Tests look at what a click opens here, in place of really opening it.

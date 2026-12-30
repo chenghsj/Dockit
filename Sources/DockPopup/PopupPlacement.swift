@@ -29,11 +29,10 @@ public struct DockEdge: Equatable, Sendable {
 
     /// The part of the screen under the Dock.
     public func band(of screen: CGRect) -> CGRect {
-        switch side {
-        case .bottom: CGRect(x: screen.minX, y: screen.minY, width: screen.width, height: thickness)
-        case .left: CGRect(x: screen.minX, y: screen.minY, width: thickness, height: screen.height)
-        case .right: CGRect(x: screen.maxX - thickness, y: screen.minY, width: thickness, height: screen.height)
-        }
+        let axes = DockAxes(side: side, screen: screen)
+        var band = axes.atDock(screen)
+        band.depth = thickness
+        return axes.onScreen(band)
     }
 
     /// The room the Dock's own name for an item takes beside it, on the side away from the screen's edge.
@@ -50,16 +49,15 @@ public struct DockEdge: Equatable, Sendable {
     /// the two, so that the popup and the Dock's name for the item never lie over each other.
     func popupFrame(size: CGSize, anchor: CGRect, screen: CGRect, nameRoom: CGFloat = 0) -> CGRect {
         let margin = 6.0
-        let gap = margin + nameRoom
+        let axes = DockAxes(side: side, screen: screen)
+        let centered = CGPoint(x: anchor.midX - size.width / 2, y: anchor.midY - size.height / 2)
+        var popup = axes.atDock(CGRect(origin: centered, size: size))
+        popup.near = axes.atDock(anchor).far + margin + nameRoom
+        let place = axes.onScreen(popup)
         let area = screen.insetBy(dx: margin, dy: margin)
-        var origin = CGPoint(x: anchor.midX - size.width / 2, y: anchor.midY - size.height / 2)
-        switch side {
-        case .bottom: origin.y = anchor.maxY + gap
-        case .left: origin.x = anchor.maxX + gap
-        case .right: origin.x = anchor.minX - gap - size.width
-        }
-        origin.x = max(min(origin.x, area.maxX - size.width), area.minX)
-        origin.y = max(min(origin.y, area.maxY - size.height), area.minY)
-        return CGRect(origin: origin, size: size)
+        return CGRect(
+            x: max(min(place.minX, area.maxX - size.width), area.minX),
+            y: max(min(place.minY, area.maxY - size.height), area.minY), width: size.width, height: size.height
+        )
     }
 }

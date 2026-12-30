@@ -48,4 +48,25 @@ import Testing
         // 64.7 of 65.4 points. With the thickness in whole points it would be 64.35, and so 64.
         #expect(dock.distance(away: 0.99) == 65)
     }
+
+    @Test func whatIsAtTheDockGoesOnToTheScreensEdge() {
+        #expect(dock(at: .bottom).reachingEdge(CGRect(x: 300, y: 8, width: 4, height: 6)) == CGRect(x: 300, y: 0, width: 4, height: 14))
+        #expect(dock(at: .left).reachingEdge(CGRect(x: 8, y: 300, width: 6, height: 4)) == CGRect(x: 0, y: 300, width: 14, height: 4))
+        #expect(dock(at: .right).reachingEdge(CGRect(x: 1906, y: 300, width: 6, height: 4)) == CGRect(x: 1906, y: 300, width: 14, height: 4))
+    }
+
+    @Test func thePointerRestsBesideTheFirstItem() {
+        // The Dock is from 262 to 462. At a side it goes from the top down, so its first item is at the top.
+        #expect(dock(at: .bottom).restingPlace == CGPoint(x: 264, y: 1))
+        #expect(dock(at: .left).restingPlace == CGPoint(x: 1, y: 460.5))
+        #expect(dock(at: .right).restingPlace == CGPoint(x: 1919, y: 460.5))
+    }
+
+    @Test func theDocksOwnFramesCountFromTheTopOfTheScreen() {
+        let said = CGRect(x: 1867, y: 80, width: 48, height: 30)
+        let side = DockMeasure.atDock(said, side: .right, screen: screen)
+        #expect(side.start == 970 && side.length == 30 && side.depth == 48)
+        let bottom = DockMeasure.atDock(said, side: .bottom, screen: screen)
+        #expect(bottom.start == 1867 && bottom.length == 48 && bottom.depth == 30)
+    }
 }

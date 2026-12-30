@@ -69,9 +69,9 @@ public final class PopupController: NSObject, NSApplicationDelegate {
         let click = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(click, $0.frame, false) }?.frame ?? .zero
         // The exact place in the Dock is unknown here, but the click was on it.
-        let band = edge.band(of: screen)
-        let anchor = edge.side == .bottom ? CGRect(x: click.x, y: band.minY, width: 0, height: band.height)
-            : CGRect(x: band.minX, y: click.y, width: band.width, height: 0)
+        let axes = DockAxes(side: edge.side, screen: screen)
+        let place = axes.along(click)
+        let anchor = axes.onScreen(axes.atDock(edge.band(of: screen)).along(from: place, to: place))
         presenter.show(contents, anchor: anchor, edge: edge, takesFocus: true, leavesNameRoom: !Self.namesAreHidden)
         DistributedNotificationCenter.default().postNotificationName(Self.didOpen, object: Bundle.main.bundleIdentifier, userInfo: nil, deliverImmediately: true)
         let clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in

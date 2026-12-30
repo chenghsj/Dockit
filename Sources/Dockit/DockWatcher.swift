@@ -148,11 +148,7 @@ final class DockWatcher {
     }
 
     private func isAtEdge(_ pointer: CGPoint, of screen: CGRect) -> Bool {
-        switch edge.side {
-        case .bottom: pointer.y <= screen.minY + 2
-        case .left: pointer.x <= screen.minX + 2
-        case .right: pointer.x >= screen.maxX - 2
-        }
+        DockAxes(side: edge.side, screen: screen).inwards(pointer) <= 2
     }
 
     /// Takes note of a pointer that is at the edge where it calls the Dock, on any screen: the Dock goes
@@ -186,8 +182,8 @@ final class DockWatcher {
     /// Whether the Dock has moved the item under the pointer since its places were last read.
     var hasGrowthMoved: Bool {
         guard let screen = NSScreen.screens.first?.frame else { return false }
-        let pointer = NSEvent.mouseLocation
-        return DockMeasure.hasMoved(at: edge.side == .bottom ? pointer.x : pointer.y, side: edge.side, screen: screen)
+        let along = DockAxes(side: edge.side, screen: screen).along(NSEvent.mouseLocation)
+        return DockMeasure.hasMoved(at: along, side: edge.side, screen: screen)
     }
 
     /// Only the places again, for a Dock whose items grow under the pointer: they are other ones with every
@@ -300,13 +296,7 @@ final class DockWatcher {
 
     /// A place at the Dock's edge of the screen without an item under it, in the coordinates of `CGEvent`.
     var restingPlace: CGPoint? {
-        guard let bar = geometry?.bar, let screen = NSScreen.screens.first?.frame else { return nil }
-        let place = switch edge.side {
-        case .bottom: CGPoint(x: bar.minX + 2, y: screen.minY + 1)
-        // The top end, in front of the Finder.
-        case .left: CGPoint(x: screen.minX + 1, y: bar.maxY - 1.5)
-        case .right: CGPoint(x: screen.maxX - 1, y: bar.maxY - 1.5)
-        }
+        guard let place = geometry?.restingPlace, let screen = NSScreen.screens.first?.frame else { return nil }
         return CGPoint(x: place.x, y: screen.maxY - place.y)
     }
 }

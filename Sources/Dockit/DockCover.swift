@@ -3,23 +3,9 @@ import DockPopup
 import os
 
 extension DockGeometry {
-    private var runsDown: Bool { side != .bottom }
     /// The bar goes on for about half a point beyond the place the Dock gives for its row of items. A pixel
     /// of its edge may lie there whole.
     private static let edgeReach: CGFloat = 1.5
-
-    /// The bar is this far from the screen's edge.
-    private static let fromScreen: CGFloat = 5
-
-    private func span(_ rect: CGRect) -> (start: CGFloat, end: CGFloat) {
-        runsDown ? (rect.minY, rect.maxY) : (rect.minX, rect.maxX)
-    }
-
-    /// `rect`, but from `start` to `end` along the Dock.
-    private func placed(_ rect: CGRect, from start: CGFloat, to end: CGFloat) -> CGRect {
-        runsDown ? CGRect(x: rect.minX, y: start, width: rect.width, height: end - start)
-            : CGRect(x: start, y: rect.minY, width: end - start, height: rect.height)
-    }
 
     /// How far a block reaches beyond its items, when that is `share` of a small gap.
     /// The same at every gap and whatever its width, so that all blocks have as much room at their ends.
@@ -37,62 +23,24 @@ extension DockGeometry {
     /// beyond their items. They take less of a gap that is too narrow for all of it, and a gap that is
     /// narrower than the least to leave open is no cut.
     func cuts(inset: CGFloat) -> [CGRect] {
-        spaces.compactMap { space in
-            let (start, end) = span(space)
-            let taken = min(inset, (end - start - Self.leastCut) / 2)
+        spaces.map(axes.atDock).compactMap { space -> DockRect? in
+            let taken = min(inset, (space.length - Self.leastCut) / 2)
             guard taken >= 0 else { return nil }
-            var (from, to) = (start + taken, end - taken)
+            var (from, to) = (space.start + taken, space.end - taken)
             // A line of the Dock's own in this gap is under the cut, wherever in the gap it is.
-            for line in ownLines.map(span) where line.start >= start - 0.5 && line.end <= end + 0.5 {
+            for line in ownLines.map(axes.atDock) where line.start >= space.start - 0.5 && line.end <= space.end + 0.5 {
                 (from, to) = (min(from, line.start), max(to, line.end))
             }
-            return placed(space, from: from, to: to)
+            return space.along(from: from, to: to)
         }
-        .sorted { span($0).start < span($1).start }
+        .sorted { $0.start < $1.start }
+        .map(axes.onScreen)
     }
 
-    /// From the screen's edge to `margin` beyond the bar, where its shadow is, from `start` to `end` along the Dock.
-    private func band(from start: CGFloat, to end: CGFloat, margin: CGFloat) -> CGRect {
-        let edge = Self.fromScreen
-        var band = placed(bar, from: start, to: end)
-        switch side {
-        case .bottom:
-            band.origin.y -= edge
-            band.size.height += edge + margin
-        case .left:
-            band.origin.x -= edge
-            band.size.width += edge + margin
-        case .right:
-            band.origin.x -= margin
-            band.size.width += edge + margin
-        }
-        return band
-    }
-
-    /// `rect`, but less by `amount` at both of the bar's long sides, or more by it when it is negative.
-    private func narrowed(_ rect: CGRect, by amount: CGFloat) -> CGRect {
-        runsDown ? rect.insetBy(dx: amount, dy: 0) : rect.insetBy(dx: 0, dy: amount)
-    }
-
-    /// Where the bar is taken to end at the side that faces the middle of the screen, across the Dock, while
-    /// the line at that edge is taken out by an `EdgeMend`: where the line begins, which is the whole point
-    /// next to the bar.
-    var mendedEdge: CGFloat {
-        switch side {
-        case .bottom: (bar.maxY + 1).rounded(.up)
-        case .left: (bar.maxX + 1).rounded(.up)
-        case .right: (bar.minX - 1).rounded(.down)
-        }
-    }
-
-    /// How far it is from there to where all is bar: a point, or two for a bar that ends between two.
-    var mendReach: CGFloat {
-        switch side {
-        case .bottom: mendedEdge - bar.maxY.rounded(.down)
-        case .left: mendedEdge - bar.maxX.rounded(.down)
-        case .right: bar.minX.rounded(.up) - mendedEdge
-        }
-    }
+    /// Where the bar is taken to end at the side that faces the middle of the screen, while the line at that
+    /// edge is taken out by an `EdgeMend`: where the line begins, which is the whole point next to the bar.
+    /// In from the screen's edge, which is at a whole point itself.
+    var mendedEdge: CGFloat { (axes.atDock(bar).far + 1).rounded(.up) }
 
     /// Where an `EdgeMend` lies: all along the bar, from `mendedEdge` twice as far into the bar as the line
     /// may reach. The first half shows the second.
@@ -100,13 +48,13 @@ extension DockGeometry {
     /// `slack` is how much further into the bar the line may be than where it should be, and is still taken
     /// out: the first half is that much wider, and shows what is as much further in. Only into the bar, so
     /// that the bar begins where it did. A line that is further out is for `outerMends`.
-    func mend(slack: CGFloat = 0) -> CGRect {
-        let width = 2 * (mendReach + slack)
-        return switch side {
-        case .bottom: CGRect(x: bar.minX, y: mendedEdge - width, width: bar.width, height: width)
-        case .left: CGRect(x: mendedEdge - width, y: bar.minY, width: width, height: bar.height)
-        case .right: CGRect(x: mendedEdge, y: bar.minY, width: width, height: bar.height)
-        }
+    func mend(slack: CGFloat = 0) -> CGRect { axes.onScreen(mended(slack: slack)) }
+
+    private func mended(slack: CGFloat = 0) -> DockRect {
+        let bar = axes.atDock(bar)
+        // From there to where all is bar: a point, or two for a bar that ends between two.
+        let width = 2 * (mendedEdge - bar.far.rounded(.down) + slack)
+        return DockRect(start: bar.start, length: bar.length, near: mendedEdge - width, depth: width)
     }
 
     /// The mend with `slack`, in the strips it is made of along the bar. An item that has grown is nearer
@@ -115,12 +63,12 @@ extension DockGeometry {
     /// others there is only bar that far in, and the slack is not seen. Unless they are no longer `grown`:
     /// once the pointer has left the Dock they are on their way back to their size, and nothing tells how far.
     func mends(slack: CGFloat, grown: Bool = true) -> [CGRect] {
-        let whole = mend(slack: slack)
-        guard slack > 0, grown, let grown = grownAlong else { return [whole] }
-        let (start, end) = span(whole)
+        let whole = mended(slack: slack)
+        guard slack > 0, grown, let grown = grownAlong else { return [axes.onScreen(whole)] }
+        let (start, end) = (whole.start, whole.end)
         let from = min(max(grown.start, start), end), to = min(max(grown.end, start), end)
-        return [placed(whole, from: start, to: from), placed(mend(), from: from, to: to), placed(whole, from: to, to: end)]
-            .filter { span($0).end > span($0).start }
+        return [whole.along(from: start, to: from), mended().along(from: from, to: to), whole.along(from: to, to: end)]
+            .filter { $0.length > 0 }.map(axes.onScreen)
     }
 
     /// Where the mends lie that take out a line beyond the bar: one that is up to `slack` further out than
@@ -130,41 +78,20 @@ extension DockGeometry {
     /// may lie across the edge. None without slack.
     func outerMends(slack: CGFloat) -> [CGRect] {
         guard slack > 0 else { return [] }
-        let width = 2 * slack
-        let whole = switch side {
-        case .bottom: CGRect(x: bar.minX, y: mendedEdge, width: bar.width, height: width)
-        case .left: CGRect(x: mendedEdge, y: bar.minY, width: width, height: bar.height)
-        case .right: CGRect(x: mendedEdge - width, y: bar.minY, width: width, height: bar.height)
-        }
-        guard let grown = grownAlong else { return [whole] }
-        let (start, end) = span(whole)
+        let bar = axes.atDock(bar)
+        let whole = DockRect(start: bar.start, length: bar.length, near: mendedEdge, depth: 2 * slack)
+        guard let grown = grownAlong else { return [axes.onScreen(whole)] }
+        let (start, end) = (whole.start, whole.end)
         let from = min(max(grown.start, start), end), to = min(max(grown.end, start), end)
-        return [placed(whole, from: start, to: from), placed(whole, from: to, to: end)].filter { span($0).end > span($0).start }
+        return [whole.along(from: start, to: from), whole.along(from: to, to: end)].filter { $0.length > 0 }.map(axes.onScreen)
     }
 
     /// Along the Dock, from the first to the last of the items that have grown at all, and a little further
     /// at both ends. Nil while none has.
     var grownAlong: (start: CGFloat, end: CGFloat)? {
-        guard let first = grown.map({ span($0).start }).min(), let last = grown.map({ span($0).end }).max() else { return nil }
+        let grown = grown.map(axes.atDock)
+        guard let first = grown.map(\.start).min(), let last = grown.map(\.end).max() else { return nil }
         return (first - 6, last + 6)
-    }
-
-    /// `rect`, but with its side that faces the screen's edge `amount` nearer to that edge.
-    private func nearer(_ rect: CGRect, by amount: CGFloat) -> CGRect {
-        switch side {
-        case .bottom: CGRect(x: rect.minX, y: rect.minY - amount, width: rect.width, height: rect.height + amount)
-        case .left: CGRect(x: rect.minX - amount, y: rect.minY, width: rect.width + amount, height: rect.height)
-        case .right: CGRect(x: rect.minX, y: rect.minY, width: rect.width + amount, height: rect.height)
-        }
-    }
-
-    /// `rect`, but with its side that faces the middle of the screen at `edge`.
-    private func reaching(_ rect: CGRect, to edge: CGFloat) -> CGRect {
-        switch side {
-        case .bottom: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: edge - rect.minY)
-        case .left: CGRect(x: rect.minX, y: rect.minY, width: edge - rect.minX, height: rect.height)
-        case .right: CGRect(x: edge, y: rect.minY, width: rect.maxX - edge, height: rect.height)
-        }
     }
 
     /// Everything that is not a block: the cuts themselves and what the round corners of the blocks leave free,
@@ -191,64 +118,67 @@ extension DockGeometry {
     ) -> CGPath {
         let mends = mends && trim > 0
         let slack = mends ? slack : 0
-        let cuts = cuts(inset: inset)
+        let bar = axes.atDock(bar)
+        let cuts = cuts(inset: inset).map(axes.atDock)
+        // Where the blocks reach to with a mend along their edge, towards the middle of the screen.
+        let mended = mends ? mendedEdge : nil
+        func path(_ rect: DockRect) -> CGPath { CGPath(rect: axes.onScreen(rect), transform: nil) }
+        func path(_ rect: DockRect, corner: CGFloat) -> CGPath {
+            CGPath(roundedRect: axes.onScreen(rect), cornerWidth: corner, cornerHeight: corner, transform: nil)
+        }
         // Where each block begins and ends along the Dock.
-        let ends = [span(bar).start] + cuts.flatMap { [span($0).start, span($0).end] } + [span(bar).end]
+        let ends = [bar.start] + cuts.flatMap { [$0.start, $0.end] } + [bar.end]
         // The two ends of the Dock have the line as well. The other ends of the blocks are made by the cover.
         func reach(of block: Int, by amount: CGFloat) -> (start: CGFloat, end: CGFloat) {
             (ends[2 * block] + (block == 0 ? amount : 0), ends[2 * block + 1] - (2 * block + 2 == ends.count ? amount : 0))
         }
         let blocks = (0..<ends.count / 2).map { index -> CGPath in
             let (start, end) = reach(of: index, by: trim)
-            var rect = narrowed(placed(bar, from: start, to: max(end, start)), by: trim)
-            if mends { rect = nearer(reaching(rect, to: mendedEdge), by: -slack) }
-            let corner = max(min(radius, rect.width / 2, rect.height / 2), 0)
-            return CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
+            let rect = DockRect(from: start, to: max(end, start), near: bar.near + trim + slack, far: mended ?? bar.far - trim)
+            return path(rect, corner: max(min(radius, rect.length / 2, rect.depth / 2), 0))
+        }
+        /// From the screen's edge to `margin` beyond the bar, where its shadow is, between `start` and `end`.
+        func band(from start: CGFloat, to end: CGFloat, margin: CGFloat) -> CGPath {
+            path(DockRect(from: start, to: end, near: 0, far: bar.far + margin))
         }
         /// What the block leaves free of the band between `start` and `end`.
         func free(from start: CGFloat, to end: CGFloat, of block: Int) -> CGPath {
-            CGPath(rect: band(from: start, to: end, margin: beside ?? margin), transform: nil).subtracting(blocks[block])
+            band(from: start, to: end, margin: beside ?? margin).subtracting(blocks[block])
         }
         var cover: CGPath = CGMutablePath()
         for (index, cut) in cuts.enumerated() {
-            let (start, end) = span(cut)
             // No further than the blocks on both sides reach: beyond them is another cut.
-            cover = cover.union(CGPath(rect: band(from: start, to: end, margin: margin), transform: nil))
-                .union(free(from: max(start - radius, ends[2 * index]), to: start, of: index))
-                .union(free(from: end, to: min(end + radius, ends[2 * index + 3]), of: index + 1))
+            cover = cover.union(band(from: cut.start, to: cut.end, margin: margin))
+                .union(free(from: max(cut.start - radius, ends[2 * index]), to: cut.start, of: index))
+                .union(free(from: cut.end, to: min(cut.end + radius, ends[2 * index + 3]), of: index + 1))
         }
         if roundsEnds, let last = ends.last {
             // The bar's shadow goes around its ends too.
             cover = cover.union(free(from: ends[0] - margin, to: min(ends[0] + radius, ends[1]), of: 0))
                 .union(free(from: max(last - radius, ends[ends.count - 2]), to: last + margin, of: blocks.count - 1))
         }
-        /// The picture of an item that has grown, `along` longer at both ends along the Dock and `inwards`
-        /// further towards the middle of the screen.
-        func picture(_ item: CGRect, along: CGFloat, inwards: CGFloat) -> CGPath {
-            var rect = side == .bottom ? item.insetBy(dx: -along, dy: 0) : item.insetBy(dx: 0, dy: -along)
-            switch side {
-            case .bottom: rect.size.height += inwards
-            case .left: rect.size.width += inwards
-            case .right: (rect.origin.x, rect.size.width) = (rect.minX - inwards, rect.width + inwards)
-            }
-            guard rect.width > 0, rect.height > 0 else { return CGMutablePath() }
+        /// The picture of an item that has grown, `spare` longer at both ends along the Dock and as much further
+        /// towards the middle of the screen.
+        func picture(_ item: DockRect, spare: CGFloat) -> CGPath {
+            let rect = DockRect(
+                start: item.start - spare, length: item.length + 2 * spare, near: item.near, depth: item.depth + spare
+            )
             // An icon's corners begin to curve earlier than a circle of their size does.
-            let corner = min(rect.width, rect.height) * 0.25
-            return CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
+            return path(rect, corner: min(rect.length, rect.depth) * 0.25)
         }
         // Nothing of the cover lies on an item that has grown beyond the bar, with room to spare: what is
         // drawn here is on the screen a frame after the Dock's own for one frame in five or so, however soon
         // the Dock is asked, and would then lie on an item that has moved.
-        for item in grown { cover = cover.subtracting(picture(item, along: 4, inwards: 4)) }
+        for item in grown { cover = cover.subtracting(picture(axes.atDock(item), spare: 4)) }
         if trim > 0 {
             var edges: CGPath = CGMutablePath()
             for (index, block) in blocks.enumerated() {
                 // The line is where the bar ends, which is a little beyond where the Dock says its items are.
                 let (start, end) = reach(of: index, by: -Self.edgeReach)
-                var whole = narrowed(placed(bar, from: start, to: end), by: -Self.edgeReach)
-                if mends { whole = reaching(whole, to: mendedEdge) }
-                if slack > 0 { whole = nearer(whole, by: Self.fromScreen - Self.edgeReach) }
-                edges = edges.union(CGPath(rect: whole, transform: nil).subtracting(block))
+                let whole = DockRect(
+                    from: start, to: end, near: slack > 0 ? 0 : bar.near - Self.edgeReach, far: mended ?? bar.far + Self.edgeReach
+                )
+                edges = edges.union(path(whole).subtracting(block))
             }
             // Items that have grown as far as the line lie across it and move with the pointer. A cover cut
             // to each of them is behind them for that frame, and seen on them as a light line that flickers.
@@ -264,33 +194,20 @@ extension DockGeometry {
     /// have grown as far as that edge or nearly so, and a little further at both ends: to the middle of the
     /// room between such an item and its neighbour. Nil while none has.
     var grownAtEdge: CGRect? {
-        let near: CGFloat = 3
-        let reaching = grown.filter { item in
-            switch side {
-            case .bottom: item.maxY > bar.maxY - near
-            case .left: item.maxX > bar.maxX - near
-            case .right: item.minX < bar.minX + near
-            }
-        }
-        guard let first = reaching.map({ span($0).start }).min(), let last = reaching.map({ span($0).end }).max() else { return nil }
+        let close: CGFloat = 3
+        let edge = axes.atDock(bar).far
+        let reaching = grown.map(axes.atDock).filter { $0.far > edge - close }
+        guard let first = reaching.map(\.start).min(), let last = reaching.map(\.end).max() else { return nil }
         // An item's place is about a quarter longer than its picture.
-        let spare = max(4, reaching.map { span($0).end - span($0).start }.reduce(0, +) / CGFloat(reaching.count) * 0.12)
-        let along = placed(bar, from: first - spare, to: last + spare)
-        return switch side {
-        case .bottom: CGRect(x: along.minX, y: bar.maxY - near, width: along.width, height: 2 * near)
-        case .left: CGRect(x: bar.maxX - near, y: along.minY, width: 2 * near, height: along.height)
-        case .right: CGRect(x: bar.minX - near, y: along.minY, width: 2 * near, height: along.height)
-        }
+        let spare = max(4, reaching.map(\.length).reduce(0, +) / CGFloat(reaching.count) * 0.12)
+        return axes.onScreen(DockRect(from: first - spare, to: last + spare, near: edge - close, far: edge + close))
     }
 
     /// The part of `screen` that the Dock is in when it has come up, across the whole screen and `margin` beyond the bar.
     func strip(of screen: CGRect, margin: CGFloat) -> CGRect {
-        switch side {
-        case .bottom: CGRect(x: screen.minX, y: screen.minY, width: screen.width, height: bar.maxY - screen.minY + margin)
-        case .left: CGRect(x: screen.minX, y: screen.minY, width: bar.maxX - screen.minX + margin, height: screen.height)
-        case .right:
-            CGRect(x: bar.minX - margin, y: screen.minY, width: screen.maxX - bar.minX + margin, height: screen.height)
-        }
+        var strip = axes.atDock(screen)
+        strip.depth = axes.atDock(bar).far + margin
+        return axes.onScreen(strip)
     }
 }
 

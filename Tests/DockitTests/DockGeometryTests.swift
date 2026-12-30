@@ -195,7 +195,7 @@ import Testing
         // and grown ones alike: nothing that could be a frame behind. The mend lies there, from beyond the line
         // into the bar.
         let mended = geometry.cover(inset: 2, radius: 12, margin: 6, beside: 1, trim: 1, mends: true)
-        #expect(geometry.mendedEdge == 1866 && geometry.mend() == CGRect(x: 1866, y: 96, width: 2, height: 344))
+        #expect(geometry.mendedEdge == 1920 - 1866 && geometry.mend() == CGRect(x: 1866, y: 96, width: 2, height: 344))
         for y in [118, 280, 345.8] as [CGFloat] {
             #expect(!mended.contains(CGPoint(x: 1866.5, y: y)) && !mended.contains(CGPoint(x: 1867.5, y: y)))
         }
@@ -228,7 +228,7 @@ import Testing
         // A bar that ends between two points may have the line at either, and the mend lies on both.
         let uneven = DockGeometry(measure: DockMeasure(start: 96, length: 344, thickness: 48.7, places: places), side: .right,
                                   endsWithGap: false, screen: screen)
-        #expect(uneven.mendedEdge == 1865 && uneven.mend() == CGRect(x: 1865, y: 96, width: 4, height: 344))
+        #expect(uneven.mendedEdge == 1920 - 1865 && uneven.mend() == CGRect(x: 1865, y: 96, width: 4, height: 344))
         // The edge by the screen is covered as ever, and so are the corners of the blocks, which begin
         // where the mended bar does.
         #expect(mended.contains(CGPoint(x: 1914.5, y: 280)))

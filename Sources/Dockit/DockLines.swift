@@ -265,14 +265,8 @@ final class DockLines {
             if marksWindow.isVisible { marksWindow.orderOut(nil) }
             return
         }
-        // On to the screen's edge, where the marks go out of sight with the Dock. The bar is this far from it.
-        let edge = DockGeometry.barMargin
-        let bar = geometry.bar
-        let frame = switch geometry.side {
-        case .bottom: CGRect(x: bounds.minX, y: bar.minY - edge, width: bounds.width, height: bounds.maxY - bar.minY + edge)
-        case .left: CGRect(x: bar.minX - edge, y: bounds.minY, width: bounds.maxX - bar.minX + edge, height: bounds.height)
-        case .right: CGRect(x: bounds.minX, y: bounds.minY, width: bar.maxX + edge - bounds.minX, height: bounds.height)
-        }
+        // On to the screen's edge, where the marks go out of sight with the Dock.
+        let frame = geometry.reachingEdge(bounds)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         while (marks.sublayers?.count ?? 0) > places.count { marks.sublayers?.last?.removeFromSuperlayer() }
@@ -308,7 +302,7 @@ final class DockLines {
     private func draw(_ lines: [DockLine], in geometry: DockGeometry, away: Double) {
         let paths = geometry.items.map(\.url.standardizedFileURL.path)
         let isAcross = geometry.side != .bottom
-        let bar = geometry.bar
+        let bar = geometry.axes.atDock(geometry.bar)
         let side = geometry.thickness.rounded()
         let places: [(NSImage, CGRect)] = lines.compactMap { line in
             let middle: CGFloat
@@ -328,19 +322,14 @@ final class DockLines {
                 guard let gap = geometry.runningGap else { return nil }
                 middle = gap
             }
-            let center = isAcross ? CGPoint(x: bar.midX, y: middle) : CGPoint(x: middle, y: bar.midY)
+            let center = geometry.axes.point(along: middle, inwards: bar.near + bar.depth / 2)
             let place = CGRect(x: (center.x - side / 2).rounded(), y: (center.y - side / 2).rounded(), width: side, height: side)
             return (image(for: line, side: side, isAcross: isAcross), place)
         }
         guard !places.isEmpty else { return hide() }
         let bounds = places.map(\.1).reduce(CGRect.null) { $0.union($1) }
-        // On to the screen's edge, where the lines go out of sight with the Dock. The bar is this far from it.
-        let edge = DockGeometry.barMargin
-        let frame = switch geometry.side {
-        case .bottom: CGRect(x: bounds.minX, y: bounds.minY - edge, width: bounds.width, height: bounds.height + edge)
-        case .left: CGRect(x: bounds.minX - edge, y: bounds.minY, width: bounds.width + edge, height: bounds.height)
-        case .right: CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width + edge, height: bounds.height)
-        }
+        // On to the screen's edge, where the lines go out of sight with the Dock.
+        let frame = geometry.reachingEdge(bounds)
         let scale = window.screen?.backingScaleFactor ?? NSScreen.screens.first?.backingScaleFactor ?? 2
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -361,7 +350,7 @@ final class DockLines {
         // As far from its place as the Dock is from its own, towards the screen's edge that it comes from.
         watcher.follower.carry(
             rider, home: CGPoint(x: frame.width / 2, y: frame.height / 2), side: geometry.side,
-            otherwise: (away * (side + edge)).rounded()
+            otherwise: (away * (side + DockGeometry.barMargin)).rounded()
         )
         show()
     }

@@ -28,16 +28,6 @@ extension DockGeometry {
     /// How far a corner is filled where no icon is: all of the Dock's own corner, the rim and a little more.
     private static func fullReach(ownRadius: CGFloat) -> CGFloat { ownRadius + rim + 3 }
 
-    private var alongBar: (start: CGFloat, end: CGFloat) { side == .bottom ? (bar.minX, bar.maxX) : (bar.minY, bar.maxY) }
-    private var acrossBar: (start: CGFloat, end: CGFloat) { side == .bottom ? (bar.minY, bar.maxY) : (bar.minX, bar.maxX) }
-
-    /// The place on the screen that is `along` from an end of the bar and `across` from one of its long sides.
-    private func point(along: CGFloat, across: CGFloat, atEnd: Bool, atFarSide: Bool) -> CGPoint {
-        let a = atEnd ? alongBar.end - along : alongBar.start + along
-        let d = atFarSide ? acrossBar.end - across : acrossBar.start + across
-        return side == .bottom ? CGPoint(x: a, y: d) : CGPoint(x: d, y: a)
-    }
-
     /// How far from the bar's end a corner with `radius` begins, `across` from the bar's long side.
     private static func arc(_ radius: CGFloat, at across: CGFloat) -> CGFloat {
         guard across < radius else { return 0 }
@@ -91,10 +81,15 @@ extension DockGeometry {
             }
             return (mixed(0), mixed(1), mixed(2))
         }
+        let bar = axes.atDock(bar)
         var fills: [EndFill] = []
         for (atEnd, atFarSide) in [(false, false), (false, true), (true, false), (true, true)] {
-            let outer = point(along: -1, across: 0, atEnd: atEnd, atFarSide: atFarSide)
-            let inner = point(along: Self.fullReach(ownRadius: ownRadius), across: ownRadius, atEnd: atEnd, atFarSide: atFarSide)
+            /// The place on the screen that is `along` from this end of the bar and `across` from this long side.
+            func place(along: CGFloat, across: CGFloat) -> CGPoint {
+                axes.point(along: atEnd ? bar.end - along : bar.start + along, inwards: atFarSide ? bar.far - across : bar.near + across)
+            }
+            let outer = place(along: -1, across: 0)
+            let inner = place(along: Self.fullReach(ownRadius: ownRadius), across: ownRadius)
             // Whole pixels, the same ones as in the picture.
             let minX = (min(outer.x, inner.x) * scale).rounded(.down) / scale
             let maxY = (max(outer.y, inner.y) * scale).rounded(.up) / scale
@@ -104,14 +99,12 @@ extension DockGeometry {
             var buffer = [UInt8](repeating: 0, count: columns * rows * 4)
             for row in 0..<rows {
                 for column in 0..<columns {
-                    let x = minX + (CGFloat(column) + 0.5) / scale
-                    let y = maxY - (CGFloat(row) + 0.5) / scale
-                    let (v, w) = side == .bottom ? (x, y) : (y, x)
-                    let along = atEnd ? alongBar.end - v : v - alongBar.start
-                    let across = atFarSide ? acrossBar.end - w : w - acrossBar.start
+                    let pixel = CGPoint(x: minX + (CGFloat(column) + 0.5) / scale, y: maxY - (CGFloat(row) + 0.5) / scale)
+                    let along = atEnd ? bar.end - axes.along(pixel) : axes.along(pixel) - bar.start
+                    let across = atFarSide ? bar.far - axes.inwards(pixel) : axes.inwards(pixel) - bar.near
                     guard let from = Self.endSource(along: along, across: across, radius: radius, ownRadius: ownRadius)
                     else { continue }
-                    let source = point(along: from, across: across, atEnd: atEnd, atFarSide: atFarSide)
+                    let source = place(along: from, across: across)
                     let colour = colour(atX: (source.x - rect.minX) * scale, y: (rect.maxY - source.y) * scale)
                     let to = (row * columns + column) * 4
                     buffer[to] = UInt8(colour.0.rounded())

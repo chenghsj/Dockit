@@ -47,18 +47,13 @@ extension DockHover {
     /// Told so, it would start to slide away before it could be told otherwise.
     private func holdPointer() {
         guard keepsDock, mayKeepDock, watcher.isHiding, isOpen, let dock = Self.dock, let place = watcher.restingPlace,
-              let bar = watcher.geometry?.bar, let screen = NSScreen.screens.first?.frame else {
+              let geometry = watcher.geometry else {
             shield.letGo()
             watcher.isHeld = false
             return
         }
         // The bar itself, out to the screen's edge. The Dock counts the pointer as gone right beside it.
-        let inside = switch watcher.edge.side {
-        case .bottom: CGRect(x: bar.minX, y: screen.minY, width: bar.width, height: bar.maxY - screen.minY)
-        case .left: CGRect(x: screen.minX, y: bar.minY, width: bar.maxX - screen.minX, height: bar.height)
-        case .right: CGRect(x: bar.minX, y: bar.minY, width: screen.maxX - bar.minX, height: bar.height)
-        }
-        shield.hold(in: inside, restingAt: place, dock: dock)
+        shield.hold(in: geometry.reachingEdge(geometry.bar), restingAt: place, dock: dock)
         // From now, and not only once the pointer has left: the lines in the Dock would go for a moment.
         watcher.isHeld = true
     }
