@@ -14,13 +14,13 @@ import Testing
         settings.splitsDock = splits
         settings.blockCorner = corner
         settings.separatesRunning = separatesRunning
-        return BlockLook(settings, isAllowed: isAllowed)
+        return BlockLook(settings.look, isAllowed: isAllowed)
     }
 
     /// A line in front of an app, and the one in front of the running apps.
-    private var lines: [DockModel.Line] {
-        [DockModel.Line(url: mail, category: .other, style: DividerStyle()),
-         DockModel.Line(url: nil, category: .other, style: DividerStyle())]
+    private var lines: [DockLine] {
+        [DockLine(url: mail, category: .other, style: DividerStyle()),
+         DockLine(url: nil, category: .other, style: DividerStyle())]
     }
 
     @Test func theDockIsOnlyInBlocksWithThePermissionToRecordTheScreen() {
@@ -91,7 +91,7 @@ import Testing
         var settings = SorterSettings()
         settings.blockPadding = 0.4
         settings.blockCorner = 0.1
-        let look = BlockLook(settings, isAllowed: true)
+        let look = BlockLook(settings.look, isAllowed: true)
         #expect(look.padding == 0.4 && look.corner == 0.1)
         // Also while the Dock is in one piece: the preview asks what they would be.
         #expect(!look.isOn)

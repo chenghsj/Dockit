@@ -213,6 +213,11 @@ extension DockContents {
         return sections
     }
 
+    /// The folders on the right side that this app made.
+    func ownOthers(folders root: URL) -> [[String: Any]] {
+        others.filter { DockFolder.parse($0, in: root) != nil }
+    }
+
     /// Items on the right side that this app did not make, such as Downloads.
     public func foreignOthers(folders root: URL) -> [[String: Any]] {
         others.filter { DockFolder.parse($0, in: root) == nil }

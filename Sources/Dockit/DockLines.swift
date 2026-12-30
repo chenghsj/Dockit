@@ -19,7 +19,7 @@ final class DockLines {
     private let marks = CALayer()
     /// Where the apps are that are open now, and since when that is known.
     private var open: (paths: Set<String>, at: TimeInterval) = ([], -Double.infinity)
-    private var categoryColors: (colors: [String: NSColor], at: TimeInterval) = ([:], -Double.infinity)
+    private static let categoryColors = Dictionary(uniqueKeysWithValues: CategoryColor.allCases.map { ($0, NSColor($0.color)) })
     private let cover: DockCover
     private let ends: DockEnds
     /// Whether items are growing under the pointer, and where they were at the last look: they are looked
@@ -144,14 +144,15 @@ final class DockLines {
             if arrangement != nil { model.reload() }
             arrangement = watcher.arrangement
         }
-        let blocks = model.drawnBlockLook
+        // As last applied: what is chosen in the window since waits.
+        let drawing = model.applied.drawing
+        let blocks = BlockLook(drawing.look, isAllowed: DockCover.isAllowed)
         let wantsBlocks = blocks.isOn
-        let drawn = model.lines
         // Followed closely while a button is down at the Dock: its size may be changing under the pointer.
         let isDragging = NSEvent.pressedMouseButtons != 0 && watcher.isPointerAtDock
-        let tint = model.drawnTint
-        let wantsMarks = model.drawsMarks
-        let isNeeded = !drawn.isEmpty || tint != nil || wantsBlocks || wantsMarks
+        let tint = drawing.look.tint
+        let wantsMarks = model.applied.drawsMarks
+        let isNeeded = !drawing.lines.isEmpty || tint != nil || wantsBlocks || wantsMarks
         let now = ProcessInfo.processInfo.systemUptime
         lookedAt = now
         // A cover that is not where the gaps are would lie on the items.
@@ -163,7 +164,7 @@ final class DockLines {
         if isNeeded { watcher.refresh(maxAge: isDragging || isSettling ? 0.05 : 1) }
         if isGrowing { watcher.remeasure() }
         // What the blocks come to on this Dock: where it is cut, and which of the lines are still drawn.
-        let cut = blocks.drawn(drawn, showsRecents: watcher.showsRecents, arrangement: watcher.arrangement)
+        let cut = blocks.drawn(drawing.lines, showsRecents: watcher.showsRecents, arrangement: watcher.arrangement)
         let (lines, corner, covers) = (cut.lines, blocks.corner, cut.covers)
         let dock = watcher.look(at: now, isNeeded: isNeeded)
         growth = (isGrowing, now)
@@ -191,7 +192,7 @@ final class DockLines {
             hide()
         }
         self.tint(tint, in: dock.shown, away: dock.coming)
-        mark(wantsMarks ? dock.places : nil, away: dock.away)
+        mark(wantsMarks ? dock.places : nil, drawing, away: dock.away)
         let state = "lines=\(lines.count) splits=\(cut.splits) geometry=\(watcher.geometry != nil) shown=\(dock.shown != nil) visible=\(window.isVisible)"
         if state != lastState {
             lastState = state
@@ -245,7 +246,7 @@ final class DockLines {
 
     /// Marks the apps that are open, the way the Dock's own dots do, between each one and the screen's edge.
     /// `away` is how much of the Dock is beyond the screen's edge, from 0 to 1.
-    private func mark(_ geometry: DockGeometry?, away: Double) {
+    private func mark(_ geometry: DockGeometry?, _ drawing: DockDrawing, away: Double) {
         guard let geometry else {
             watcher.follower.drop(marks)
             if marksWindow.isVisible { marksWindow.orderOut(nil) }
@@ -257,8 +258,7 @@ final class DockLines {
             let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !$0.isTerminated }
             open = (Set(apps.compactMap { $0.bundleURL?.standardizedFileURL.path }), now)
         }
-        let style = model.drawn.indicator
-        if style.tint == .category, now - categoryColors.at > 1 { categoryColors = (model.categoryColors, now) }
+        let style = drawing.look.indicator
         let places = geometry.marks(for: geometry.items.filter { open.paths.contains($0.url.standardizedFileURL.path) }, style: style)
         guard let bounds = places.map(\.frame).reduce(nil, { $0?.union($1) ?? $1 }) else {
             watcher.follower.drop(marks)
@@ -283,7 +283,7 @@ final class DockLines {
             case .gray: NSColor(white: 0.5, alpha: 1)
             case .white: .white
             case .black: .black
-            case .category: categoryColors.colors[place.url.standardizedFileURL.path] ?? .white
+            case .category: drawing.colors[place.url.standardizedFileURL.path].flatMap { Self.categoryColors[$0] } ?? .white
             case .custom(let hex): NSColor(hex: hex) ?? .white
             }
             layer.backgroundColor = color.withAlphaComponent(style.opacity).cgColor
@@ -305,7 +305,7 @@ final class DockLines {
     }
 
     /// `away` is how much of the Dock is still beyond the screen's edge, from 0 to 1.
-    private func draw(_ lines: [DockModel.Line], in geometry: DockGeometry, away: Double) {
+    private func draw(_ lines: [DockLine], in geometry: DockGeometry, away: Double) {
         let paths = geometry.items.map(\.url.standardizedFileURL.path)
         let isAcross = geometry.side != .bottom
         let bar = geometry.bar
@@ -367,7 +367,7 @@ final class DockLines {
     }
 
     /// `isAcross` turns the line on its side, for a Dock at the left or right of the screen.
-    private func image(for line: DockModel.Line, side: CGFloat, isAcross: Bool) -> NSImage {
+    private func image(for line: DockLine, side: CGFloat, isAcross: Bool) -> NSImage {
         let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
         let key = "\(line.style.look(for: line.category)) \(side) \(scale) \(isAcross)"
         if let image = images[key] { return image }

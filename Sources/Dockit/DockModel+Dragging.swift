@@ -22,7 +22,7 @@ extension DockModel {
         endRenaming()
         dragOrigin = snapshot
         dragStart = order
-        heldGroups = Set(categories.flatMap { groups(in: $0.id) }.map(\.id))
+        arrangement.heldGroups = Set(categories.flatMap { groups(in: $0.id) }.map(\.id))
         heldCategories = Set(filledCategories.map(\.id))
         status = nil
     }
@@ -43,54 +43,40 @@ extension DockModel {
         case .place(let categoryID, let groupID, let itemID):
             guard dragOrigin != nil else { return }
             if let group = settings.groups.first(where: { $0.id == id }) {
-                place(group, in: categoryID, before: itemID)
+                arrangement.place(group, in: categoryID, before: itemID)
             } else if let tile = tile(id), itemID != id {
-                place(tile, in: categoryID, group: groupID, before: firstTile(of: itemID, besides: [id]))
+                let target = arrangement.firstTile(of: itemID, besides: [id])
+                arrangement.place(tile, in: categoryID, group: groupID, before: target)
             }
         case .merge(let otherID):
             guard dragOrigin != nil, let other = tile(otherID), let tile = tile(id), id != otherID,
                   let category = placement[otherID] else { return }
-            startRenaming(addGroup([other, tile], to: category))
+            startRenaming(arrangement.addGroup([other, tile], to: category))
         case .outside:
-            previewRemoval(tileID: id)
+            arrangement.remove(id)
         }
-    }
-
-    func previewRemoval(tileID: String) {
-        if let tile = tiles.first(where: { $0.id == tileID }) { settings.grouped[tile.key] = nil }
-        tiles.removeAll { $0.id == tileID }
-        placement[tileID] = nil
     }
 
     func previewCategoryOrder(_ ids: [String]) {
         guard dragOrigin != nil else { return }
-        setCategoryOrder(ids)
+        arrangement.setCategoryOrder(ids)
     }
 
     /// Brings the other selected apps to where the dragged one went, around it in the order they had.
     /// A dragged app that stays where it was leaves them alone too.
     private func previewFollowers(_ ids: [String], of leadID: String) {
-        guard let origin = dragOrigin, order != dragStart || settings != origin.settings else { return }
+        guard let origin = dragOrigin, order != dragStart || settings != origin.arrangement.settings else { return }
         let followers = ids.filter { $0 != leadID }.compactMap(tile)
-        guard let lead = tile(leadID), let category = placement[leadID] else {
+        guard placement[leadID] != nil else {
             // Out of the Dock, all of them.
-            for follower in followers { previewRemoval(tileID: follower.id) }
+            for follower in followers { arrangement.remove(follower.id) }
             return
         }
-        let groupID = group(of: lead)?.id
         let start = dragStart.flatMap { $0 }
         let leadIndex = start.firstIndex(of: leadID) ?? 0
         let before = followers.filter { (start.firstIndex(of: $0.id) ?? .max) < leadIndex }
         let after = followers.filter { (start.firstIndex(of: $0.id) ?? .max) >= leadIndex }
-        tiles.removeAll { tile in followers.contains { $0.id == tile.id } }
-        guard let place = tiles.firstIndex(where: { $0.id == leadID }) else { return }
-        tiles.insert(contentsOf: after, at: place + 1)
-        tiles.insert(contentsOf: before, at: place)
-        for follower in followers {
-            placement[follower.id] = category
-            settings.grouped[follower.key] = groupID
-        }
-        gatherGroups()
+        arrangement.gather(before, after, around: leadID)
     }
 
     /// Keeps the previewed arrangement as one undoable step. The other selected apps, `followers`, first go
@@ -99,23 +85,23 @@ extension DockModel {
         if let leadID, !followers.isEmpty { previewFollowers(followers, of: leadID) }
         guard let origin = dragOrigin else { return }
         dragOrigin = nil
-        guard order != dragStart || settings != origin.settings else { return }
-        let name = if settings.groups.count > origin.settings.groups.count {
+        guard order != dragStart || settings != origin.arrangement.settings else { return }
+        let name = if settings.groups.count > origin.arrangement.settings.groups.count {
             localized("建立子群組")
-        } else if settings.groups != origin.settings.groups {
+        } else if settings.groups != origin.arrangement.settings.groups {
             localized("移動子群組")
-        } else if settings.categories != origin.settings.categories {
+        } else if settings.categories != origin.arrangement.settings.categories {
             localized("移動類別")
         } else {
             localized("移動 app")
         }
         // Also pin the apps of new groups, so that automatic rules never take them out.
         let moved = tiles.filter { tile in
-            placement[tile.id] != origin.placement[tile.id]
-                || settings.grouped[tile.key].map { $0 != origin.settings.grouped[tile.key] } ?? false
+            placement[tile.id] != origin.arrangement.placement[tile.id]
+                || settings.grouped[tile.key].map { $0 != origin.arrangement.settings.grouped[tile.key] } ?? false
         }
         recordUndo(name, from: origin)
-        for tile in moved { settings.assignments[tile.key] = placement[tile.id] }
+        for tile in moved { arrangement.pin(tile) }
         save()
     }
 
@@ -128,6 +114,6 @@ extension DockModel {
     func releaseBoard() {
         guard dragOrigin == nil else { return }
         heldCategories = nil
-        heldGroups = []
+        arrangement.heldGroups = []
     }
 }

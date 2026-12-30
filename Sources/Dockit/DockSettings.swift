@@ -56,9 +56,9 @@ struct DockSettings: View {
                     note(localized("按「套用」後生效。這些和系統設定裡的是同一個，在那裡改了這裡也會跟著。子群組的彈出視窗會跟著圓點的設定。"))
                     Spacer()
                     Button("系統預設") {
-                        model.setTiming(DockTiming(
-                            hides: model.timing.hides, showsIndicators: model.timing.showsIndicators, side: model.timing.side
-                        ))
+                        var standard = model.timing
+                        (standard.delay, standard.duration) = (nil, nil)
+                        model.setTiming(standard)
                     }
                     .controlSize(.small)
                     .disabled(model.timing.delay == nil && model.timing.duration == nil)
@@ -71,7 +71,7 @@ struct DockSettings: View {
 
     private var style: IndicatorStyle { model.settings.indicator }
 
-    /// What this app's own marks look like. None of it touches the Dock, so it shows at once.
+    /// What this app's own marks look like. None of it touches the Dock itself.
     private var indicator: some View {
         Section {
             Picker("形狀", selection: Binding { style.shape } set: { change(\.shape, $0) }) {

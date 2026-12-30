@@ -16,7 +16,7 @@ struct SeparatorSettings: View {
     /// Thin lines are not drawn in a Dock in blocks, so there is nothing to choose for them.
     private var showsLines: Bool {
         // In a Dock in blocks the gap in front of the running apps is where it is cut, and has no line.
-        usesWideLines || BlockLook(model.settings, isAllowed: maySplit).drawsRunningLine
+        usesWideLines || BlockLook(model.settings.look, isAllowed: maySplit).drawsRunningLine
             || model.settings.currentSpacer.kind == .line || separated.contains { model.separator(before: $0.id).kind == .line }
     }
     private var usesWideLines: Bool {
@@ -157,7 +157,7 @@ struct SeparatorSettings: View {
         Section {
             LabeledContent {
                 slider(
-                    localized("區塊留白"), Binding { model.settings.blockPadding } set: { model.setBlockPadding($0) },
+                    localized("區塊留白"), Binding { model.settings.blockPadding } set: { model.setBlockPadding($0, recordsUndo: false) },
                     in: DockLook.blockPaddings, from: localized("窄"), to: localized("寬")
                 )
             } label: {
@@ -166,7 +166,7 @@ struct SeparatorSettings: View {
             }
             LabeledContent {
                 slider(
-                    localized("圓角"), Binding { model.settings.blockCorner } set: { model.setBlockCorner($0) },
+                    localized("圓角"), Binding { model.settings.blockCorner } set: { model.setBlockCorner($0, recordsUndo: false) },
                     in: DockLook.blockCorners, from: localized("無"), to: localized("最圓")
                 )
             } label: {
@@ -195,6 +195,8 @@ struct SeparatorSettings: View {
             Text(least).font(.caption).foregroundStyle(.secondary)
         } maximumValueLabel: {
             Text(most).font(.caption).foregroundStyle(.secondary)
+        } onEditingChanged: { isEditing in
+            if isEditing { model.recordUndo(name) }
         }
         .labelsHidden()
         .frame(width: settingsControlWidth)

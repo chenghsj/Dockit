@@ -56,21 +56,21 @@ public struct Storage {
 
     /// The settings the Dock was last arranged with, for what this app draws on top of it: that is nowhere
     /// in the Dock itself, and changes only with "apply". Nil before it was ever kept.
-    public func loadDrawn() -> SorterSettings? {
+    func loadDrawn() -> SorterSettings? {
         (try? Data(contentsOf: drawnURL)).flatMap { try? JSONDecoder().decode(SorterSettings.self, from: $0) }
     }
 
-    public func saveDrawn(_ settings: SorterSettings) {
+    func saveDrawn(_ settings: SorterSettings) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? JSONEncoder().encode(settings).write(to: drawnURL, options: .atomic)
     }
 
-    public func loadApplied() -> SorterSettings? {
+    func loadApplied() -> SorterSettings? {
         (try? Data(contentsOf: appliedURL)).flatMap { try? JSONDecoder().decode(SorterSettings.self, from: $0) }
     }
 
     /// Nil when the Dock is no longer one that was arranged here.
-    public func saveApplied(_ settings: SorterSettings?) {
+    func saveApplied(_ settings: SorterSettings?) {
         guard let settings else {
             try? FileManager.default.removeItem(at: appliedURL)
             return
@@ -79,27 +79,43 @@ public struct Storage {
         try? JSONEncoder().encode(settings).write(to: appliedURL, options: .atomic)
     }
 
-    /// The apps of an arrangement that waits to be applied, in their order, and the Dock it was made for.
-    /// Nil removes it. Settings are saved as they change, but the order of the apps is nowhere else.
-    public func savePending(_ apps: [[String: Any]]?, for dock: [String]) {
-        guard let apps else {
+    /// Of an arrangement that waits to be applied, what the settings do not hold: those are saved as they change.
+    struct Pending {
+        /// The apps in their order, and the signature of the Dock they were arranged for.
+        let apps: [[String: Any]]
+        let dock: [String]
+        /// How the Dock is to hide and where, and how it was then. Nil from earlier versions.
+        var timing: (chosen: DockTiming, dock: DockTiming)?
+    }
+
+    /// Nil removes it.
+    func savePending(_ pending: Pending?) {
+        guard let pending else {
             try? FileManager.default.removeItem(at: pendingURL)
             return
         }
-        let values: [String: Any] = ["apps": apps, "dock": dock]
+        var values: [String: Any] = ["apps": pending.apps, "dock": pending.dock]
+        if let timing = pending.timing {
+            values["timing"] = try? PropertyListEncoder().encode(timing.chosen)
+            values["dockTiming"] = try? PropertyListEncoder().encode(timing.dock)
+        }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
             .write(to: pendingURL, options: .atomic)
     }
 
-    public func loadPending() -> (apps: [[String: Any]], dock: [String])? {
+    func loadPending() -> Pending? {
         guard let data = try? Data(contentsOf: pendingURL),
               let values = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               let apps = values["apps"] as? [[String: Any]], let dock = values["dock"] as? [String] else { return nil }
-        return (apps, dock)
+        func timing(_ key: String) -> DockTiming? {
+            (values[key] as? Data).flatMap { try? PropertyListDecoder().decode(DockTiming.self, from: $0) }
+        }
+        let pair = timing("timing").flatMap { chosen in timing("dockTiming").map { (chosen: chosen, dock: $0) } }
+        return Pending(apps: apps, dock: dock, timing: pair)
     }
 
-    // The two records of `DockWriter`, which is the only one to use them.
+    // Those above are for `AppliedDock`, and the two below for `DockWriter`. No one else uses them.
 
     private var plainURL: URL { directory.appending(path: "plain-dock.plist") }
     /// The signature of the Dock as the last "apply" left it.

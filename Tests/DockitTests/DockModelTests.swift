@@ -103,14 +103,14 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         // for "apply" like the rest, and a slider that moves it is one step to take back.
         model.setSpacer(Separator(.line, halves: 2))
         await model.apply()
-        #expect(!model.hasChanges && model.lines.allSatisfy { $0.position == 0.5 } && !model.lines.isEmpty)
+        #expect(!model.hasChanges && model.applied.drawing.lines.allSatisfy { $0.position == 0.5 } && !model.applied.drawing.lines.isEmpty)
         undo.removeAllActions()
         model.recordSeparatorChange()
         for position in [0.4, 0.3, 0.2] {
             model.setSpacer(Separator(.line, halves: 2, position: position), recordsUndo: false)
         }
-        #expect(model.hasChanges && !model.changesDock && model.changeCount == 1 && model.settings.spacer.position == 0.2)
-        #expect(model.lines.allSatisfy { $0.position == 0.5 })
+        #expect(model.hasChanges && !model.changes.changesDock && model.changeCount == 1 && model.settings.spacer.position == 0.2)
+        #expect(model.applied.drawing.lines.allSatisfy { $0.position == 0.5 })
         undo.undo()
         #expect(model.settings.spacer == Separator(.line, halves: 2) && !model.hasChanges)
         // Another kind in the same place is as wide, where it has a choice.
@@ -232,11 +232,11 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
     }
 
     @Test func differencesCountEachPlaceOnce() {
-        #expect(DockModel.differences(["a", "b", "c"], ["a", "b", "c"]) == 0)
-        #expect(DockModel.differences(["a", "b", "c"], ["b", "a", "c"]) == 1)
-        #expect(DockModel.differences(["a", "b", "c"], ["a", "b", "c", "d"]) == 1)
-        #expect(DockModel.differences(["a", "b", "c"], ["a", "c"]) == 1)
-        #expect(DockModel.differences([], ["a", "b"]) == 2)
+        #expect(AppliedDock.differences(["a", "b", "c"], ["a", "b", "c"]) == 0)
+        #expect(AppliedDock.differences(["a", "b", "c"], ["b", "a", "c"]) == 1)
+        #expect(AppliedDock.differences(["a", "b", "c"], ["a", "b", "c", "d"]) == 1)
+        #expect(AppliedDock.differences(["a", "b", "c"], ["a", "c"]) == 1)
+        #expect(AppliedDock.differences([], ["a", "b"]) == 2)
     }
 
     @Test func appliesThenRestores() async throws {
@@ -598,8 +598,8 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
             + ["spacer:spacer-tile"])
         #expect(!model.hasChanges)
         // The categories are still told apart in a Dock with such gaps.
-        model.reload(force: true)
-        #expect(!model.hasChanges && model.blocks.map { $0.map(\.id) } == [["browser"], ["communication"], ["development", "entertainment"]])
+        let again = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory))
+        #expect(!again.hasChanges && again.blocks.map { $0.map(\.id) } == [["browser"], ["communication"], ["development", "entertainment"]])
         // A width waits for "apply", and can be taken back.
         undo.removeAllActions()
         model.setSeparator(.small, before: "communication")
@@ -616,7 +616,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         model.setBlockPadding(2)
         model.setBlockCorner(-1)
         #expect(model.settings.blockPadding == 1 && model.settings.blockCorner == 0)
-        #expect(model.hasChanges && !model.changesDock && model.changeCount == 1 && model.drawn.blockPadding != 1)
+        #expect(model.hasChanges && !model.changes.changesDock && model.changeCount == 1 && model.applied.settings.blockPadding != 1)
         model.setBlockCorner(1)
         #expect(model.settings.blockCorner == 0.5 && SorterSettings().blockCorner == DockLook.dockCorner)
         // Back to how the blocks are to begin with, which can be taken back in one step.
@@ -637,15 +637,15 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         await model.apply()
         model.setDockTint(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 0.4))
         // Chosen, and shown in the window, but not behind the Dock yet.
-        #expect(model.dockTint != nil && model.drawnTint == nil)
-        #expect(model.hasChanges && !model.changesDock && model.changeCount == 1)
+        #expect(model.dockTint != nil && model.applied.drawing.look.tint == nil)
+        #expect(model.hasChanges && !model.changes.changesDock && model.changeCount == 1)
         // The Dock itself stays as it is, so there is nothing to take back afterwards.
         await model.apply()
-        #expect(!model.hasChanges && model.drawnTint == model.dockTint && model.revertible == nil)
+        #expect(!model.hasChanges && model.applied.drawing.look.tint == model.dockTint && model.revertible == nil)
         // It is still there after the app has been opened again, and so is a choice that waits.
         model.setDockTint(nil)
         let again = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory), appFolders: [])
-        #expect(again.drawnTint != nil && again.dockTint == nil && again.hasChanges)
+        #expect(again.applied.drawing.look.tint != nil && again.dockTint == nil && again.hasChanges)
         again.discardChanges()
         #expect(again.dockTint != nil && !again.hasChanges)
     }
@@ -660,13 +660,13 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         // as it is. It is in blocks only once that is applied all the same, like the gaps that go with it,
         // and until then has the lines of a Dock in one piece.
         model.setSplitsDock(true)
-        #expect(model.hasChanges && model.changeCount == 1 && !model.changesDock && !model.appliedSplits)
-        #expect(model.lines.map(\.category.id) == ["communication"])
+        #expect(model.hasChanges && model.changeCount == 1 && !model.changes.changesDock && !model.applied.settings.splitsDock)
+        #expect(model.applied.drawing.lines.map(\.category.id) == ["communication"])
         await model.apply()
-        #expect(!model.hasChanges && model.appliedSplits && model.lines.isEmpty)
+        #expect(!model.hasChanges && model.applied.settings.splitsDock && model.applied.drawing.lines.isEmpty)
         #expect(try fixture.dock == dock && model.status == .success("已套用到 Dock。"))
         // That outlasts quitting, and so does a choice that still waits.
-        #expect(DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory)).appliedSplits)
+        #expect(DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory)).applied.settings.splitsDock)
         // What is chosen for a Dock in blocks leaves a Dock in one piece as it is.
         model.setSpacer(.regular)
         #expect(model.hasChanges && model.settings.spacer == .line && model.settings.blockSpacer == .regular)
@@ -677,9 +677,9 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         let undo = UndoManager()
         model.undoManager = undo
         model.setSplitsDock(false)
-        #expect(model.hasChanges && model.appliedSplits && model.settings.spacer == .line)
+        #expect(model.hasChanges && model.applied.settings.splitsDock && model.settings.spacer == .line)
         let waiting = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory))
-        #expect(waiting.appliedSplits && !waiting.settings.splitsDock && waiting.hasChanges)
+        #expect(waiting.applied.settings.splitsDock && !waiting.settings.splitsDock && waiting.hasChanges)
         model.discardChanges()
         #expect(model.settings.splitsDock && !model.hasChanges)
         model.setSplitsDock(false)
@@ -687,7 +687,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(model.settings.splitsDock && !model.hasChanges)
         model.setSplitsDock(false)
         await model.apply()
-        #expect(!model.hasChanges && !model.appliedSplits && model.lines.map(\.category.id) == ["communication"])
+        #expect(!model.hasChanges && !model.applied.settings.splitsDock && model.applied.drawing.lines.map(\.category.id) == ["communication"])
     }
 
     @Test func marksOfItsOwnForOpenAppsWaitToBeApplied() async throws {
@@ -697,10 +697,10 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         let undo = UndoManager()
         model.undoManager = undo
         await model.apply()
-        #expect(model.marks == .system && !model.drawsMarks)
+        #expect(model.marks == .system && !model.applied.drawsMarks)
         // The Dock's own dots are turned off for them, which waits for "apply", and so do the marks.
         model.setMarks(.own)
-        #expect(model.hasChanges && model.changeCount == 1 && model.timing.showsIndicators == false && !model.drawsMarks)
+        #expect(model.hasChanges && model.changeCount == 1 && model.timing.showsIndicators == false && !model.applied.drawsMarks)
         // What they look like is no change to the Dock, and can be taken back.
         var style = model.settings.indicator
         style.shape = .bar
@@ -712,24 +712,24 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(model.settings.indicator.shape == .dot && model.marks == .own)
         model.setIndicator(style)
         await model.apply()
-        #expect(!model.hasChanges && model.drawsMarks && model.appliedIndicators)
+        #expect(!model.hasChanges && model.applied.drawsMarks && model.applied.settings.indicator.isOwn)
         #expect(try fixture.preferences.read().timing?.showsIndicators == false)
         // No marks at all leaves the Dock as it is, and waits all the same.
         model.setMarks(.none)
-        #expect(model.hasChanges && model.changeCount == 1 && !model.changesDock && model.drawsMarks)
+        #expect(model.hasChanges && model.changeCount == 1 && !model.changes.changesDock && model.applied.drawsMarks)
         // What they look like waits too, and giving up goes back to how they look in the Dock.
         style.size = 6
         model.setIndicator(style)
-        #expect(model.drawn.indicator.size == 4 && model.drawn.indicator.shape == .bar)
+        #expect(model.applied.settings.indicator.size == 4 && model.applied.settings.indicator.shape == .bar)
         model.discardChanges()
         #expect(model.marks == .own && !model.hasChanges && model.settings.indicator.size == 4)
         // Back to the Dock's own dots.
         model.setMarks(.system)
-        #expect(model.hasChanges && model.drawsMarks)
+        #expect(model.hasChanges && model.applied.drawsMarks)
         await model.apply()
-        #expect(!model.hasChanges && !model.drawsMarks && model.marks == .system)
+        #expect(!model.hasChanges && !model.applied.drawsMarks && model.marks == .system)
         #expect(try fixture.preferences.read().timing?.showsIndicators == true)
-        #expect(!DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory)).appliedIndicators)
+        #expect(!DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory)).applied.settings.indicator.isOwn)
     }
 
     @Test func theFinderCanBeSetApart() async throws {
@@ -746,12 +746,12 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
             "spacer:spacer-tile", "app:com.apple.Safari", "app:com.google.Chrome", "spacer:small-spacer-tile", "app:com.apple.mail",
         ])
         // The gap at the start opens no category of its own, and the thin line between the two is within a block.
-        model.reload(force: true)
-        #expect(!model.hasChanges && model.blocks.map { $0.map(\.id) } == [["browser", "communication"]])
+        let again = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory))
+        #expect(!again.hasChanges && again.blocks.map { $0.map(\.id) } == [["browser", "communication"]])
         // A thin line there is drawn in front of the first app.
         model.setSeparator(.line, before: "browser")
         await model.apply()
-        #expect(model.lines.map(\.category.id) == ["browser", "communication"])
+        #expect(model.applied.drawing.lines.map(\.category.id) == ["browser", "communication"])
         // The place stays after the Finder when another category comes first.
         model.setSpacer(.small)
         #expect(model.separator(before: "browser") == .line && model.separator(before: "communication") == .small)
@@ -893,8 +893,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(dock.count == 3 && dock[0] == "app:com.microsoft.edgemac" && dock[2] == "app:com.apple.Safari")
         #expect(dock[1].hasPrefix("group:"))
         // Read back from the Dock, the group is still in the middle. Its first app can leave without moving it.
-        model.reload(force: true)
-        #expect(model.items(in: "browser").map(\.id) == ["com.microsoft.edgemac", group.id, "com.apple.Safari"])
+        #expect(DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory)).items(in: "browser").map(\.id) == ["com.microsoft.edgemac", group.id, "com.apple.Safari"])
         model.move(tileID: "com.google.Chrome", to: "browser")
         #expect(model.items(in: "browser").map(\.id) == ["com.microsoft.edgemac", group.id, "com.apple.Safari", "com.google.Chrome"])
         model.beginDrag()
@@ -984,7 +983,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         defer { fixture.tearDown() }
         let model = fixture.model
         await model.apply()
-        #expect(!model.hasChanges && model.lines.count == 1)
+        #expect(!model.hasChanges && model.applied.drawing.lines.count == 1)
         model.setSeparatesRunning(true)
         #expect(model.hasChanges)
         await model.apply()
@@ -994,15 +993,15 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
             "spacer:small-spacer-tile",
         ])
         #expect(!model.hasChanges)
-        #expect(model.lines.map(\.url?.lastPathComponent) == ["Mail.app", nil])
+        #expect(model.applied.drawing.lines.map(\.url?.lastPathComponent) == ["Mail.app", nil])
         let again = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory), appFolders: [])
         #expect(again.settings.separatesRunning && !again.hasChanges)
         #expect(again.tiles.map(\.id) == model.tiles.map(\.id))
         model.undoManager = UndoManager()
         model.setSeparatesRunning(false)
-        #expect(model.hasChanges && model.lines.count == 2)
+        #expect(model.hasChanges && model.applied.drawing.lines.count == 2)
         await model.apply()
-        #expect(!model.hasChanges && model.lines.count == 1)
+        #expect(!model.hasChanges && model.applied.drawing.lines.count == 1)
     }
 
     @Test func aDockWithSuggestedAndRecentAppsHasItsOwnLineInFrontOfThem() async throws {
@@ -1017,22 +1016,22 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         // for a Dock in one piece. The gap is one too many, and waits to be taken out.
         CFPreferencesSetAppValue(DockPreferences.recents as CFString, kCFBooleanTrue, fixture.preferences.domain as CFString)
         model.reload()
-        #expect(model.dockShowsRecents && model.trailingGapHalves == 0 && model.hasChanges && model.changesDock)
+        #expect(model.applied.showsRecents && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 0 && model.hasChanges && model.changes.changesDock)
         await model.apply()
         #expect(try fixture.dock == apart)
         #expect(!model.hasChanges && model.settings.separatesRunning)
         // In blocks the line's own place is cut along with the gap, and is about half an item wide:
         // the gap is that much narrower, and gone where a small one is all there would be.
         model.setSplitsDock(true)
-        #expect(model.runningGapHalves == 1 && model.trailingGapHalves == 0)
+        #expect(model.runningGapHalves == 1 && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 0)
         model.setSpacer(.regular)
-        #expect(model.runningGapHalves == 2 && model.trailingGapHalves == 1)
+        #expect(model.runningGapHalves == 2 && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 1)
         await model.apply()
         #expect(try fixture.dock.last == "spacer:small-spacer-tile" && fixture.dock.filter { $0.hasPrefix("spacer:") }.count == 2)
         // Turned off again, the gap is all there is.
         CFPreferencesSetAppValue(DockPreferences.recents as CFString, kCFBooleanFalse, fixture.preferences.domain as CFString)
         model.reload()
-        #expect(!model.dockShowsRecents && model.trailingGapHalves == 2 && model.hasChanges)
+        #expect(!model.applied.showsRecents && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 2 && model.hasChanges)
     }
 
     @Test func thinLinesAreSmallGapsInTheDock() async throws {
@@ -1045,17 +1044,17 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
             "app:com.apple.Safari", "app:com.google.Chrome", "spacer:small-spacer-tile", "app:com.apple.mail",
             "spacer:small-spacer-tile", "app:com.apple.TV",
         ])
-        #expect(model.lines.map(\.url?.lastPathComponent) == ["Mail.app", "TV.app"])
+        #expect(model.applied.drawing.lines.map(\.url?.lastPathComponent) == ["Mail.app", "TV.app"])
         model.setSeparator(.small, before: "communication")
-        #expect(model.hasChanges && !model.changesDock, "Only the drawing differs, which waits all the same")
-        #expect(model.lines.count == 2)
+        #expect(model.hasChanges && !model.changes.changesDock, "Only the drawing differs, which waits all the same")
+        #expect(model.applied.drawing.lines.count == 2)
         await model.apply()
-        #expect(!model.hasChanges && model.lines.map(\.category.id) == ["entertainment"])
+        #expect(!model.hasChanges && model.applied.drawing.lines.map(\.category.id) == ["entertainment"])
         model.createGroup(with: "com.apple.TV")
-        #expect(model.lines.first?.url?.lastPathComponent == "子群組.app")
+        #expect(model.applied.drawing.lines.first?.url?.lastPathComponent == "TV.app", "The Dock has no group yet")
         model.beginDrag()
-        model.previewRemoval(tileID: "com.apple.TV")
-        #expect(model.lines.count == 1, "The Dock stays the same during a drag")
+        model.preview("com.apple.TV", .outside)
+        #expect(model.applied.drawing.lines.count == 1, "The Dock stays the same during a drag")
         model.cancelDrag()
     }
 
