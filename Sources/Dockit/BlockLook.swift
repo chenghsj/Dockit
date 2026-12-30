@@ -11,20 +11,29 @@ struct BlockLook: Equatable {
     let corner: Double
     /// How far a block reaches beyond its items where the Dock is cut, as a share of a small gap.
     let padding: Double
-    private let separatesRunning: Bool
+    /// What goes in front of the apps that are open without a place of their own.
+    private let running: Separator.Kind
+    /// Whether the Dock is cut at its own line in front of the folders and the Trash. A line of the Dock's
+    /// own with a gap next to it is under that cut whatever is chosen here: see `DockGeometry.ends`.
+    let cutsAtFolders: Bool
+    /// Whether the Dock was to be in blocks and may not be, for want of the permission.
+    private let isHeldBack: Bool
 
     init(_ settings: SorterSettings, isAllowed: Bool) {
         isOn = settings.splitsDock && isAllowed
         corner = settings.blockCorner
         padding = settings.blockPadding
-        separatesRunning = settings.separatesRunning
+        running = settings.runningSeparator.kind
+        cutsAtFolders = isOn && settings.cutsAtFolders
+        isHeldBack = settings.splitsDock && !isAllowed
     }
 
-    /// The gap in front of the running apps sets them apart, with all that follows them: it is one more
+    /// The gap in front of the running apps sets them apart, in a block of their own: it is one more
     /// place where a Dock in blocks is cut, and so has no line.
-    var cutsAtRunning: Bool { isOn && separatesRunning }
-    /// Whether a line goes in front of the running apps instead.
-    var drawsRunningLine: Bool { separatesRunning && !isOn }
+    var cutsAtRunning: Bool { isOn && running == .gap }
+    /// Whether a line goes in front of the running apps, in a gap that is left whole: where that was chosen,
+    /// and in the gap of a Dock that may not be in blocks, which would set nothing apart without it.
+    var drawsRunningLine: Bool { running == .line || running == .gap && isHeldBack }
 
     /// A block has no line at its edge, as the corners that the cover makes have none. Items that grow
     /// under the pointer reach across that edge: the cover is cut to them, see `DockGeometry.grown`.
@@ -42,7 +51,8 @@ struct BlockLook: Equatable {
         /// With suggested and recent apps the Dock has a line of its own where those begin, which is cut too
         /// when the apps without a place are set apart: see `DockModel.trailingGapHalves`.
         let cutsRecents: Bool
-        /// Whether the Dock is in more than one piece.
+        /// Whether the Dock is cut among its apps. In front of the folders and the Trash it always is: see
+        /// `DockGeometry.spaces`.
         let splits: Bool
         /// Whether anything of the Dock is covered.
         let covers: Bool
@@ -53,13 +63,13 @@ struct BlockLook: Equatable {
     }
 
     /// Only a Dock with gaps can be in blocks. A gap with a thin line in it is left whole, within a block.
-    /// The gap in front of the running apps sets them apart, and so has no line.
+    /// A gap in front of the running apps sets them apart, and so has no line.
     /// `arrangement` is what the Dock is made of, as `DockLayout.signature` gives it.
     func drawn(_ lines: [DockModel.Line], showsRecents: Bool, arrangement: [String]) -> Drawn {
         let cutsRecents = cutsAtRunning && showsRecents
         let splits = isOn
             && (cutsRecents || arrangement.contains { $0.hasPrefix("spacer:") && $0.hasSuffix("spacer-tile") })
-        let lines = splits ? lines.filter { $0.url != nil } : lines
+        let lines = lines.filter { $0.url != nil || drawsRunningLine }
         return Drawn(
             cutsRecents: cutsRecents, splits: splits, covers: splits || roundsEnds || trimsEdge,
             lines: lines, whole: splits ? lines.compactMap(\.url) : []

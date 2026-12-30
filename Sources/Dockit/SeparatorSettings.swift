@@ -72,20 +72,25 @@ struct SeparatorSettings: View {
                 SeparatorFit(model: model, separator: model.settings.currentSpacer) { model.setSpacer($0, recordsUndo: $1) }
                 if !separated.isEmpty {
                     LabeledContent {
-                        Button("全部跟隨整體") { model.resetSeparators() }.disabled(model.settings.currentSeparators.isEmpty)
+                        Button("全部跟隨整體") { model.resetSeparators() }.disabled(!model.hasOwnSeparators)
                     } label: {
                         Text("個別的地方")
                         Text("要讓某一處不一樣，在上面的預覽點那一處。Finder 後面也可以點，那裡原本什麼都不放。")
                     }
                 }
-                Toggle(isOn: Binding { model.settings.separatesRunning } set: { model.setSeparatesRunning($0) }) {
-                    // No line is drawn there in a Dock in blocks: that gap is one more place where the Dock is cut.
-                    if model.settings.splitsDock {
-                        Text("在沒有固定的執行中 app 前面斷開")
-                        Text("開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。斷開後它們和後面的項目自成一塊")
-                    } else {
-                        Text("在沒有固定的執行中 app 前面加細線")
-                        Text("開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。這條線把它們和固定的 app 分開")
+                LabeledContent {
+                    EndSeparatorPicker(model: model, place: .running)
+                } label: {
+                    Text(EndPlace.running.name)
+                    Text("開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。")
+                }
+                // In one piece the Dock has its own line there, and that is all.
+                if model.settings.splitsDock {
+                    LabeledContent {
+                        EndSeparatorPicker(model: model, place: .folders)
+                    } label: {
+                        Text(EndPlace.folders.name)
+                        Text("細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。")
                     }
                 }
             }
@@ -302,6 +307,27 @@ struct SeparatorPicker: View {
             // Both places this is in are popovers.
             SeparatorFit(model: model, separator: own, isNarrow: true) { model.setSeparator($0, before: category.id, recordsUndo: $1) }
         }
+    }
+}
+
+/// What goes in one of the two places after the last app.
+struct EndSeparatorPicker: View {
+    let model: DockModel
+    let place: EndPlace
+    /// All choices in a list, as in the preview's popover. Else side by side.
+    var isList = false
+
+    var body: some View {
+        let kinds = place == .running ? model.runningSeparatorKinds : model.foldersSeparatorKinds
+        let picker = Picker(place.name, selection: Binding {
+            place == .running ? model.settings.runningSeparator.kind : model.foldersSeparatorKind
+        } set: { kind in
+            if place == .running { model.setRunningSeparator(kind) } else { model.setFoldersSeparator(kind) }
+        }) {
+            ForEach(kinds, id: \.self) { Text($0.name).tag($0) }
+        }
+        .labelsHidden()
+        if isList { picker.pickerStyle(.radioGroup) } else { picker.pickerStyle(.segmented).fixedSize() }
     }
 }
 

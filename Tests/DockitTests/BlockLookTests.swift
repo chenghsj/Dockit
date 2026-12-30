@@ -48,6 +48,37 @@ import Testing
         #expect(!self.look().cutsAtRunning && !self.look().drawsRunningLine)
     }
 
+    @Test func theTwoPlacesAfterTheLastAppAreAsChosen() {
+        var settings = SorterSettings()
+        settings.splitsDock = true
+        // Unless chosen, the running apps are not set apart, and the folders and the Trash are a block of their own.
+        #expect(settings.runningSeparator == .none && settings.cutsAtFolders)
+        #expect(!BlockLook(settings, isAllowed: true).cutsAtRunning && BlockLook(settings, isAllowed: true).cutsAtFolders)
+        // Set apart, by a gap as wide as those between the other blocks.
+        settings.separatesRunning = true
+        settings.blockSpacer = .regular
+        #expect(settings.runningSeparator == Separator(.gap, halves: 2))
+        // A thin line there leaves them in the block before them, and is drawn in its gap, which is left whole.
+        settings.blockSeparators[SorterSettings.beforeRunning] = .line
+        let line = BlockLook(settings, isAllowed: true)
+        #expect(settings.runningSeparator == .line && !line.cutsAtRunning && line.drawsRunningLine)
+        #expect(line.drawn(lines, showsRecents: true, arrangement: gaps).lines.count == 2)
+        #expect(!line.drawn(lines, showsRecents: true, arrangement: gaps).cutsRecents)
+        // A line in front of the folders is the Dock's own, which is then not cut there.
+        settings.blockSeparators[SorterSettings.beforeFolders] = .line
+        #expect(!settings.cutsAtFolders && !BlockLook(settings, isAllowed: true).cutsAtFolders)
+        // A Dock in one piece has its own places, and is cut nowhere.
+        settings.splitsDock = false
+        #expect(settings.runningSeparator == .line && !settings.cutsAtFolders)
+        settings.separators[SorterSettings.beforeRunning] = .small
+        let plain = BlockLook(settings, isAllowed: true)
+        #expect(settings.runningSeparator == .small && !plain.drawsRunningLine && !plain.cutsAtRunning)
+        // Without the permission a Dock that was to be in blocks has a line in the gap, which sets nothing apart alone.
+        settings.splitsDock = true
+        settings.blockSeparators = [:]
+        #expect(BlockLook(settings, isAllowed: false).drawsRunningLine && !BlockLook(settings, isAllowed: false).cutsAtFolders)
+    }
+
     @Test func aGapWithAThinLineInItIsLeftWhole() {
         let drawn = look().drawn(lines, showsRecents: false, arrangement: gaps)
         #expect(drawn.whole == [mail])
@@ -58,8 +89,9 @@ import Testing
         let dividers = ["app:a", "spacer:local.docksorter.divider.thin.0", "group:local.docksorter.group.x", "app:b"]
         let drawn = look(separatesRunning: true).drawn(lines, showsRecents: false, arrangement: dividers)
         #expect(!drawn.splits && !drawn.cutsRecents)
-        // In one piece every line is drawn, and none has a gap to be left whole in.
-        #expect(drawn.lines.count == 2 && drawn.whole.isEmpty)
+        // In one piece none of the lines has a gap to be left whole in. The one in front of the running apps
+        // is not drawn: a gap goes there in a Dock in blocks, unless a line is chosen.
+        #expect(drawn.lines.map(\.url) == [mail] && drawn.whole.isEmpty)
         // Its edge is covered all the same.
         #expect(drawn.covers)
         #expect(look().drawn([], showsRecents: false, arrangement: ["app:a", "spacer:spacer-tile"]).splits)

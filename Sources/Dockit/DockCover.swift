@@ -33,22 +33,39 @@ extension DockGeometry {
     /// with less, they would look like one.
     static let leastCut: CGFloat = 4
 
+    /// How much further a block reaches beyond the place of the item that ends or begins at `edge` along the
+    /// Dock, for that item's picture: see `bulges`.
+    private func bulge(at edge: CGFloat, within reach: CGFloat = 0.5) -> CGFloat {
+        bulges.first { abs(span($0.frame).start - edge) < reach || abs(span($0.frame).end - edge) < reach }?.amount ?? 0
+    }
+
     /// Where the Dock is cut into blocks: its gaps, less the room that the blocks on both sides take
-    /// beyond their items. They take less of a gap that is too narrow for all of it, and a gap that is
-    /// narrower than the least to leave open is no cut.
-    func cuts(inset: CGFloat) -> [CGRect] {
+    /// beyond their items, which is `inset` beyond an app's place. They take less of a gap that is too narrow
+    /// for all of it, and a gap that is narrower than the least to leave open is no cut.
+    func cuts(inset: CGFloat) -> [CGRect] { parts(inset: inset).map(\.cut) }
+
+    /// The cuts along the Dock, each with what the block in front of it and the one after it would take of
+    /// the gap and could not: for the room in the gap, or for a line of the Dock's own in it.
+    private func parts(inset: CGFloat) -> [(cut: CGRect, lackBefore: CGFloat, lackAfter: CGFloat)] {
         spaces.compactMap { space in
             let (start, end) = span(space)
-            let taken = min(inset, (end - start - Self.leastCut) / 2)
-            guard taken >= 0 else { return nil }
-            var (from, to) = (start + taken, end - taken)
+            let room = end - start - Self.leastCut
+            guard room >= 0 else { return nil }
+            let wanted = (before: inset + bulge(at: start), after: inset + bulge(at: end))
+            var (before, after) = wanted
+            if before + after > room {
+                // Both give way, by as large a share of what they would take.
+                let share = room / (before + after)
+                (before, after) = (before * share, after * share)
+            }
+            var (from, to) = (start + before, end - after)
             // A line of the Dock's own in this gap is under the cut, wherever in the gap it is.
             for line in ownLines.map(span) where line.start >= start - 0.5 && line.end <= end + 0.5 {
                 (from, to) = (min(from, line.start), max(to, line.end))
             }
-            return placed(space, from: from, to: to)
+            return (placed(space, from: from, to: to), max(wanted.before - (from - start), 0), max(wanted.after - (end - to), 0))
         }
-        .sorted { span($0).start < span($1).start }
+        .sorted { span($0.cut).start < span($1.cut).start }
     }
 
     /// From the screen's edge to `margin` beyond the bar, where its shadow is, from `start` to `end` along the Dock.
@@ -191,15 +208,26 @@ extension DockGeometry {
     ) -> CGPath {
         let mends = mends && trim > 0
         let slack = mends ? slack : 0
-        let cuts = cuts(inset: inset)
+        let parts = parts(inset: inset)
+        let cuts = parts.map(\.cut)
         // Where each block begins and ends along the Dock.
         let ends = [span(bar).start] + cuts.flatMap { [span($0).start, span($0).end] } + [span(bar).end]
         // The two ends of the Dock have the line as well. The other ends of the blocks are made by the cover.
-        func reach(of block: Int, by amount: CGFloat) -> (start: CGFloat, end: CGFloat) {
-            (ends[2 * block] + (block == 0 ? amount : 0), ends[2 * block + 1] - (2 * block + 2 == ends.count ? amount : 0))
+        func reach(of block: Int, by start: CGFloat, _ end: CGFloat) -> (start: CGFloat, end: CGFloat) {
+            (ends[2 * block] + (block == 0 ? start : 0), ends[2 * block + 1] - (2 * block + 2 == ends.count ? end : 0))
         }
+        // The bar goes on further beyond its first and last item than a block does beyond its items at a cut.
+        // Where the cover makes the ends of the Dock as well, it makes them that much nearer, so that the
+        // first and the last block have as much room at both their ends. A Dock in one piece has that as it is.
+        // By the pictures of the first and the last item, as at a cut: the Trash is narrow, see `bulges`.
+        // And less by what the block could not take at its cut, for as much room at both its ends.
+        let makesEnds = roundsEnds && !cuts.isEmpty
+        let head = inset + bulge(at: span(bar).start + endRoom, within: 1.5) - (parts.first?.lackBefore ?? 0)
+        let tail = inset + bulge(at: span(bar).end - endRoom, within: 1.5) - (parts.last?.lackAfter ?? 0)
+        let more = makesEnds ? max(endRoom - head - trim, 0) : 0
+        let moreAtTail = makesEnds ? max(endRoom - tail - trim, 0) : 0
         let blocks = (0..<ends.count / 2).map { index -> CGPath in
-            let (start, end) = reach(of: index, by: trim)
+            let (start, end) = reach(of: index, by: trim + more, trim + moreAtTail)
             var rect = narrowed(placed(bar, from: start, to: max(end, start)), by: trim)
             if mends { rect = nearer(reaching(rect, to: mendedEdge), by: -slack) }
             let corner = max(min(radius, rect.width / 2, rect.height / 2), 0)
@@ -219,8 +247,8 @@ extension DockGeometry {
         }
         if roundsEnds, let last = ends.last {
             // The bar's shadow goes around its ends too.
-            cover = cover.union(free(from: ends[0] - margin, to: min(ends[0] + radius, ends[1]), of: 0))
-                .union(free(from: max(last - radius, ends[ends.count - 2]), to: last + margin, of: blocks.count - 1))
+            cover = cover.union(free(from: ends[0] - margin, to: min(ends[0] + more + radius, ends[1]), of: 0))
+                .union(free(from: max(last - moreAtTail - radius, ends[ends.count - 2]), to: last + margin, of: blocks.count - 1))
         }
         /// The picture of an item that has grown, `along` longer at both ends along the Dock and `inwards`
         /// further towards the middle of the screen.
@@ -244,7 +272,7 @@ extension DockGeometry {
             var edges: CGPath = CGMutablePath()
             for (index, block) in blocks.enumerated() {
                 // The line is where the bar ends, which is a little beyond where the Dock says its items are.
-                let (start, end) = reach(of: index, by: -Self.edgeReach)
+                let (start, end) = reach(of: index, by: -Self.edgeReach, -Self.edgeReach)
                 var whole = narrowed(placed(bar, from: start, to: end), by: -Self.edgeReach)
                 if mends { whole = reaching(whole, to: mendedEdge) }
                 if slack > 0 { whole = nearer(whole, by: Self.fromScreen - Self.edgeReach) }

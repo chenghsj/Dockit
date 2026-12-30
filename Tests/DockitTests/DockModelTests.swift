@@ -1005,6 +1005,54 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(!model.hasChanges && model.lines.count == 1)
     }
 
+    @Test func whatGoesInFrontOfTheRunningAppsAndTheFoldersCanBeChosen() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        await model.apply()
+        let plain = ["app:com.apple.Safari", "app:com.google.Chrome", "spacer:small-spacer-tile", "app:com.apple.mail"]
+        // In one piece: a thin line, a gap without one, or nothing. The Dock's own line is all there is at the folders.
+        #expect(model.runningSeparatorKinds == [.line, .gap, .none] && model.settings.runningSeparator == .none)
+        model.setRunningSeparator(.gap)
+        #expect(model.settings.separatesRunning && model.settings.runningSeparator == .small && model.hasChanges)
+        await model.apply()
+        #expect(try fixture.dock == plain + ["spacer:small-spacer-tile"])
+        // The gap has no line in it.
+        #expect(model.drawnBlockLook.drawn(model.lines, showsRecents: false, arrangement: []).lines.count == 1)
+        model.setFoldersSeparator(.line)
+        #expect(model.settings.separators[SorterSettings.beforeFolders] == nil)
+        // In blocks: a gap, where the Dock is cut, as wide as the gaps between the other blocks.
+        model.setSplitsDock(true)
+        model.setSpacer(.regular)
+        #expect(model.runningSeparatorKinds == [.gap, .line, .none])
+        #expect(model.settings.runningSeparator == .regular && model.trailingGapHalves == 2)
+        model.setSpacer(.large)
+        #expect(model.settings.runningSeparator == .large)
+        model.setRunningSeparator(.line)
+        #expect(model.settings.runningSeparator == .line && model.trailingGapHalves == 1)
+        model.setRunningSeparator(.none)
+        #expect(!model.settings.separatesRunning && model.trailingGapHalves == 0)
+        model.setRunningSeparator(.gap)
+        #expect(model.settings.runningSeparator == .large)
+        // The Dock is cut at its own line in front of the folders, unless that line is chosen.
+        #expect(model.foldersSeparatorKind == .gap)
+        let undo = UndoManager()
+        model.undoManager = undo
+        model.setFoldersSeparator(.line)
+        #expect(model.foldersSeparatorKind == .line && !model.settings.cutsAtFolders)
+        undo.undo()
+        #expect(model.foldersSeparatorKind == .gap)
+        // Having the places between the categories follow the overall one again leaves these two as chosen.
+        model.setFoldersSeparator(.line)
+        #expect(!model.hasOwnSeparators)
+        model.setSeparator(.divider, before: "communication")
+        model.resetSeparators()
+        #expect(model.settings.blockSeparators == [SorterSettings.beforeRunning: Separator(.gap), SorterSettings.beforeFolders: .line])
+        // What was chosen in one piece is still there.
+        model.setSplitsDock(false)
+        #expect(model.settings.runningSeparator == .small)
+    }
+
     @Test func aDockWithSuggestedAndRecentAppsHasItsOwnLineInFrontOfThem() async throws {
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }

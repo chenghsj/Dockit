@@ -226,10 +226,6 @@
 "Dock 重新啟動後沒有保留新的排列。可以再套用一次，或從備份還原。" = "Le Dock n’a pas conservé la nouvelle disposition après son redémarrage. Appliquez-la à nouveau ou restaurez une sauvegarde.";
 "檢查更新…" = "Rechercher les mises à jour…";
 "自動檢查更新" = "Rechercher automatiquement les mises à jour";
-"在沒有固定的執行中 app 前面斷開" = "Interrompre avant les apps ouvertes qui ne sont pas gardées dans le Dock";
-"開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。斷開後它們和後面的項目自成一塊" = "Les apps ouvertes absentes de la disposition se placent à la fin, tout comme celles des groupes. L’interruption les réunit, avec les éléments qui suivent, dans un bloc à part";
-"在沒有固定的執行中 app 前面加細線" = "Trait fin avant les apps ouvertes qui ne sont pas gardées dans le Dock";
-"開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。這條線把它們和固定的 app 分開" = "Les apps ouvertes absentes de la disposition se placent à la fin, tout comme celles des groupes. Ce trait les sépare des apps gardées dans le Dock";
 "開著但沒有固定在 Dock 上的 app 會出現在這裡" = "Les apps ouvertes qui ne sont pas gardées dans le Dock apparaissent ici";
 "底色不透明度" = "Opacité du fond";
 "Dock 右側的資料夾" = "Dossiers à droite du Dock";
@@ -314,3 +310,12 @@
 "還原上一步（⌘Z）" = "Annuler la dernière étape (⌘Z)";
 "重做" = "Rétablir";
 "重做下一步（⇧⌘Z）" = "Rétablir l’étape suivante (⇧⌘Z)";
+"沒有固定的執行中 app 前面" = "Avant les apps ouvertes qui ne sont pas gardées dans le Dock";
+"資料夾和垃圾桶前面" = "Avant les dossiers et la corbeille";
+"沒有固定的執行中 app 前面的分隔，點一下更改" = "Séparateur avant les apps ouvertes qui ne sont pas gardées dans le Dock. Cliquez pour modifier";
+"資料夾和垃圾桶前面的分隔，點一下更改" = "Séparateur avant les dossiers et la corbeille. Cliquez pour modifier";
+"沒有固定的執行中 app 前面的分隔" = "Séparateur avant les apps ouvertes qui ne sont pas gardées dans le Dock";
+"資料夾和垃圾桶前面的分隔" = "Séparateur avant les dossiers et la corbeille";
+"開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。" = "Les apps ouvertes absentes de la disposition se placent à la fin, tout comme celles des groupes.";
+"間隔處斷開，細線和無則連成一塊。" = "Le Dock s’interrompt aux espaces. Un trait fin ou l’absence de séparateur garde les deux côtés dans un même bloc.";
+"細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。" = "Le trait fin est celui du Dock. Un espace le recouvre et réunit les dossiers et la corbeille dans un bloc à part.";
