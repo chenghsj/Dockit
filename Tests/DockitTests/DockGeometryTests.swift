@@ -529,3 +529,48 @@ import Testing
         #expect(right.items[1].frame == CGRect(x: 1869, y: 846, width: 51, height: 34))
     }
 }
+
+@Suite struct DockCoverWindowsTests {
+    private let strip = CGRect(x: 0, y: 998, width: 1920, height: 82)
+    private let dock: pid_t = 500
+    private let own: pid_t = 600
+
+    private func window(_ id: Int, of owner: pid_t, layer: Int, at bounds: CGRect) -> [String: Any] {
+        [
+            kCGWindowNumber as String: CGWindowID(id), kCGWindowOwnerPID as String: owner, kCGWindowLayer as String: layer,
+            kCGWindowBounds as String: bounds.dictionaryRepresentation,
+        ]
+    }
+
+    private func leftOut(_ windows: [[String: Any]]) -> Set<CGWindowID> {
+        DockCover.leftOut(of: windows, near: strip, dock: dock, level: 20) { $0 == own }
+    }
+
+    /// Every process with a window that is left out costs the system's recorder time, each time the windows
+    /// to leave out change: with the items of the menu bar among them, twenty processes and nine seconds.
+    @Test func leavesOutOnlyWhatOfOthersCanBeInFrontOfTheDock() {
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let windows = [
+            window(1, of: 700, layer: 25, at: CGRect(x: 1700, y: 0, width: 30, height: 30)),
+            window(2, of: 701, layer: 101, at: CGRect(x: 300, y: 30, width: 200, height: 400)),
+            window(3, of: 702, layer: 1000, at: screen),
+            window(4, of: 703, layer: 101, at: CGRect(x: 300, y: 700, width: 200, height: 300)),
+            window(5, of: 704, layer: 0, at: screen),
+            window(6, of: 705, layer: 25, at: .zero),
+        ]
+        #expect(leftOut(windows) == [3, 4])
+    }
+
+    @Test func leavesOutTheDockAndThisAppWhereverTheyAre() {
+        let windows = [
+            window(1, of: dock, layer: 20, at: CGRect(x: 0, y: 0, width: 1920, height: 1080)),
+            window(2, of: dock, layer: -2147483624, at: CGRect(x: 0, y: 0, width: 1920, height: 1080)),
+            window(3, of: dock, layer: 20, at: .zero),
+            window(4, of: own, layer: 21, at: .zero),
+            window(5, of: own, layer: 19, at: .zero),
+            window(6, of: own, layer: 0, at: CGRect(x: 0, y: 900, width: 800, height: 180)),
+            window(7, of: 700, layer: 21, at: CGRect(x: 0, y: 1000, width: 100, height: 50)),
+        ]
+        #expect(leftOut(windows) == [1, 3, 4, 5])
+    }
+}
