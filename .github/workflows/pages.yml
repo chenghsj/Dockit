@@ -24,16 +24,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A release runs on its tag, and only main may publish to the pages. So this is started again on main.
+  restart:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+
   deploy:
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          # A release is published from a tag; the pages are always the ones on main.
-          ref: main
       # The version that can be downloaded is the latest release, which VERSION may be ahead of for a moment.
       - name: Find the latest release
         id: release
