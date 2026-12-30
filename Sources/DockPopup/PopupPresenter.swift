@@ -33,28 +33,6 @@ public final class PopupPresenter {
 
     public init() {}
 
-    /// A popup that is closing is given this, to tell it from one that is open.
-    /// Read back as a number of less precision, so the two are compared with room between them.
-    private static let closingAlpha = 0.9
-
-    /// Whether Dockit or a group's own app already shows a popup, so that a second one does not cover it.
-    public static var isShownByAnotherApp: Bool { isShown { $0.hasPrefix("local.docksorter.") } }
-
-    /// Whether Dockit itself shows a popup, as it does while the pointer is over a group.
-    public static var isShownBySorter: Bool { isShown { $0 == PopupController.sorterIdentifier } }
-
-    private static func isShown(by owner: (String) -> Bool) -> Bool {
-        let own = ProcessInfo.processInfo.processIdentifier
-        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[CFString: Any]] ?? []
-        return windows.contains { window in
-            // One that is fading away does not count.
-            guard window[kCGWindowLayer] as? Int == Int(CGWindowLevelForKey(.popUpMenuWindow)),
-                  window[kCGWindowAlpha] as? Double ?? 1 > (1 + Self.closingAlpha) / 2,
-                  let pid = window[kCGWindowOwnerPID] as? pid_t, pid != own else { return false }
-            return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier.map(owner) ?? false
-        }
-    }
-
     /// `anchor` is the group's place in the Dock. Without `takesFocus`, typing continues in the current app.
     /// `leavesNameRoom` puts the popup beyond the name that the Dock shows for the group, when that name
     /// cannot be kept from showing.
@@ -95,7 +73,7 @@ public final class PopupPresenter {
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.canHide = false
-        panel.level = .popUpMenu
+        ShownPopups.markOpen(panel)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.contentView = view
         self.panel = panel
@@ -111,7 +89,7 @@ public final class PopupPresenter {
         frame = nil
         way = nil
         panel.ignoresMouseEvents = true
-        panel.alphaValue = Self.closingAlpha
+        ShownPopups.markClosing(panel)
         withAnimation(.easeOut(duration: 0.12)) { state.isShown = false }
         Task {
             try? await Task.sleep(for: .milliseconds(140))

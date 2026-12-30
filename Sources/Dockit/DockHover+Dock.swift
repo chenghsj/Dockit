@@ -15,8 +15,7 @@ extension DockHover {
         let canHide = shieldNames()
         holdPointer()
         // The groups' own apps read this, to know whether their popup has to leave room for the name.
-        let defaults = UserDefaults.standard
-        if defaults.bool(forKey: PopupController.namesKey) != canHide { defaults.set(canHide, forKey: PopupController.namesKey) }
+        ShownPopups.say(keepsNamesAway: canHide)
     }
 
     /// Keeps the Dock from showing the names of groups while they would be in the way.
@@ -82,8 +81,8 @@ extension DockHover {
     }
 
     /// A group's own app has opened its popup or closed it, after a click on the group.
-    func groupChanged(_ group: String, isOpen: Bool) {
-        if isOpen { openGroups.insert(group) } else { openGroups.remove(group) }
+    func groupsChanged(_ groups: Set<String>) {
+        openGroups = groups
         let isOpen = isOpenByClick
         watcher.refresh(maxAge: watcher.followingAge)
         updateShield()

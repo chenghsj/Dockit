@@ -44,11 +44,9 @@ final class DockHover {
 
     // Not private: `DockHover+Dock.swift` has the part that tells the Dock about the pointer.
     @ObservationIgnored var isHoldingDock = false
-    /// The groups whose own apps show their popups now, by bundle identifier. From one group to the next
-    /// there are two for a moment, and which of them is heard of first is not certain.
+    /// The groups whose own apps show their popups now, by bundle identifier.
     @ObservationIgnored var openGroups: Set<String> = []
     var isOpenByClick: Bool { !openGroups.isEmpty }
-    @ObservationIgnored private var groupObservers: [any NSObjectProtocol] = []
     @ObservationIgnored var clickTimer: Timer?
     @ObservationIgnored let watcher: DockWatcher
     @ObservationIgnored let folder: URL
@@ -76,23 +74,7 @@ final class DockHover {
             self?.releaseDock()
         }
         HelperApps.refreshGroupPrograms(in: self.folder)
-        groupObservers = [(PopupController.didOpen, true), (PopupController.didClose, false)].map { name, isOpen in
-            DistributedNotificationCenter.default().addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                let group = note.object as? String ?? ""
-                MainActor.assumeIsolated { self?.groupChanged(group, isOpen: isOpen) }
-            }
-        }
-        // A group's app that ends without a word, as when it crashes, no longer shows anything.
-        groupObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
-        ) { [weak self] note in
-            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            guard let group = app?.bundleIdentifier else { return }
-            MainActor.assumeIsolated {
-                guard self?.openGroups.contains(group) == true else { return }
-                self?.groupChanged(group, isOpen: false)
-            }
-        })
+        ShownPopups.listen { [weak self] in self?.groupsChanged($0) }
         // The system asks once by itself. Its list in System Settings is only opened by the button.
         Permissions.shared.look(at: .tellingDock)
         if keepsDock, !Permissions.shared.mayTellDock { Permissions.shared.request(.tellingDock) }
@@ -172,7 +154,7 @@ final class DockHover {
         switch tracker.update(target: target, isOverPopup: isOverPopup, now: now) {
         case .show(let target):
             // A click on the group has opened it already.
-            guard !PopupPresenter.isShownByAnotherApp else {
+            guard !ShownPopups.isShownByAnotherApp else {
                 tracker.reset()
                 break
             }

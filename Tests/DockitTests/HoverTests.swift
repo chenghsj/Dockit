@@ -1,5 +1,7 @@
+import DockitCore
 import Foundation
 import Testing
+@testable import DockPopup
 @testable import Dockit
 
 @Suite struct HoverTests {
@@ -38,6 +40,11 @@ import Testing
         #expect(tracker.update(target: target("b"), isOverPopup: false, now: 1) == .show(target("b")))
         tracker.reset()
         #expect(tracker.update(target: target("b"), isOverPopup: false, now: 2) == .show(target("b")))
+    }
+
+    /// The groups' apps have the identities of Dockit written down for themselves.
+    @Test func theGroupsAppsKnowBothCopiesOfDockit() {
+        #expect(ShownPopups.dockit == [AppIdentity.released, AppIdentity.development])
     }
 
     @Test func recognizesGroupsOnly() {
