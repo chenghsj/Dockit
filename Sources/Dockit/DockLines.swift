@@ -56,8 +56,10 @@ final class DockLines {
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
             // Where the pointer was, and not where it is by now: it may only touch the edge between two looks.
             let place = event.window == nil ? event.locationInWindow : NSEvent.mouseLocation
+            let isDrag = event.type == .leftMouseDragged
             MainActor.assumeIsolated {
                 guard let self else { return }
+                if isDrag { self.cover.pointerDragged() }
                 // Followed closely already, or about to look.
                 guard !self.isFast else { return self.watcher.notePointer(at: place) }
                 guard self.watcher.isPointerAtDock else { return }
