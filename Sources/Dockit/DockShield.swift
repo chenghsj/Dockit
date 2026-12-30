@@ -8,7 +8,8 @@ import AppKit
 /// to the Dock as if they were at the Dock's edge beside the items.
 /// Clicks are left as they are, as is everything outside those items.
 ///
-/// The same way keeps the Dock from sliding away while a group is open: see `hold`.
+/// The same way keeps the Dock from sliding away while a group is open: see `Changes`. When to do either is for
+/// `DockHold` to say.
 ///
 /// The Dock hears of the pointer through here, so nothing here may keep it waiting: the changes are made
 /// on a thread of their own, never behind work on the main thread, and only while there is something to change.
@@ -17,6 +18,21 @@ import AppKit
 final class DockShield {
     nonisolated fileprivate static let exited: UInt32 = 9
 
+    /// What is changed of what the Dock hears.
+    struct Changes: Equatable {
+        var dock: pid_t
+        /// Where the Dock hears that the pointer is, when it is not to hear where it really is: a place at the Dock's
+        /// edge without an item, in the coordinates of `CGEvent`.
+        var place: CGPoint
+        /// The items that the Dock does not hear the pointer is on, in the coordinates of the screen, from its bottom left.
+        var items: [CGRect] = []
+        /// The Dock's part of the screen, in the same coordinates, which a Dock that hides itself does not hear that
+        /// the pointer has left, so that it does not start to slide away. Nil while the Dock may go as it likes.
+        var band: CGRect?
+
+        var isEmpty: Bool { items.isEmpty && band == nil }
+    }
+
     /// What the thread that changes the events goes by.
     final class Rules: @unchecked Sendable {
         private let lock = NSLock()
@@ -24,12 +40,8 @@ final class DockShield {
         private var band: CGRect?
         private var place = CGPoint.zero
 
-        func set(areas: [CGRect]? = nil, band: CGRect?? = nil, place: CGPoint? = nil) {
-            lock.withLock {
-                if let areas { self.areas = areas }
-                if let band { self.band = band }
-                if let place { self.place = place }
-            }
+        func set(areas: [CGRect], band: CGRect?, place: CGPoint) {
+            lock.withLock { (self.areas, self.band, self.place) = (areas, band, place) }
         }
 
         /// Whether the Dock gets to hear of the event, which may be changed first.
@@ -57,46 +69,22 @@ final class DockShield {
     private var tap: CFMachPort?
     private var loop: CFRunLoop?
     private var pid: pid_t = 0
-    /// The items, in the coordinates of `CGEvent`. Empty while nothing is kept from the Dock.
-    private var areas: [CGRect] = [] { didSet { rules.set(areas: areas) } }
-    /// The Dock's part of the screen, in the coordinates of `CGEvent`. Nil while the Dock may go as it likes.
-    private var band: CGRect? { didSet { rules.set(band: .some(band)) } }
+    /// Whether anything is changed now.
+    private var isNeeded = false
 
-    /// Whether the Dock is hearing changed movements now.
-    var isActive: Bool { !areas.isEmpty }
-
-    /// `items` are in the coordinates of the screen, from its bottom left. False when the system does not allow it,
-    /// which it only does with the permission under Accessibility.
-    @discardableResult
-    func cover(_ items: [CGRect], restingAt place: CGPoint, dock: pid_t) -> Bool {
-        guard !items.isEmpty, let screen = NSScreen.screens.first?.frame, listen(to: dock) else {
-            uncover()
-            return false
+    /// Has the Dock hear of the pointer with these changes, or directly. Also directly when the system does not allow
+    /// changes, which it only does with the permission under Accessibility.
+    func change(_ changes: Changes?) {
+        if let changes, !changes.isEmpty, let screen = NSScreen.screens.first?.frame, listen(to: changes.dock) {
+            func heard(_ rect: CGRect) -> CGRect {
+                CGRect(x: rect.minX, y: screen.maxY - rect.maxY, width: rect.width, height: rect.height)
+            }
+            rules.set(areas: changes.items.map(heard), band: changes.band.map(heard), place: changes.place)
+            isNeeded = true
+        } else if isNeeded {
+            rules.set(areas: [], band: nil, place: .zero)
+            isNeeded = false
         }
-        rules.set(place: place)
-        let areas = items.map { CGRect(x: $0.minX, y: screen.maxY - $0.maxY, width: $0.width, height: $0.height) }
-        if areas != self.areas { self.areas = areas }
-        listenWhileNeeded()
-        return true
-    }
-
-    func uncover() {
-        if !areas.isEmpty { areas = [] }
-        listenWhileNeeded()
-    }
-
-    /// Keeps a Dock that hides itself from hearing that the pointer has left it, so that it does not start
-    /// to slide away while a group is open. `band` is the Dock's part of the screen, from its bottom left.
-    func hold(in band: CGRect, restingAt place: CGPoint, dock: pid_t) {
-        guard let screen = NSScreen.screens.first?.frame, listen(to: dock) else { return letGo() }
-        rules.set(place: place)
-        let band = CGRect(x: band.minX, y: screen.maxY - band.maxY, width: band.width, height: band.height)
-        if band != self.band { self.band = band }
-        listenWhileNeeded()
-    }
-
-    func letGo() {
-        if band != nil { band = nil }
         listenWhileNeeded()
     }
 
@@ -106,7 +94,6 @@ final class DockShield {
     /// The system also turns it off by itself when an answer once takes too long, so this is seen to every time.
     private func listenWhileNeeded() {
         guard let tap else { return }
-        let isNeeded = !areas.isEmpty || band != nil
         if CGEvent.tapIsEnabled(tap: tap) != isNeeded { CGEvent.tapEnable(tap: tap, enable: isNeeded) }
     }
 

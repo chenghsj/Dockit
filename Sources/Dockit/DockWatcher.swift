@@ -21,8 +21,8 @@ final class DockWatcher {
     private var callTime = DockTiming.systemDelay
     /// When the pointer was last found at the edge of a screen where it calls the Dock.
     private var calledAt = -Double.infinity
-    /// Set while the Dock is kept on the screen with the pointer elsewhere, for an open group.
-    var isHeld = false
+    /// Whether the Dock is kept on the screen with the pointer elsewhere, for an open group. Asked of whoever keeps it.
+    var isHeld: () -> Bool = { false }
     /// Whether items grow under the pointer, so that their places change as it moves.
     private(set) var isMagnified = false
     /// Whether a gap sets running apps apart at the end of the Dock, as last read.
@@ -123,7 +123,7 @@ final class DockWatcher {
 
     /// Whether an open group keeps the Dock on the screen, or the pointer has called it at the screen's edge
     /// and it has not had the time to come yet.
-    private var isCalled: Bool { isHeld || now - calledAt < callTime + 1 }
+    private var isCalled: Bool { isHeld() || now - calledAt < callTime + 1 }
 
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
@@ -223,7 +223,7 @@ final class DockWatcher {
     func refresh(maxAge: TimeInterval = 1) {
         // Places that were left out are read as soon as the pointer comes to the Dock. Its settings are not
         // read for that any more often: while this app is in front, this is asked many times a second.
-        guard readAt < 0 || now - readAt > maxAge || lacksPlaces && (isPointerAtDock || isHeld) else { return }
+        guard readAt < 0 || now - readAt > maxAge || lacksPlaces && (isPointerAtDock || isHeld()) else { return }
         readAt = now
         lacksPlaces = false
         edge = .current
@@ -239,7 +239,7 @@ final class DockWatcher {
         callTime = contents.timing?.delay ?? DockTiming.systemDelay
         isMagnified = value("magnification") as? Bool == true
         // A Dock that is away needs no places.
-        guard !hides || isPointerAtDock || isHeld else {
+        guard !hides || isPointerAtDock || isHeld() else {
             lacksPlaces = true
             return
         }
@@ -307,7 +307,7 @@ final class DockWatcher {
     /// has been called is part of it.
     private func sight() -> DockPresence.Sight {
         notePointer()
-        let isKept = isPointerAtDock || isHeld
+        let isKept = isPointerAtDock || isHeld()
         return DockPresence.Sight(
             time: now, hides: hides, isKept: isKept, isCalled: isCalled, geometry: geometry, slideTime: slideTime
         ) { [self] in
