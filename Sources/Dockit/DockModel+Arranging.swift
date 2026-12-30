@@ -154,12 +154,14 @@ extension DockModel {
     /// The Dock's own dots are off while this app marks open apps, so this waits for "apply" either way.
     func setMarks(_ marks: Marks) {
         guard marks != self.marks else { return }
+        let before = arrangement
         changeAll(localized("調整指示燈")) {
             $0.timing.showsIndicators = marks == .system
             $0.arrangement.settings.indicator.isOwn = marks == .own
         }
-        // The settings too where only the Dock's own dots change: they are half of this choice.
-        save()
+        // The settings too where only the Dock's own dots change: they are half of this choice. Otherwise
+        // they are saved already.
+        if arrangement == before { save() }
     }
 
     /// What the marks of this app look like.

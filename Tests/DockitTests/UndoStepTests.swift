@@ -344,4 +344,15 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(steps.model.settings.blockPadding == 0.5)
         #expect(steps.undoAll() == 1)
     }
+
+    /// A slider's steps are the numbers as they are written, and not what comes of multiplying. Or one that comes
+    /// back to the 70% it began at would have changed something.
+    @Test func aSliderComesBackToTheNumberItBeganAt() {
+        for tick in 0...20 {
+            #expect(SliderRow.snapped(Double(tick) * 0.05 + 0.01, to: 0.05) == Double(tick * 5) / 100)
+        }
+        #expect(SliderRow.snapped(0.71, to: 0.05) == DividerStyle().length)
+        #expect(SliderRow.snapped(0.58, to: 0.05) == DividerStyle().opacity)
+        #expect(SliderRow.snapped(2.7, to: 0.5) == 2.5 && SliderRow.snapped(3.4, to: 1) == 3)
+    }
 }

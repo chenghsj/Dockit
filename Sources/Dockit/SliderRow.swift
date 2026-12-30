@@ -12,11 +12,17 @@ struct SliderRow: View {
     /// Told when the slider is taken hold of and when it is let go: see `DockModel.holdSlider`.
     var hold: (Bool) -> Void = { _ in }
 
+    /// The step nearest to `value`, as the number that is written for it: 14 steps of 0.05 are 0.7, and not what
+    /// comes of multiplying, which is a little more. So a slider that comes back to where it was changes nothing.
+    static func snapped(_ value: Double, to step: Double) -> Double {
+        (((value / step).rounded() * step) * 1e6).rounded() / 1e6
+    }
+
     var body: some View {
         LabeledContent(name) {
             HStack {
                 HeldSlider(hold: hold) { onEditingChanged in
-                    Slider(value: Binding { value } set: { value = ($0 / step).rounded() * step }, in: range,
+                    Slider(value: Binding { value } set: { value = Self.snapped($0, to: step) }, in: range,
                            onEditingChanged: onEditingChanged)
                 }
                 .accessibilityLabel(name)
@@ -62,6 +68,10 @@ private struct HeldSlider<Content: View>: View {
 
     var body: some View {
         slider { isHeld = $0; hold($0) }
-            .onDisappear { if isHeld { hold(false) } }
+            .onDisappear {
+                guard isHeld else { return }
+                isHeld = false
+                hold(false)
+            }
     }
 }

@@ -360,7 +360,7 @@ private final class Held {
         held.hold.tick()
         held.isPointerNear = true
         held.system.forget()
-        held.system.whileChanging = { held.isPointerNear = false }
+        held.system.whileChanging = { [unowned held] in held.isPointerNear = false }
         held.close()
         #expect(held.system.told == [.change(names), .left(7)])
     }
