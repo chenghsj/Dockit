@@ -153,9 +153,7 @@ private struct PopupItem: View {
     let index: Int
     let state: PopupState
     /// The Dock's own setting for the dots under open apps.
-    private let showsIndicator = CFPreferencesCopyAppValue(
-        "show-process-indicators" as CFString, "com.apple.dock" as CFString
-    ) as? Bool ?? true
+    private let showsIndicator = DockSetting.showsIndicators
     let open: () -> Void
     @State private var frame = CGRect.zero
 

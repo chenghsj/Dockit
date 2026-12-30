@@ -9,7 +9,7 @@ import Testing
         let place = await withCheckedContinuation { (done: CheckedContinuation<CGPoint?, Never>) in
             Thread.detachNewThread {
                 let rules = DockShield.Rules()
-                rules.set(areas: [CGRect(x: 100, y: 100, width: 50, height: 50)], place: CGPoint(x: 7, y: 9))
+                rules.set(areas: [CGRect(x: 100, y: 100, width: 50, height: 50)], band: nil, place: CGPoint(x: 7, y: 9))
                 guard let event = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
                                           mouseCursorPosition: CGPoint(x: 120, y: 120), mouseButton: .left),
                       let proxy = OpaquePointer(bitPattern: 1) else { return done.resume(returning: nil) }

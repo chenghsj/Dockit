@@ -29,7 +29,8 @@ final class DockHover {
     var keepsDock: Bool {
         didSet {
             UserDefaults.standard.set(keepsDock, forKey: Self.holdKey)
-            if !keepsDock { releaseDock() }
+            // Turned on, it counts from the next moment on.
+            if !keepsDock { hold.update() }
         }
     }
 
@@ -42,18 +43,11 @@ final class DockHover {
         if !keepsDock { keepsDock = true }
     }
 
-    // Not private: `DockHover+Dock.swift` has the part that tells the Dock about the pointer.
-    @ObservationIgnored var isHoldingDock = false
-    /// The groups whose own apps show their popups now, by bundle identifier. From one group to the next
-    /// there are two for a moment, and which of them is heard of first is not certain.
-    @ObservationIgnored var openGroups: Set<String> = []
-    var isOpenByClick: Bool { !openGroups.isEmpty }
-    @ObservationIgnored private var groupObservers: [any NSObjectProtocol] = []
-    @ObservationIgnored var clickTimer: Timer?
-    @ObservationIgnored let watcher: DockWatcher
-    @ObservationIgnored let folder: URL
-    @ObservationIgnored let presenter = PopupPresenter()
-    @ObservationIgnored let shield = DockShield()
+    @ObservationIgnored private let watcher: DockWatcher
+    @ObservationIgnored private let folder: URL
+    @ObservationIgnored private let presenter = PopupPresenter()
+    /// Keeps the Dock while a group is open, and the names of groups away.
+    @ObservationIgnored private lazy var hold = DockHold { [unowned self] in facts }
     @ObservationIgnored private var tracker = HoverTracker()
     @ObservationIgnored private var monitor: Any?
     @ObservationIgnored private var timer: Timer?
@@ -71,28 +65,16 @@ final class DockHover {
         keepsDock = defaults.object(forKey: Self.holdKey) as? Bool ?? true
         tracker.delay = delay
         presenter.didClose = { [weak self] in
-            self?.updateShield()
             self?.tracker.reset()
-            self?.releaseDock()
+            self?.hold.update()
         }
+        watcher.isHeld = { [weak self] in self?.hold.isHolding ?? false }
         HelperApps.refreshGroupPrograms(in: self.folder)
-        groupObservers = [(PopupController.didOpen, true), (PopupController.didClose, false)].map { name, isOpen in
-            DistributedNotificationCenter.default().addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                let group = note.object as? String ?? ""
-                MainActor.assumeIsolated { self?.groupChanged(group, isOpen: isOpen) }
-            }
+        ShownPopups.listen { [weak self] groups in
+            guard let self else { return }
+            self.watcher.refresh(maxAge: self.watcher.followingAge)
+            self.hold.hear(openByClick: groups)
         }
-        // A group's app that ends without a word, as when it crashes, no longer shows anything.
-        groupObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
-        ) { [weak self] note in
-            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            guard let group = app?.bundleIdentifier else { return }
-            MainActor.assumeIsolated {
-                guard self?.openGroups.contains(group) == true else { return }
-                self?.groupChanged(group, isOpen: false)
-            }
-        })
         // The system asks once by itself. Its list in System Settings is only opened by the button.
         Permissions.shared.look(at: .tellingDock)
         if keepsDock, !Permissions.shared.mayTellDock { Permissions.shared.request(.tellingDock) }
@@ -114,7 +96,7 @@ final class DockHover {
         }
         if !isEnabled { stop() }
         watcher.refresh(maxAge: watcher.followingAge)
-        updateShield()
+        hold.update()
         watchWhileInFront()
     }
 
@@ -147,7 +129,7 @@ final class DockHover {
         guard isEnabled else {
             if watcher.isPointerNearDock {
                 watcher.refresh(maxAge: watcher.followingAge)
-                updateShield()
+                hold.update()
             }
             return
         }
@@ -159,7 +141,7 @@ final class DockHover {
         // Most movement is nowhere near the Dock and ends here.
         guard timer == nil, watcher.isPointerNearDock else { return }
         watcher.refresh(maxAge: 0)
-        updateShield()
+        hold.update()
         let timer = Timer(timeInterval: 1 / 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -172,7 +154,7 @@ final class DockHover {
         switch tracker.update(target: target, isOverPopup: isOverPopup, now: now) {
         case .show(let target):
             // A click on the group has opened it already.
-            guard !PopupPresenter.isShownByAnotherApp else {
+            guard !ShownPopups.isShownByAnotherApp else {
                 tracker.reset()
                 break
             }
@@ -181,14 +163,13 @@ final class DockHover {
                   let contents = try? PropertyListDecoder().decode(GroupContents.self, from: data) else { break }
             if keepsDock, !Permissions.shared.mayTellDock { Permissions.shared.look(at: .tellingDock) }
             // With its name kept away, the popup is right above the group. Otherwise it leaves room for the name.
-            presenter.show(contents, anchor: target.frame, edge: watcher.edge, leavesNameRoom: !shield.isActive)
+            presenter.show(contents, anchor: target.frame, edge: watcher.edge, leavesNameRoom: !hold.hidesNames)
             Logger(subsystem: "local.docksorter.app", category: "hover").notice("shows \(contents.name, privacy: .public)")
         case .close: presenter.close()
         case nil: break
         }
         // After the popup has come or gone, so that the Dock is kept from the same moment.
-        updateShield()
-        holdDock()
+        hold.tick()
         if presenter.frame == nil, !watcher.isPointerNearDock { stop() }
     }
 
@@ -197,6 +178,18 @@ final class DockHover {
         timer = nil
         presenter.close()
         tracker.reset()
+    }
+
+    /// What the Dock is kept by, going by the places as last read.
+    private var facts: DockHold.Facts {
+        let geometry = watcher.geometry
+        return DockHold.Facts(
+            keepsDock: keepsDock, opensOnHover: isEnabled, isOpenHere: presenter.frame != nil,
+            isAllowed: Permissions.shared.mayTellDock, dock: DockWatcher.dockPID, hides: watcher.isHiding,
+            isMagnified: watcher.isMagnified, bar: geometry.map { $0.reachingEdge($0.bar) }, place: watcher.restingPlace,
+            isPointerNear: { [watcher] in watcher.isPointerNearDock },
+            groups: { [folder] in geometry?.items.filter { Self.isGroup($0.url, in: folder) }.map(\.frame) ?? [] }
+        )
     }
 
     /// Includes the way from the group to the popup, past the Dock's name for the group.

@@ -4,24 +4,6 @@ import AppKit
 /// Does nothing while Dockit already shows them, the pointer being over the group.
 @MainActor
 public final class PopupController: NSObject, NSApplicationDelegate {
-    nonisolated public static let sorterIdentifier = "local.docksorter.app"
-    /// Set in Dockit's preferences while it can keep the Dock from showing the name of an open group.
-    nonisolated public static let namesKey = "hidesGroupNames"
-    /// Sent to every app as a group's own app shows its popup, and again as the popup closes.
-    /// The object is the bundle identifier of the group's app.
-    nonisolated public static let didOpen = Notification.Name("local.docksorter.popup.opened")
-    nonisolated public static let didClose = Notification.Name("local.docksorter.popup.closed")
-
-    /// Whether Dockit is running and takes the group's name away as its popup opens, so that the popup needs no room for it.
-    /// A copy built for development has an identity and preferences of its own.
-    public static var namesAreHidden: Bool {
-        [sorterIdentifier, sorterIdentifier + ".dev"].contains { identifier in
-            guard !NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty else { return false }
-            CFPreferencesAppSynchronize(identifier as CFString)
-            return CFPreferencesCopyAppValue(namesKey as CFString, identifier as CFString) as? Bool == true
-        }
-    }
-
     private let contents: GroupContents
     private let presenter = PopupPresenter()
     private var monitors: [Any] = []
@@ -49,7 +31,7 @@ public final class PopupController: NSObject, NSApplicationDelegate {
     private func clicked() {
         if presenter.frame != nil {
             presenter.close()
-        } else if PopupPresenter.isShownBySorter {
+        } else if ShownPopups.isShownByDockit {
             // Dockit has opened it already, as the pointer came here.
             // Gives the keyboard back to the app used before.
             NSApp.hide(nil)
@@ -72,8 +54,8 @@ public final class PopupController: NSObject, NSApplicationDelegate {
         let axes = DockAxes(side: edge.side, screen: screen)
         let place = axes.along(click)
         let anchor = axes.onScreen(axes.atDock(edge.band(of: screen)).along(from: place, to: place))
-        presenter.show(contents, anchor: anchor, edge: edge, takesFocus: true, leavesNameRoom: !Self.namesAreHidden)
-        DistributedNotificationCenter.default().postNotificationName(Self.didOpen, object: Bundle.main.bundleIdentifier, userInfo: nil, deliverImmediately: true)
+        presenter.show(contents, anchor: anchor, edge: edge, takesFocus: true, leavesNameRoom: ShownPopups.leavesNameRoom)
+        ShownPopups.opened()
         let clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { self?.presenter.close() }
         }
@@ -92,7 +74,7 @@ public final class PopupController: NSObject, NSApplicationDelegate {
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
         closedAt = Date()
-        DistributedNotificationCenter.default().postNotificationName(Self.didClose, object: Bundle.main.bundleIdentifier, userInfo: nil, deliverImmediately: true)
+        ShownPopups.closed()
         quitLater()
     }
 

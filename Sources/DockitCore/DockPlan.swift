@@ -24,7 +24,7 @@ public struct DockPlan {
         apps = DockLayout.compose(sections, leads: true, trailingGap: trailingGap) { helper in
             if case .divider = helper { dividers.append(helper) } else { groups.append(helper) }
         }
-        self.folders = folders.map(\.raw)
+        self.folders = folders.map(\.item.raw)
         helpers = dividers + groups + folders.map(Helper.folder)
         signature = DockLayout.signature(apps) + folders.map { DockFolder.signature(id: $0.id) }
     }

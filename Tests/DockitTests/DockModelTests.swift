@@ -35,22 +35,15 @@ final class Fixture {
     }
 
     static func tile(_ id: String, _ label: String) -> [String: Any] {
-        ["tile-type": "file-tile", "tile-data": [
-            "file-label": label, "bundle-identifier": id,
-            "file-data": ["_CFURLString": "file:///Missing/\(label).app/", "_CFURLStringType": 15],
-        ] as [String: Any]]
+        DockItem.app(at: URL(filePath: "/Missing/\(label).app", directoryHint: .isDirectory), name: label, identifier: id).raw
     }
 
-    static let downloads: [String: Any] = ["tile-type": "directory-tile", "tile-data": [
-        "file-label": "Downloads", "file-data": ["_CFURLString": "file:///Users/me/Downloads/", "_CFURLStringType": 15],
-    ] as [String: Any]]
+    static let downloads = DockItem.folder(at: URL(filePath: "/Users/me/Downloads", directoryHint: .isDirectory), name: "Downloads").raw
 
     var dock: [String] { get throws { try DockLayout.signature(preferences.read().apps) } }
     /// Names of what is on the right side.
     var others: [String] {
-        get throws {
-            try preferences.read().others.compactMap { ($0["tile-data"] as? [String: Any])?["file-label"] as? String }
-        }
+        get throws { try preferences.read().others.compactMap { DockItem($0).name } }
     }
 }
 
@@ -88,8 +81,6 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }
         let model = fixture.model
-        let undo = UndoManager()
-        model.undoManager = undo
         // Two and a half items wide: two whole gaps and a half one.
         model.setSpacer(Separator(.gap, halves: 5))
         await model.apply()
@@ -100,19 +91,13 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(model.hasChanges && model.separator(before: "browser").halves == 1)
         await model.apply()
         // A thin line is in a gap as wide as chosen. Where it is in the gap is drawn by this app, which waits
-        // for "apply" like the rest, and a slider that moves it is one step to take back.
+        // for "apply" like the rest.
         model.setSpacer(Separator(.line, halves: 2))
         await model.apply()
         #expect(!model.hasChanges && model.applied.drawing.lines.allSatisfy { $0.position == 0.5 } && !model.applied.drawing.lines.isEmpty)
-        undo.removeAllActions()
-        model.recordSeparatorChange()
-        for position in [0.4, 0.3, 0.2] {
-            model.setSpacer(Separator(.line, halves: 2, position: position), recordsUndo: false)
-        }
+        model.setSpacer(Separator(.line, halves: 2, position: 0.2))
         #expect(model.hasChanges && !model.changes.changesDock && model.changeCount == 1 && model.settings.spacer.position == 0.2)
         #expect(model.applied.drawing.lines.allSatisfy { $0.position == 0.5 })
-        undo.undo()
-        #expect(model.settings.spacer == Separator(.line, halves: 2) && !model.hasChanges)
         // Another kind in the same place is as wide, where it has a choice.
         #expect(Separator(.line, halves: 4, position: 0.2).changed(to: .gap) == Separator(.gap, halves: 4))
         // A gap where there was none is as wide as the others, when it is told what they are.
@@ -354,7 +339,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         defer { fixture.tearDown() }
         // A gap that its user put there.
         var contents = try fixture.preferences.read()
-        contents.apps.insert(["tile-type": "small-spacer-tile", "tile-data": [String: Any]()], at: 1)
+        contents.apps.insert(DockItem.gaps(halves: 1)[0].raw, at: 1)
         try fixture.preferences.write(DockContents(apps: contents.apps, others: contents.others))
         let before = try fixture.dock
         #expect(before.count == 4)
@@ -520,9 +505,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(!model.hasChanges)
 
         // The folder holds an opener for each app.
-        let data = try #require(try fixture.preferences.read().others[0]["tile-data"] as? [String: Any])
-        let link = try #require((data["file-data"] as? [String: Any])?["_CFURLString"] as? String)
-        let folder = try #require(URL(string: link))
+        let folder = try #require(DockItem(try fixture.preferences.read().others[0]).address)
         let openers = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
                                                                   options: .skipsHiddenFiles)
         #expect(openers.map(\.lastPathComponent).sorted() == ["Chrome.app", "Safari.app"])
@@ -545,29 +528,6 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(try fixture.others == ["Downloads"])
     }
 
-    @Test func blocksBeginAtTheGaps() throws {
-        let fixture = try Fixture(apps + [("com.apple.TV", "TV"), ("com.apple.dt.Xcode", "Xcode")])
-        defer { fixture.tearDown() }
-        let model = fixture.model
-        func blocks() -> [[String]] { model.blocks.map { $0.map(\.id) } }
-        // A thin line is in a gap of the Dock, but that gap is left whole: the line is within a block.
-        #expect(blocks() == [["browser", "communication", "development", "entertainment"]])
-        model.setSpacer(.small)
-        #expect(blocks() == [["browser"], ["communication"], ["development"], ["entertainment"]])
-        // Nothing in front of a category, or a divider that is an app, leaves it with the one before.
-        model.setSeparator(Separator.none, before: "communication")
-        model.setSeparator(.divider, before: "development")
-        #expect(blocks() == [["browser", "communication", "development"], ["entertainment"]])
-        model.setSeparator(Separator(.line, halves: 3), before: "entertainment")
-        #expect(blocks() == [["browser", "communication", "development", "entertainment"]])
-        model.setSpacer(.divider)
-        model.setSeparator(.regular, before: "entertainment")
-        #expect(blocks() == [["browser", "communication", "development"], ["entertainment"]])
-        // A Dock in blocks can have thin lines as well.
-        model.setSplitsDock(true)
-        #expect(model.separatorKinds.contains(.line))
-    }
-
     @Test func blocksAreAsFarApartAsTheirGapsAreWide() async throws {
         let fixture = try Fixture(apps + [("com.apple.TV", "TV"), ("com.apple.dt.Xcode", "Xcode")])
         defer { fixture.tearDown() }
@@ -586,7 +546,8 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(try fixture.dock == plain)
         // A Dock in blocks has separators of its own, to begin with a small gap everywhere.
         model.setSplitsDock(true)
-        #expect(model.hasChanges && model.blocks.count == 4)
+        #expect(model.hasChanges)
+        #expect(model.separatorKinds == [.gap, .line, .divider, .none], "It can have thin lines as well")
         // Each place can have its own width. The gap in front of the running apps is as wide as most are.
         model.setSpacer(.regular)
         model.setSeparator(.large, before: "communication")
@@ -599,7 +560,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(!model.hasChanges)
         // The categories are still told apart in a Dock with such gaps.
         let again = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory))
-        #expect(!again.hasChanges && again.blocks.map { $0.map(\.id) } == [["browser"], ["communication"], ["development", "entertainment"]])
+        #expect(!again.hasChanges && DockPieces.categories(again) == [["browser"], ["communication"], ["development", "entertainment"]])
         // A width waits for "apply", and can be taken back.
         undo.removeAllActions()
         model.setSeparator(.small, before: "communication")
@@ -747,7 +708,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         ])
         // The gap at the start opens no category of its own, and the thin line between the two is within a block.
         let again = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory))
-        #expect(!again.hasChanges && again.blocks.map { $0.map(\.id) } == [["browser", "communication"]])
+        #expect(!again.hasChanges && DockPieces.categories(again) == [["browser", "communication"]])
         // A thin line there is drawn in front of the first app.
         model.setSeparator(.line, before: "browser")
         await model.apply()
@@ -816,9 +777,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(dock.count == 3 && dock[1] == "app:company.thebrowser.dia" && dock[2] == "app:com.apple.mail")
         #expect(dock[0].hasPrefix("group:local.docksorter.group."))
         #expect(!model.hasChanges)
-        let data = try #require(try fixture.preferences.read().apps[0]["tile-data"] as? [String: Any])
-        let link = try #require((data["file-data"] as? [String: Any])?["_CFURLString"] as? String)
-        let bundle = try #require(URL(string: link).flatMap(Bundle.init(url:)))
+        let bundle = try #require(DockItem(try fixture.preferences.read().apps[0]).address.flatMap(Bundle.init(url:)))
         #expect("group:\(bundle.bundleIdentifier ?? "")" == dock[0])
         #expect(FileManager.default.isExecutableFile(atPath: bundle.executablePath ?? ""))
         let contents = try PropertyListDecoder().decode(
@@ -963,9 +922,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         await model.apply()
         #expect(model.status == .success("已套用到 Dock。"))
         #expect(!model.hasChanges)
-        let data = try #require(try fixture.preferences.read().others[0]["tile-data"] as? [String: Any])
-        let link = try #require((data["file-data"] as? [String: Any])?["_CFURLString"] as? String)
-        let folder = try #require(URL(string: link))
+        let folder = try #require(DockItem(try fixture.preferences.read().others[0]).address)
         func names(_ url: URL) throws -> [String] {
             try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
                 .map(\.lastPathComponent).sorted()

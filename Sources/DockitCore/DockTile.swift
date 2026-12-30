@@ -3,7 +3,7 @@ import Foundation
 /// One entry of the Dock's `persistent-apps` list. `raw` is written back untouched,
 /// so bookmarks and any keys this app does not know about survive a reorder.
 public struct DockTile: Identifiable {
-    public let id: String
+    public private(set) var id: String
     /// Stable across launches: the bundle identifier, or the path when there is none.
     public let key: String
     public let label: String
@@ -11,39 +11,26 @@ public struct DockTile: Identifiable {
     public let url: URL?
     public let raw: [String: Any]
 
-    static func isSpacer(_ raw: [String: Any]) -> Bool {
-        (raw["tile-type"] as? String)?.hasSuffix("spacer-tile") ?? false || isDivider(raw)
-    }
-
-    static func isDivider(_ raw: [String: Any]) -> Bool {
-        let data = raw["tile-data"] as? [String: Any]
-        return (data?["bundle-identifier"] as? String)?.hasPrefix(DockDivider.identifierPrefix) ?? false
-    }
-
-    static func isGroup(_ raw: [String: Any]) -> Bool {
-        let data = raw["tile-data"] as? [String: Any]
-        return (data?["bundle-identifier"] as? String)?.hasPrefix(DockGroup.identifierPrefix) ?? false
+    init(_ item: DockItem) {
+        raw = item.raw
+        url = item.address
+        bundleIdentifier = item.identifier
+        label = item.name ?? url?.deletingPathExtension().lastPathComponent ?? "?"
+        key = bundleIdentifier ?? url?.path ?? label
+        id = key
     }
 
     /// Parses a `persistent-apps` list, leaving out spacers and groups.
-    public static func tiles(from list: [[String: Any]]) -> [DockTile] {
+    public static func tiles(from list: [[String: Any]]) -> [DockTile] { tiles(of: list.map(DockItem.init)) }
+
+    static func tiles(of items: [DockItem]) -> [DockTile] {
         var seen: [String: Int] = [:]
-        return list.filter { !isSpacer($0) && !isGroup($0) }.map { raw in
-            let data = raw["tile-data"] as? [String: Any] ?? [:]
-            let file = data["file-data"] as? [String: Any]
-            let url = (file?["_CFURLString"] as? String).flatMap { string in
-                string.hasPrefix("/") ? URL(fileURLWithPath: string) : URL(string: string)
-            }
-            let bundleID = data["bundle-identifier"] as? String
-            let label = data["file-label"] as? String
-                ?? url?.deletingPathExtension().lastPathComponent ?? "?"
-            let key = bundleID ?? url?.path ?? label
-            let count = seen[key, default: 0]
-            seen[key] = count + 1
-            return DockTile(
-                id: count == 0 ? key : "\(key)#\(count)",
-                key: key, label: label, bundleIdentifier: bundleID, url: url, raw: raw
-            )
+        return items.filter { !$0.isSpacer && $0.helper != .group }.map { item in
+            var tile = DockTile(item)
+            let count = seen[tile.key, default: 0]
+            seen[tile.key] = count + 1
+            if count > 0 { tile.id = "\(tile.key)#\(count)" }
+            return tile
         }
     }
 }
@@ -163,18 +150,7 @@ public struct DockDivider {
         url = folder.appending(path: "\(look)/Divider \(index).app", directoryHint: .isDirectory)
     }
 
-    var tile: [String: Any] {
-        [
-            "GUID": Int(UInt32.random(in: 1...UInt32.max)),
-            "tile-type": "file-tile",
-            "tile-data": [
-                "bundle-identifier": bundleIdentifier,
-                "file-label": localized("分隔線"),
-                "file-type": 41,
-                "file-data": ["_CFURLString": url.absoluteString, "_CFURLStringType": 15] as [String: Any],
-            ] as [String: Any],
-        ]
-    }
+    var item: DockItem { .app(at: url, name: localized("分隔線"), identifier: bundleIdentifier) }
 }
 
 /// Apps that go together in the Dock, and what separates them from the ones before.
@@ -194,7 +170,7 @@ public struct DockSection {
         public var raw: [String: Any] {
             switch self {
             case .tile(let tile): tile.raw
-            case .group(let group): group.raw
+            case .group(let group): group.item.raw
             }
         }
 
@@ -240,9 +216,9 @@ public enum DockLayout {
             if hasApps || leads {
                 switch section.gap {
                 case .none: break
-                case .blank(let halves): result += blanks(halves: halves)
+                case .blank(let halves): result += DockItem.gaps(halves: halves).map(\.raw)
                 case .divider(let divider):
-                    result.append(divider.tile)
+                    result.append(divider.item.raw)
                     needs(.divider(divider))
                 }
             }
@@ -250,33 +226,14 @@ public enum DockLayout {
             section.groups.forEach { needs(.group($0)) }
             hasApps = true
         }
-        if hasApps { result += blanks(halves: trailingGap) }
+        if hasApps { result += DockItem.gaps(halves: trailingGap).map(\.raw) }
         return result
-    }
-
-    /// The Dock has gaps as wide as an item and half as wide. Wider ones are several side by side,
-    /// with the half one last.
-    private static func blanks(halves: Int) -> [[String: Any]] {
-        (0..<max(halves, 0) / 2).map { _ in blank("spacer-tile") } + (halves % 2 == 1 ? [blank("small-spacer-tile")] : [])
-    }
-
-    private static func blank(_ type: String) -> [String: Any] {
-        ["GUID": Int(UInt32.random(in: 1...UInt32.max)), "tile-type": type, "tile-data": [String: Any]()]
     }
 
     /// Identifies the visible order of a list. Ignores details the Dock rewrites by itself.
     public static func signature(_ list: [[String: Any]]) -> [String] {
-        var tiles = DockTile.tiles(from: list).makeIterator()
-        return list.map { raw in
-            // The identifier includes the look, so a new look counts as a difference.
-            if DockTile.isDivider(raw) {
-                return "spacer:\((raw["tile-data"] as? [String: Any])?["bundle-identifier"] as? String ?? "")"
-            }
-            if DockTile.isGroup(raw) {
-                return "group:\((raw["tile-data"] as? [String: Any])?["bundle-identifier"] as? String ?? "")"
-            }
-            if DockTile.isSpacer(raw) { return "spacer:\(raw["tile-type"] as? String ?? "")" }
-            return "app:\(tiles.next()?.id ?? "")"
-        }
+        let items = list.map(DockItem.init)
+        var tiles = DockTile.tiles(of: items).makeIterator()
+        return items.map { $0.signature ?? "app:\(tiles.next()?.id ?? "")" }
     }
 }

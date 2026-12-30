@@ -74,23 +74,26 @@ struct DockSettings: View {
     /// What this app's own marks look like. None of it touches the Dock itself.
     private var indicator: some View {
         Section {
-            Picker("形狀", selection: Binding { style.shape } set: { change(\.shape, $0) }) {
+            Picker("形狀", selection: choice(\.shape)) {
                 Text("圓點").tag(IndicatorStyle.Shape.dot)
                 Text("橫線").tag(IndicatorStyle.Shape.bar)
             }
             .pickerStyle(.segmented)
-            look(style.shape == .dot ? localized("大小") : localized("粗細"), \.size, IndicatorStyle.sizeRange, step: 1) {
-                "\($0.formatted()) pt"
-            }
+            SliderRow(
+                name: style.shape == .dot ? localized("大小") : localized("粗細"), value: choice(\.size),
+                range: IndicatorStyle.sizeRange, step: 1, text: "\(style.size.formatted()) pt", hold: model.holdSlider
+            )
             if style.shape == .bar {
-                look(localized("長度"), \.length, IndicatorStyle.lengthRange, step: 0.05) {
-                    $0.formatted(.percent.precision(.fractionLength(0)))
-                }
+                SliderRow(
+                    name: localized("長度"), value: choice(\.length), range: IndicatorStyle.lengthRange, step: 0.05,
+                    text: percent(style.length), hold: model.holdSlider
+                )
             }
-            look(localized("不透明度"), \.opacity, IndicatorStyle.opacityRange, step: 0.05) {
-                $0.formatted(.percent.precision(.fractionLength(0)))
-            }
-            LabeledContent("顏色") { TintSwatches(tint: Binding { style.tint } set: { change(\.tint, $0) }) }
+            SliderRow(
+                name: localized("不透明度"), value: choice(\.opacity), range: IndicatorStyle.opacityRange, step: 0.05,
+                text: percent(style.opacity), hold: model.holdSlider
+            )
+            LabeledContent("顏色") { TintSwatches(tint: choice(\.tint)) }
         } header: {
             Text("指示燈的樣式")
         } footer: {
@@ -104,53 +107,30 @@ struct DockSettings: View {
         }
     }
 
-    private func change<Value>(_ path: WritableKeyPath<IndicatorStyle, Value>, _ value: Value, recordsUndo: Bool = true) {
-        var changed = style
-        changed[keyPath: path] = value
-        model.setIndicator(changed, recordsUndo: recordsUndo)
-    }
-
-    private func look(
-        _ name: String, _ path: WritableKeyPath<IndicatorStyle, Double>, _ range: ClosedRange<Double>, step: Double,
-        format: (Double) -> String
-    ) -> some View {
-        LabeledContent(name) {
-            HStack {
-                Slider(value: Binding { style[keyPath: path] } set: {
-                    change(path, ($0 / step).rounded() * step, recordsUndo: false)
-                }, in: range) { isEditing in
-                    if isEditing { model.recordIndicatorChange() }
-                }
-                .accessibilityLabel(name)
-                Text(format(style[keyPath: path])).monospacedDigit().foregroundStyle(.secondary)
-                    .frame(width: 48, alignment: .trailing)
-            }
-            .frame(width: settingsControlWidth)
+    private func choice<Value>(_ path: WritableKeyPath<IndicatorStyle, Value>) -> Binding<Value> {
+        Binding { style[keyPath: path] } set: {
+            var changed = style
+            changed[keyPath: path] = $0
+            model.setIndicator(changed)
         }
     }
 
-    private func set<Value>(_ path: WritableKeyPath<DockTiming, Value>, _ value: Value, recordsUndo: Bool = true) {
+    private func set<Value>(_ path: WritableKeyPath<DockTiming, Value>, _ value: Value) {
         var changed = model.timing
         changed[keyPath: path] = value
-        model.setTiming(changed, recordsUndo: recordsUndo)
+        model.setTiming(changed)
     }
 
     private func slider(
         _ name: String, _ path: WritableKeyPath<DockTiming, Double?>, standard: Double, zero: String
     ) -> some View {
-        LabeledContent(name) {
-            HStack {
-                Slider(value: Binding { model.timing[keyPath: path] ?? standard } set: {
-                    set(path, ($0 / 0.05).rounded() * 0.05, recordsUndo: false)
-                }, in: 0...1) { isEditing in
-                    if isEditing { model.recordTimingChange() }
-                }
-                .accessibilityLabel(name)
-                Text(model.timing[keyPath: path] ?? standard == 0 ? zero
-                    : String(localized: "\((model.timing[keyPath: path] ?? standard).formatted(.number.precision(.fractionLength(2)))) 秒", bundle: .shown))
-                    .monospacedDigit().foregroundStyle(.secondary).frame(width: 56, alignment: .trailing)
-            }
-            .frame(width: settingsControlWidth)
-        }
+        let seconds = model.timing[keyPath: path] ?? standard
+        return SliderRow(
+            name: name, value: Binding { model.timing[keyPath: path] ?? standard } set: { set(path, $0) },
+            range: 0...1, step: 0.05,
+            text: seconds == 0 ? zero
+                : String(localized: "\(seconds.formatted(.number.precision(.fractionLength(2)))) 秒", bundle: .shown),
+            textWidth: 56, hold: model.holdSlider
+        )
     }
 }

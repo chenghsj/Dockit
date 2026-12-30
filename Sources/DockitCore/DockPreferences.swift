@@ -35,6 +35,8 @@ public struct DockPreferences: DockStore {
     private static let indicators = "show-process-indicators"
     public static let recents = "show-recents"
     private static let side = "orientation"
+    private static let magnifies = "magnification"
+    private static let tileSize = "tilesize"
 
     public let domain: String
     /// Paths that the Dock still has from before the data folder got its current name are read as the current ones.
@@ -63,6 +65,17 @@ public struct DockPreferences: DockStore {
         // On unless turned off.
         ), showsRecents: (list(Self.recents) as? Bool) ?? true)
     }
+
+    // These are as of the last `read`, which has the system look for changes.
+
+    /// Whether items grow under the pointer.
+    public var isMagnified: Bool { value(Self.magnifies) as? Bool == true }
+    /// How large an item's picture is, in points.
+    public var tileSize: Double { value(Self.tileSize) as? Double ?? 64 }
+    /// Whether the Dock shows suggested and recent apps. On unless turned off.
+    public var showsRecents: Bool { value(Self.recents) as? Bool ?? true }
+
+    private func value(_ key: String) -> CFPropertyList? { CFPreferencesCopyAppValue(key as CFString, cfDomain) }
 
     public func write(_ contents: DockContents) throws {
         let isLocked = [Self.apps, Self.others].contains { CFPreferencesAppValueIsForced($0 as CFString, cfDomain) }

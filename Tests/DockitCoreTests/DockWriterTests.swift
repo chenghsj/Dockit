@@ -2,19 +2,6 @@ import Foundation
 import Testing
 @testable import DockitCore
 
-private func app(_ id: String) -> [String: Any] {
-    ["tile-type": "file-tile", "tile-data": [
-        "file-label": id, "bundle-identifier": id,
-        "file-data": ["_CFURLString": "file:///Applications/\(id).app/", "_CFURLStringType": 15],
-    ] as [String: Any]]
-}
-
-private var downloads: [String: Any] {
-    ["tile-type": "directory-tile", "tile-data": [
-        "file-label": "Downloads", "file-data": ["_CFURLString": "file:///Users/me/Downloads/", "_CFURLStringType": 15],
-    ] as [String: Any]]
-}
-
 /// Stands in for the Dock and its preferences, and can fail in the ways the real one does.
 private final class DockStandIn: DockStore {
     var contents: DockContents
@@ -47,11 +34,11 @@ private final class DockStandIn: DockStore {
 @MainActor @Suite final class DockWriterTests {
     private let directory: URL
     private let storage: Storage
-    private let dock = DockStandIn(DockContents(apps: ["a", "b"].map(app), others: [downloads], timing: DockTiming()))
+    private let dock = DockStandIn(DockContents(apps: ["a", "b"].map { dockApp($0) }, others: [downloads], timing: DockTiming()))
     private let writer: DockWriter
     /// The Dock as it is at first.
     private let known = ["app:a", "app:b"]
-    private let plan = DockPlan(sections: ["b", "a"].map { DockSection(gap: .small, tiles: DockTile.tiles(from: [app($0)])) })
+    private let plan = DockPlan(sections: ["b", "a"].map { DockSection(gap: .small, tiles: DockTile.tiles(from: [dockApp($0)])) })
     /// What an earlier "apply" left behind, to see whether it is replaced.
     private let earlier = ["app:earlier"]
 
@@ -112,7 +99,7 @@ private final class DockStandIn: DockStore {
     }
 
     @Test func aDockThatChangedMeanwhileIsLeftAlone() async throws {
-        dock.contents.apps.append(app("c"))
+        dock.contents.apps.append(dockApp("c"))
         #expect(await writer.apply(plan, over: known, settings: nil) == .failure(.changedMeanwhile))
         #expect(dock.steps == ["read"] && signature == ["app:a", "app:b", "app:c"])
         #expect(storage.backups().isEmpty)
@@ -150,14 +137,14 @@ private final class DockStandIn: DockStore {
     // MARK: Restore
 
     @Test func restoringBacksUpButIsNoArrangement() async throws {
-        let outcome = await writer.restore(apps: [app("b")], others: [], timing: nil, over: known, settings: nil)
+        let outcome = await writer.restore(apps: [dockApp("b")], others: [], timing: nil, over: known, settings: nil)
         #expect(outcome == .success && dock.steps == checked)
         #expect(signature == ["app:b"] && dock.contents.others.isEmpty)
         #expect(storage.backups().count == 1)
         #expect(try applied == earlier)
         // An early backup, without the right side.
         dock.contents.others = [downloads]
-        #expect(await writer.restore(apps: [app("a")], others: nil, timing: nil, over: ["app:b"], settings: nil) == .success)
+        #expect(await writer.restore(apps: [dockApp("a")], others: nil, timing: nil, over: ["app:b"], settings: nil) == .success)
         #expect(signature == ["app:a"] && dock.contents.others.count == 1)
     }
 
@@ -208,7 +195,7 @@ private final class DockStandIn: DockStore {
 
     @Test func aDockThatWasNeverArrangedIsNotMadePlain() async throws {
         // A gap that its user put there.
-        dock.contents.apps.insert(["tile-type": "small-spacer-tile", "tile-data": [String: Any]()], at: 1)
+        dock.contents.apps.insert(DockItem.gaps(halves: 1)[0].raw, at: 1)
         #expect(await writer.makePlain(over: signature) == nil)
         #expect(dock.steps == ["read"] && plain == nil)
         // Arranged here, but with nothing to take out.

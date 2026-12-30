@@ -2,16 +2,14 @@ import Foundation
 import Testing
 @testable import DockitCore
 
-private func app(_ id: String?, _ label: String) -> [String: Any] {
-    var data: [String: Any] = [
-        "file-label": label, "book": Data([1, 2, 3]),
-        "file-data": ["_CFURLString": "file:///Applications/\(label).app/", "_CFURLStringType": 15],
-    ]
-    data["bundle-identifier"] = id
-    return ["GUID": 7, "tile-type": "file-tile", "tile-data": data]
-}
+private var spacer: [String: Any] { DockItem.gaps(halves: 2)[0].raw }
 
-private var spacer: [String: Any] { ["tile-type": "spacer-tile", "tile-data": [String: Any]()] }
+/// With a bookmark, as the Dock adds to each.
+private func withBookmark(_ raw: [String: Any]) -> [String: Any] {
+    var raw = raw
+    raw["tile-data"] = (raw["tile-data"] as? [String: Any])?.merging(["book": Data([1, 2, 3])]) { $1 }
+    return raw
+}
 
 private let folder = URL(fileURLWithPath: "/tmp/Divider Folder")
 private func divider(_ index: Int) -> DockSection.Gap {
@@ -20,22 +18,19 @@ private func divider(_ index: Int) -> DockSection.Gap {
 
 @Suite struct LayoutTests {
     @Test func dividersAreSeparateAppsAndAreNotListedAsApps() {
-        let tiles = DockTile.tiles(from: [app("a", "A"), app("b", "B"), app("c", "C")])
+        let tiles = DockTile.tiles(from: [dockApp("a", "A"), dockApp("b", "B"), dockApp("c", "C")])
         let list = DockLayout.compose(tiles.enumerated().map { DockSection(gap: divider($0), tiles: [$1]) })
         #expect(DockLayout.signature(list) == [
             "app:a", "spacer:local.docksorter.divider.thin.1", "app:b", "spacer:local.docksorter.divider.thin.2", "app:c",
         ])
         #expect(DockTile.tiles(from: list).map(\.id) == ["a", "b", "c"])
-        let paths = [1, 3].map { list[$0]["tile-data"] as? [String: Any] }.map {
-            ($0?["file-data"] as? [String: Any])?["_CFURLString"] as? String
-        }
-        #expect(paths == [
+        #expect([1, 3].map { DockItem(list[$0]).address?.absoluteString } == [
             "file:///tmp/Divider%20Folder/thin/Divider%201.app/", "file:///tmp/Divider%20Folder/thin/Divider%202.app/",
         ])
     }
 
     @Test func olderDividersAreStillDividersButNeedReplacing() {
-        let list = [app("a", "A"), app("local.docksorter.divider.1", "分隔線"), app("b", "B")]
+        let list = [dockApp("a", "A"), dockApp("local.docksorter.divider.1", "分隔線"), dockApp("b", "B")]
         #expect(DockTile.tiles(from: list).map(\.id) == ["a", "b"])
         #expect(DockLayout.signature(list) == ["app:a", "spacer:local.docksorter.divider.1", "app:b"])
     }
@@ -53,13 +48,13 @@ private func divider(_ index: Int) -> DockSection.Gap {
     }
 
     @Test func parsingSkipsSpacersAndSeparatesDuplicates() {
-        let tiles = DockTile.tiles(from: [app("a", "A"), spacer, app("a", "A"), app(nil, "B")])
+        let tiles = DockTile.tiles(from: [dockApp("a", "A"), spacer, dockApp("a", "A"), dockApp(nil, "B")])
         #expect(tiles.map(\.id) == ["a", "a#1", "/Applications/B.app"])
         #expect(tiles.map(\.key) == ["a", "a", "/Applications/B.app"])
     }
 
     @Test func composePutsSpacersOnlyBetweenNonEmptyGroups() {
-        let tiles = DockTile.tiles(from: [app("a", "A"), app("b", "B"), app("c", "C")])
+        let tiles = DockTile.tiles(from: [dockApp("a", "A"), dockApp("b", "B"), dockApp("c", "C")])
         func order(_ gap: DockSection.Gap) -> [String] {
             let groups = [[], [tiles[2]], [], [tiles[0], tiles[1]], []]
             return DockLayout.signature(DockLayout.compose(groups.map { DockSection(gap: gap, tiles: $0) }))
@@ -69,14 +64,14 @@ private func divider(_ index: Int) -> DockSection.Gap {
     }
 
     @Test func eachSectionHasItsOwnGap() {
-        let tiles = DockTile.tiles(from: ["a", "b", "c", "d"].map { app($0, $0) })
+        let tiles = DockTile.tiles(from: ["a", "b", "c", "d"].map { dockApp($0, $0) })
         let gaps: [DockSection.Gap] = [.regular, .none, divider(2), .small]
         #expect(DockLayout.signature(DockLayout.compose(zip(gaps, tiles).map { DockSection(gap: $0, tiles: [$1]) }))
             == ["app:a", "app:b", "spacer:local.docksorter.divider.thin.2", "app:c", "spacer:small-spacer-tile", "app:d"])
     }
 
     @Test func wideGapsAreSeveralSideBySide() {
-        let tiles = DockTile.tiles(from: ["a", "b", "c"].map { app($0, $0) })
+        let tiles = DockTile.tiles(from: ["a", "b", "c"].map { dockApp($0, $0) })
         let gaps: [DockSection.Gap] = [.none, .blank(halves: 3), .blank(halves: 2)]
         let apps = DockLayout.compose(zip(gaps, tiles).map { DockSection(gap: $0, tiles: [$1]) }, trailingGap: 3)
         #expect(DockLayout.signature(apps) == [
@@ -95,7 +90,7 @@ private func divider(_ index: Int) -> DockSection.Gap {
     }
 
     @Test func composeKeepsOriginalTileData() {
-        let original = app("a", "A")
+        let original = withBookmark(dockApp("a", "A"))
         let result = DockLayout.compose([DockSection(gap: .regular, tiles: DockTile.tiles(from: [original]))])
         #expect(result.count == 1)
         #expect(result[0] as NSDictionary == original as NSDictionary)
@@ -123,7 +118,7 @@ private func divider(_ index: Int) -> DockSection.Gap {
     }
 
     @Test func manualChoiceWinsAndMissingCategoryFallsBack() {
-        let tile = DockTile.tiles(from: [app("com.anthropic.x", "X")])[0]
+        let tile = DockTile.tiles(from: [dockApp("com.anthropic.x", "X")])[0]
         var settings = SorterSettings()
         settings.assignments["com.anthropic.x"] = "finance"
         #expect(settings.categoryID(for: tile) == "finance")
@@ -134,15 +129,9 @@ private func divider(_ index: Int) -> DockSection.Gap {
     }
 }
 
-private var downloads: [String: Any] {
-    ["tile-type": "directory-tile", "tile-data": [
-        "file-label": "Downloads", "file-data": ["_CFURLString": "file:///Users/me/Downloads/", "_CFURLStringType": 15],
-    ] as [String: Any]]
-}
-
 @Suite struct FolderTests {
     @Test func pathDependsOnContents() {
-        let tiles = DockTile.tiles(from: [app("a", "A"), app("b", "B")])
+        let tiles = DockTile.tiles(from: [dockApp("a", "A"), dockApp("b", "B")])
         var category = DockCategory(id: "x", name: "A/V: 影音", symbol: "film", color: .red)
         let first = DockFolder(category: category, tiles: tiles, in: folder)
         #expect(first.url.lastPathComponent == "A-V- 影音")
@@ -156,7 +145,7 @@ private var downloads: [String: Any] {
     }
 
     @Test func otherFoldersAreLeftAlone() {
-        let contents = DockContents(apps: [app("a", "A")], others: [downloads])
+        let contents = DockContents(apps: [dockApp("a", "A")], others: [downloads])
         #expect(contents.foreignOthers(folders: folder).count == 1)
         #expect(contents.signature(folders: folder) == ["app:a"])
     }
@@ -170,7 +159,7 @@ private var downloads: [String: Any] {
         try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
         try Data(#"{"spacer":"small","assignments":{"a":"ai"},"categories":[{"id":"ai","name":"AI","symbol":"star","color":"red"}]}"#.utf8)
             .write(to: directory.appending(path: "settings.json"))
-        try PropertyListSerialization.data(fromPropertyList: [app("a", "A")], format: .binary, options: 0)
+        try PropertyListSerialization.data(fromPropertyList: [dockApp("a", "A")], format: .binary, options: 0)
             .write(to: backups.appending(path: "1000.000.plist"))
         let storage = Storage(directory: directory)
         #expect(storage.loadSettings().assignments == ["a": "ai"])
@@ -184,7 +173,7 @@ private var downloads: [String: Any] {
         defer { deleteDomain(domain) }
         let preferences = DockPreferences(domain: domain)
         #expect(throws: DockError.self) { try preferences.read() }
-        let list = [app("a", "A"), spacer, app("b", "B")]
+        let list = [withBookmark(dockApp("a", "A")), spacer, dockApp("b", "B")]
         try preferences.write(DockContents(apps: list, others: [downloads]))
         #expect(try preferences.read().apps as NSArray == list as NSArray)
         #expect(try preferences.read().others as NSArray == [downloads] as NSArray)
@@ -194,12 +183,13 @@ private var downloads: [String: Any] {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let storage = Storage(directory: directory)
-        for index in 0..<23 {
-            try storage.backUp(DockContents(apps: [app("\(index)", "A")], others: [downloads]), date: Date(timeIntervalSince1970: Double(1000 + index)))
+        let apps = (0..<23).map { dockApp("\($0)", "A") }
+        for (index, app) in apps.enumerated() {
+            try storage.backUp(DockContents(apps: [app], others: [downloads]), date: Date(timeIntervalSince1970: Double(1000 + index)))
         }
         let backups = storage.backups()
         #expect(backups.count == 20)
-        #expect(try storage.load(backups[0]).apps as NSArray == [app("22", "A")] as NSArray)
+        #expect(try storage.load(backups[0]).apps as NSArray == [apps[22]] as NSArray)
     }
 
     @Test func originalOutlivesOtherBackups() throws {
@@ -207,15 +197,16 @@ private var downloads: [String: Any] {
         defer { try? FileManager.default.removeItem(at: directory) }
         let storage = Storage(directory: directory)
         #expect(storage.original == nil)
-        for index in 0..<25 {
-            try storage.backUp(DockContents(apps: [app("\(index)", "A")], others: [downloads]), date: Date(timeIntervalSince1970: Double(1000 + index)))
+        let apps = (0..<25).map { dockApp("\($0)", "A") }
+        for (index, app) in apps.enumerated() {
+            try storage.backUp(DockContents(apps: [app], others: [downloads]), date: Date(timeIntervalSince1970: Double(1000 + index)))
         }
-        #expect(try storage.load(#require(storage.original)).apps as NSArray == [app("0", "A")] as NSArray)
+        #expect(try storage.load(#require(storage.original)).apps as NSArray == [apps[0]] as NSArray)
 
         // Coming from a version that kept no original, the oldest backup takes its place.
         try FileManager.default.removeItem(at: directory.appending(path: "original.plist"))
         storage.adoptOriginal()
-        #expect(try storage.load(#require(storage.original)).apps as NSArray == [app("5", "A")] as NSArray)
+        #expect(try storage.load(#require(storage.original)).apps as NSArray == [apps[5]] as NSArray)
     }
 
     @Test func settingsRoundTrip() throws {
@@ -306,11 +297,7 @@ private func deleteDomain(_ domain: String) {
 
 @Suite struct RepeatedAppTests {
     @Test func anAppInTheDockTwiceCountsOnce() {
-        func app(_ id: String) -> [String: Any] {
-            ["tile-type": "file-tile", "tile-data": ["bundle-identifier": id, "file-label": id,
-                                                     "file-data": ["_CFURLString": "file:///Applications/\(id).app/", "_CFURLStringType": 15]]]
-        }
-        let contents = DockContents(apps: [app("a"), app("b"), app("a")], others: [])
+        let contents = DockContents(apps: [dockApp("a"), dockApp("b"), dockApp("a")], others: [])
         #expect(contents.tiles(folders: URL(fileURLWithPath: "/tmp/none")).map(\.id) == ["a", "b"])
     }
 }
@@ -326,9 +313,7 @@ private func deleteDomain(_ domain: String) {
             try Data(count: 5000).write(to: url.appending(path: "program"))
             return url
         }
-        func tile(_ url: URL) -> [String: Any] {
-            ["tile-type": "file-tile", "tile-data": ["file-data": ["_CFURLString": url.absoluteString]]]
-        }
+        func tile(_ url: URL) -> [String: Any] { DockItem.app(at: url, name: "", identifier: nil).raw }
         let inDock = try make("Folders/aaaa/Group.app")
         let inBackup = try make("Folders/bbbb/工作 區.app")
         let folder = try make("Folders/cccc/Folder")
@@ -338,7 +323,7 @@ private func deleteDomain(_ domain: String) {
         let earlyDivider = try make("Dividers/Divider 3.app")
         try storage.backUp(DockContents(apps: [tile(inBackup), tile(divider)], others: [tile(folder)]))
 
-        let dock = DockContents(apps: [tile(inDock), app("a", "A")], others: [downloads])
+        let dock = DockContents(apps: [tile(inDock), dockApp("a", "A")], others: [downloads])
         let unused = storage.unusedFiles(dock: dock)
         let names = Set(unused.urls.map(\.lastPathComponent))
         #expect(names == ["dddd", "Divider 2.app", "Divider 3.app"])
@@ -372,11 +357,9 @@ private func deleteDomain(_ domain: String) {
         let former = root.appending(path: "DockSorter.app", directoryHint: .isDirectory)
         let current = root.appending(path: "Dockit.app", directoryHint: .isDirectory)
         try files.createDirectory(at: former, withIntermediateDirectories: true)
+        // With the bookmark that the Dock writes for the place the app was at.
         func item(_ identifier: String) -> [String: Any] {
-            ["tile-data": [
-                "bundle-identifier": identifier, "file-label": "DockSorter", "book": Data([1]),
-                "file-data": ["_CFURLString": former.absoluteString, "_CFURLStringType": 15] as [String: Any],
-            ] as [String: Any]]
+            withBookmark(DockItem.app(at: former, name: "DockSorter", identifier: identifier).raw)
         }
         let own = item("local.docksorter.app"), other = item("other")
         #expect(FormerName.updated([own]) as NSArray == [own] as NSArray)
@@ -384,10 +367,8 @@ private func deleteDomain(_ domain: String) {
         #expect(FormerName.rename(former)?.path == current.path)
         #expect(files.fileExists(atPath: current.path) && !files.fileExists(atPath: former.path))
         let updated = FormerName.updated([own, other])
-        let data = try #require(updated[0]["tile-data"] as? [String: Any])
-        #expect((data["file-data"] as? [String: Any])?["_CFURLString"] as? String == current.absoluteString)
-        #expect(data["file-label"] as? String == "Dockit")
-        #expect(data["book"] == nil)
+        #expect(DockItem(updated[0]).address == current && DockItem(updated[0]).name == "Dockit")
+        #expect((updated[0]["tile-data"] as? [String: Any])?["book"] == nil, "It is of the old place")
         #expect(updated[1] as NSDictionary == other as NSDictionary)
 
         #expect(FormerName.rename(current) == nil)
@@ -413,15 +394,12 @@ private func deleteDomain(_ domain: String) {
         folder.adopt()
         #expect(try files.destinationOfSymbolicLink(atPath: folder.former.path) == folder.current.path)
 
-        let tile: [String: Any] = ["tile-data": [
-            "file-data": ["_CFURLString": app.absoluteString, "_CFURLStringType": 15],
-            "path": app.path, "label": "Old Name", "book": Data([1]),
-        ] as [String: Any]]
-        let data = try #require((folder.updated([tile]) as? [[String: Any]])?.first?["tile-data"] as? [String: Any])
-        let string = try #require((data["file-data"] as? [String: Any])?["_CFURLString"] as? String)
-        #expect(URL(string: string)?.standardizedFileURL.path == folder.current.appending(path: "Folders/Work.app").path)
-        #expect(data["path"] as? String == folder.current.appending(path: "Folders/Work.app").path)
-        #expect(data["label"] as? String == "Old Name" && data["book"] as? Data == Data([1]))
+        let current = folder.current.appending(path: "Folders/Work.app").path
+        let tile = DockItem.app(at: app, name: "Old Name", identifier: nil)
+        let updated = DockItem(try #require((folder.updated([tile.raw]) as? [[String: Any]])?.first))
+        #expect(updated.address?.standardizedFileURL.path == current && updated.name == "Old Name")
+        let list = try #require(folder.updated(["path": app.path, "book": Data([1])] as [String: Any]) as? [String: Any])
+        #expect(list["path"] as? String == current && list["book"] as? Data == Data([1]))
         #expect(folder.updated("/Applications/Old Name.app") == "/Applications/Old Name.app")
     }
 }

@@ -41,17 +41,8 @@ public enum InstalledApps {
 extension DockTile {
     /// A new Dock entry. The Dock fills in the rest, such as the bookmark, when it reads it.
     public init(app: InstalledApp) {
-        let url = URL(filePath: app.url.path, directoryHint: .isDirectory)
-        var data: [String: Any] = [
-            "file-label": app.name,
-            "file-type": 41,
-            "file-data": ["_CFURLString": url.absoluteString, "_CFURLStringType": 15] as [String: Any],
-        ]
-        data["bundle-identifier"] = app.bundleIdentifier
-        let raw: [String: Any] = [
-            "GUID": Int(UInt32.random(in: 1...UInt32.max)), "tile-type": "file-tile", "tile-data": data,
-        ]
-        let key = app.bundleIdentifier ?? url.path
-        self.init(id: key, key: key, label: app.name, bundleIdentifier: app.bundleIdentifier, url: url, raw: raw)
+        self.init(.app(
+            at: URL(filePath: app.url.path, directoryHint: .isDirectory), name: app.name, identifier: app.bundleIdentifier
+        ))
     }
 }

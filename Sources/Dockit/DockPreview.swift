@@ -35,17 +35,17 @@ struct DockPreview: View {
     @ViewBuilder
     private func gap(before category: DockCategory, size: CGFloat) -> some View {
         // A place that is no longer this category's closes on its own, which is not for the category to follow.
-        let isBetweenBlocks = isBetweenBlocks(category)
+        let isCut = model.pieces.isCut(before: category.id)
         let isOpen = Binding { openGap == category.id } set: { isOpen in
             if isOpen {
                 openGap = category.id
-            } else if openGap == category.id, isBetweenBlocks == self.isBetweenBlocks(category) {
+            } else if openGap == category.id, isCut == model.pieces.isCut(before: category.id) {
                 openGap = nil
             }
         }
         GapButton(model: model, category: category, height: size, isOpen: isOpen) {
             let separator = model.separator(before: category.id)
-            let width = blank(separator.halves, size: size)
+            let width = room(size).blank(separator.halves)
             switch separator.kind {
             // Still wide enough to be clicked.
             case .none: Color.clear.frame(width: 6, height: size)
@@ -63,14 +63,6 @@ struct DockPreview: View {
             }
         }
     }
-
-    /// Whether the place in front of a category is between two blocks, and not within one.
-    private func isBetweenBlocks(_ category: DockCategory) -> Bool {
-        isSplit && model.separator(before: category.id).kind == .gap
-    }
-
-    /// How wide a gap of so many halves of an item is here, where items have room between them.
-    private func blank(_ halves: Int, size: CGFloat) -> CGFloat { max(size * CGFloat(halves) / 2 - 4, 6) }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -99,71 +91,55 @@ struct DockPreview: View {
     }
 
     private func strip(size: CGFloat) -> some View {
-        let blocks = isSplit ? model.blocks : [model.expandedCategories]
-        // After the last app come the apps that are open without a place, and then the folders and the Trash.
-        // A gap in front of either cuts a Dock in blocks there. In one piece the Dock has its own line in front
-        // of the folders, and nothing to choose.
-        let running = model.settings.runningSeparator
-        let (cutsRunning, cutsFolders) = (look.cutsAtRunning, look.cutsAtFolders)
-        // A gap right after the Finder leaves it a block of its own.
-        let first = model.expandedCategories.first
-        let finderIsApart = first.map(isBetweenBlocks) ?? false
-        let finder = icon(Self.finder, localized("Finder（固定在最左邊）"), size)
-        // The room at the two ends of the Dock. One in blocks has its ends made as near the items as a cut is,
-        // where the cover makes them: see `DockGeometry.cover`.
-        let dockEnd: CGFloat = isSplit && look.roundsEnds ? min(3 + 16 * look.padding, 12) : 12
-        // The place of the Dock's own line is about as long as a small gap.
-        let (runningEnd, lineEnd) = (blockEnd(at: running.halves, size: size), blockEnd(at: 1, size: size))
-        // What a bar has at its end when the folders are not in it.
-        let beforeFolders = cutsFolders ? lineEnd : dockEnd
-        // How wide the gap in front of each block is, in halves of an item.
-        let before = blocks.map { $0.first.map { model.separator(before: $0.id).halves } ?? 1 }
+        let pieces = model.pieces.pieces
+        let room = room(size)
         return HStack(alignment: .top, spacing: 0) {
-            if finderIsApart, let first {
-                let end = blockEnd(at: before[0], size: size)
-                bar(leading: dockEnd, trailing: end, size: size) { finder }
-                gap(before: first, size: size).padding(.top, 8).padding(.horizontal, 6 - end)
-            }
-            ForEach(Array(blocks.enumerated()), id: \.offset) { index, categories in
-                // Between two blocks, where the Dock is not seen. What the blocks take more at their ends, it has less.
-                if index > 0, let first = categories.first {
-                    gap(before: first, size: size).padding(.top, 8).padding(.horizontal, 6 - blockEnd(at: before[index], size: size))
+            ForEach(Array(zip(pieces, pieces.dropFirst().map(\.cut) + [nil])), id: \.0.id) { piece, next in
+                // Between two blocks, where the Dock is not seen.
+                if let cut = piece.cut {
+                    gap(at: cut.place, size: size).padding(.top, 8).padding(.horizontal, room.side(at: cut.halves))
                 }
-                let isLast = index == blocks.count - 1
-                let hasFinder = index == 0 && !finderIsApart
-                bar(
-                    leading: hasFinder ? dockEnd : blockEnd(at: before[index], size: size),
-                    trailing: !isLast ? blockEnd(at: before[index + 1], size: size) : cutsRunning ? runningEnd : beforeFolders,
-                    size: size
-                ) {
-                    HStack(alignment: .top, spacing: 4) {
-                        if hasFinder { finder }
-                        ForEach(categories) { category in
-                            // The place after the Finder can be chosen like those between categories.
-                            if category.id != categories.first?.id || hasFinder { gap(before: category, size: size) }
-                            // A block of one category already shows which apps are in it.
-                            icons(of: category, size: size, isQuiet: isSplit && categories.count == 1)
-                        }
-                    }
-                    if isLast, !cutsRunning { rest(size: size, withFolders: !cutsFolders) }
+                bar(leading: room.end(at: piece.cut?.halves), trailing: room.end(at: next?.halves), size: size) {
+                    items(of: piece, size: size)
                 }
-            }
-            if cutsRunning {
-                endGap(.running, size: size).padding(.top, 8).padding(.horizontal, 6 - runningEnd)
-                bar(leading: runningEnd, trailing: beforeFolders, size: size) { rest(size: size, withFolders: !cutsFolders) }
-            }
-            if cutsFolders {
-                endGap(.folders, size: size).padding(.top, 8).padding(.horizontal, 6 - lineEnd)
-                bar(leading: lineEnd, trailing: dockEnd, size: size) { folders(size: size) }
             }
         }
     }
 
-    /// The room a block has beyond its items where the Dock is cut, at a gap of so many halves of an item:
-    /// more of it leaves less of the gap open. As in the Dock, a little of a narrow gap always stays open.
-    private func blockEnd(at halves: Int, size: CGFloat) -> CGFloat {
-        min(3 + 16 * look.padding, (blank(halves, size: size) + 12 - 4) / 2)
+    @ViewBuilder
+    private func gap(at place: DockPieces.Cut.Place, size: CGFloat) -> some View {
+        switch place {
+        case .category(let category): gap(before: category, size: size)
+        case .end(let place): endGap(place, size: size)
+        }
     }
+
+    /// What is on one piece of the bar. The place that it is cut at is not on it.
+    @ViewBuilder
+    private func items(of piece: DockPieces.Piece, size: CGFloat) -> some View {
+        // Not there at all when it is empty, as it would take room.
+        if piece.hasFinder || !piece.categories.isEmpty {
+            HStack(alignment: .top, spacing: 4) {
+                if piece.hasFinder { icon(Self.finder, localized("Finder（固定在最左邊）"), size) }
+                ForEach(piece.categories) { category in
+                    // The place after the Finder can be chosen like those between categories.
+                    if category.id != piece.categories.first?.id || piece.hasFinder { gap(before: category, size: size) }
+                    // A block of one category already shows which apps are in it.
+                    icons(of: category, size: size, isQuiet: isSplit && piece.categories.count == 1)
+                }
+            }
+        }
+        if piece.hasRunning {
+            if piece.cut?.place != .end(.running) { endGap(.running, size: size) }
+            running(size: size)
+        }
+        if piece.hasFolders {
+            if piece.cut?.place != .end(.folders) { endGap(.folders, size: size) }
+            folders(size: size)
+        }
+    }
+
+    private func room(_ size: CGFloat) -> BlockRoom.Sketch { BlockRoom.Sketch(look: look, size: size) }
 
     /// How round the corners of a bar that is `height` high are: as in a Dock in one piece, or for blocks
     /// from square to half circles.
@@ -213,18 +189,6 @@ struct DockPreview: View {
         }
     }
 
-    /// What follows the apps within a bar: the place in front of the apps without a place, unless the Dock is
-    /// cut there, then where those go, and `withFolders` the Dock's own line, the folders and the Trash.
-    @ViewBuilder
-    private func rest(size: CGFloat, withFolders: Bool) -> some View {
-        if !look.cutsAtRunning { endGap(.running, size: size) }
-        running(size: size)
-        if withFolders {
-            endGap(.folders, size: size)
-            folders(size: size)
-        }
-    }
-
     /// One of the two places after the last app, as it was chosen. A click on it chooses, where there is a
     /// choice: a Dock in one piece has its own line in front of the folders, and that is all.
     @ViewBuilder
@@ -236,7 +200,7 @@ struct DockPreview: View {
         } else {
             EndGapButton(model: model, place: place, isOpen: isOpen) {
                 switch place == .running ? running.kind : model.foldersSeparatorKind {
-                case .gap: Color.clear.frame(width: blank(place == .running ? running.halves : 1, size: size), height: size)
+                case .gap: Color.clear.frame(width: room(size).blank(place == .running ? running.halves : DockPieces.ownLine), height: size)
                 // The Dock's own line is as strong as it is, and the one this app draws a little fainter here.
                 case .line, .divider: line(size).opacity(place == .running ? 0.6 : 1).frame(width: 12)
                 // Still wide enough to be clicked.
@@ -348,21 +312,7 @@ private struct Underlined<Icons: View>: View {
     }
 }
 
-/// The place between two categories in the preview. A click chooses what goes there.
-/// The two places after the last app: in front of the apps that are open without a place of their own, and in
-/// front of the folders and the Trash.
-enum EndPlace {
-    case running, folders
-
-    var name: String {
-        switch self {
-        case .running: localized("沒有固定的執行中 app 前面")
-        case .folders: localized("資料夾和垃圾桶前面")
-        }
-    }
-}
-
-/// One of those two places in the preview. A click on it chooses what goes there.
+/// One of the two places after the last app in the preview. A click on it chooses what goes there.
 private struct EndGapButton<Content: View>: View {
     let model: DockModel
     let place: EndPlace
@@ -399,6 +349,7 @@ private struct EndGapButton<Content: View>: View {
     }
 }
 
+/// The place between two categories in the preview. A click chooses what goes there.
 private struct GapButton<Content: View>: View {
     let model: DockModel
     let category: DockCategory

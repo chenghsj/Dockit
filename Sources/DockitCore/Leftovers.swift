@@ -32,7 +32,7 @@ public struct Leftovers: Equatable {
         self.files = files.map(\.standardizedFileURL).filter { $0.path.hasPrefix(root) && $0.path.count > root.count && seen.insert($0.path).inserted }
     }
 
-    private static let helperPrefixes = ["local.docksorter.group.", "local.docksorter.divider.", "local.docksorter.launcher."]
+    private static let helperPrefixes = [DockGroup.identifierPrefix, DockDivider.identifierPrefix, "local.docksorter.launcher."]
 
     /// Run by `/bin/sh` with `arguments`: waits for the app to end, which would write its preferences back,
     /// then forgets the preferences and the permissions and removes the files.
