@@ -53,7 +53,7 @@ struct DockMeasure: Equatable {
     }
 
     @MainActor private static func ask(side: DockEdge.Side, screen: CGRect, until deadline: TimeInterval, hasAnswered: inout Bool) -> DockMeasure? {
-        guard AXIsProcessTrusted(), let dock = DockWatcher.dockPID else { return nil }
+        guard Permissions.shared.mayReadDock, let dock = DockWatcher.dockPID else { return nil }
         let app = AXUIElementCreateApplication(dock)
         // Never waits long for it. This is on the main thread.
         AXUIElementSetMessagingTimeout(app, 0.25)

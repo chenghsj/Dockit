@@ -30,7 +30,7 @@ extension DockHover {
         // Without a place for each group there is nothing to go by, as with a Dock that magnifies
         // while the permission is missing.
         // A Dock that magnifies takes the place it is told for the pointer, and would grow at its end instead.
-        guard mayKeepDock, !watcher.isMagnified, !groups.isEmpty, let dock = Self.dock, let place = watcher.restingPlace,
+        guard Permissions.shared.mayTellDock, !watcher.isMagnified, !groups.isEmpty, let dock = Self.dock, let place = watcher.restingPlace,
               shield.isReady(for: dock) else {
             shield.uncover()
             return false
@@ -46,7 +46,8 @@ extension DockHover {
     /// While a group is open, a Dock that hides itself does not hear that the pointer has left it.
     /// Told so, it would start to slide away before it could be told otherwise.
     private func holdPointer() {
-        guard keepsDock, mayKeepDock, watcher.isHiding, isOpen, let dock = Self.dock, let place = watcher.restingPlace,
+        guard keepsDock, Permissions.shared.mayTellDock, watcher.isHiding, isOpen, let dock = Self.dock,
+              let place = watcher.restingPlace,
               let geometry = watcher.geometry else {
             shield.letGo()
             watcher.isHeld = false
@@ -61,7 +62,7 @@ extension DockHover {
     /// The Dock is also told, again and again, that the pointer is still at its edge, until the popup closes.
     /// Only while the pointer is really away from the Dock.
     func holdDock() {
-        guard keepsDock, mayKeepDock, isOpen, watcher.isHiding, !watcher.isPointerNearDock,
+        guard keepsDock, Permissions.shared.mayTellDock, isOpen, watcher.isHiding, !watcher.isPointerNearDock,
               let dock = Self.dock, let place = watcher.restingPlace else { return }
         isHoldingDock = true
         Self.tellDock(dock, thePointerIsAt: place)

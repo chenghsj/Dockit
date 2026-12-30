@@ -6,9 +6,9 @@ import SwiftUI
 /// is in blocks. The preview above the settings shows each change right away.
 struct SeparatorSettings: View {
     let model: DockModel
-    @State private var maySplit = DockCover.isAllowed
+    private var maySplit: Bool { Permissions.shared.mayRecordScreen }
     /// Whether the Dock's places are not to be had, so that neither lines nor blocks can be drawn.
-    @State private var lacksPlaces = DockWatcher.lacksPermission
+    private var lacksPlaces: Bool { DockWatcher.lacksPermission }
 
     private var style: DividerStyle { model.settings.dividerStyle }
     /// Each has a place in front of it. For the first one that is the place after the Finder.
@@ -33,7 +33,7 @@ struct SeparatorSettings: View {
                             note(localized("Dock 在螢幕側邊、會放大或顯示最近使用的 app 時，各個項目在哪裡只有 Dock 自己知道，要系統允許才問得到。按「允許…」會打開系統設定的「覆蓋系統與 App 防護」，在那裡按「加入」並選這個 app。"))
                         }
                         Spacer()
-                        Button("允許…") { DockWatcher.askForPermission() }.controlSize(.small)
+                        Button("允許…") { Permissions.shared.ask(for: .readingDock) }.controlSize(.small)
                     }
                 }
             }
@@ -47,7 +47,7 @@ struct SeparatorSettings: View {
                     HStack(alignment: .firstTextBaseline) {
                         note(localized("需要系統允許。按「允許…」會打開系統設定的「螢幕與系統錄音」，在那裡打開這個 app，再重新打開它。"))
                         Spacer()
-                        Button("允許…") { DockCover.ask() }.controlSize(.small)
+                        Button("允許…") { Permissions.shared.ask(for: .recordingScreen) }.controlSize(.small)
                     }
                 }
             } footer: {
@@ -93,17 +93,7 @@ struct SeparatorSettings: View {
             if model.settings.splitsDock { blocks }
         }
         .settingsPage()
-        .onAppear {
-            maySplit = DockCover.isAllowed
-            lacksPlaces = DockWatcher.lacksPermission
-        }
-        // The permission counts as soon as it is given, in the system's settings and so while this page is open.
-        .task(id: lacksPlaces) {
-            while lacksPlaces, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                lacksPlaces = DockWatcher.lacksPermission
-            }
-        }
+        .task { await Permissions.shared.watch(.readingDock) }
     }
 
     private var lines: some View {

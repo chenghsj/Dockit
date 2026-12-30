@@ -146,7 +146,7 @@ final class DockLines {
         }
         // As last applied: what is chosen in the window since waits.
         let drawing = model.applied.drawing
-        let blocks = BlockLook(drawing.look, isAllowed: DockCover.isAllowed)
+        let blocks = BlockLook(drawing.look, isAllowed: Permissions.shared.mayRecordScreen)
         let wantsBlocks = blocks.isOn
         // Followed closely while a button is down at the Dock: its size may be changing under the pointer.
         let isDragging = NSEvent.pressedMouseButtons != 0 && watcher.isPointerAtDock

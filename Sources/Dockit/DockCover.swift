@@ -354,38 +354,6 @@ final class DockCover: NSObject {
         let slack: CGFloat
     }
 
-    /// Recording the screen needs the user's permission, under Screen Recording. Asking the system takes it
-    /// a few thousandths of a second each time, on the main thread, and this is asked every time the Dock is
-    /// looked at, many times a second. So the answer is kept: for good once it is yes, which is not taken back
-    /// from a running app, and for a moment while it is no.
-    static var isAllowed: Bool {
-        if wasAllowed { return true }
-        let now = ProcessInfo.processInfo.systemUptime
-        guard now - askedAt > 2 else { return false }
-        askedAt = now
-        wasAllowed = CGPreflightScreenCaptureAccess()
-        return wasAllowed
-    }
-
-    private static var wasAllowed = false
-    private static var askedAt = -Double.infinity
-
-    /// Shows the system's request. The answer only counts after the app has been opened again.
-    static func ask() {
-        // Puts the app in the list. The system's own request only shows once, so the list is opened as well.
-        guard !CGRequestScreenCaptureAccess(),
-              let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else { return }
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        NSWorkspace.shared.open(url, configuration: configuration) { settings, _ in
-            guard let settings else { return }
-            Task { @MainActor in
-                NSApp.yieldActivation(to: settings)
-                settings.activate(from: .current, options: [.activateAllWindows])
-            }
-        }
-    }
-
     init(window: NSWindow) {
         panel = window
         recording = StripRecording(leavingOut: window, label: "local.docksorter.app.cover", log: Self.log)

@@ -69,7 +69,7 @@ struct BlockLook: Equatable {
 
 extension DockModel {
     /// How the blocks will look, with what is chosen.
-    var blockLook: BlockLook { BlockLook(settings.look, isAllowed: DockCover.isAllowed) }
+    var blockLook: BlockLook { BlockLook(settings.look, isAllowed: Permissions.shared.mayRecordScreen) }
 }
 
 extension DockLook {

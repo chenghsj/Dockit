@@ -99,16 +99,9 @@ final class DockWatcher {
 
     /// Whether nothing can be drawn at the Dock as it is now, for want of the permission under Accessibility.
     static var lacksPermission: Bool {
-        guard !AXIsProcessTrusted() else { return false }
+        guard !Permissions.shared.mayReadDock else { return false }
         let isMagnified = CFPreferencesCopyAppValue("magnification" as CFString, DockPreferences.systemDomain as CFString) as? Bool == true
         return !isWorkedOut(side: DockEdge.current.side, isMagnified: isMagnified)
-    }
-
-    /// Shows the system's request for it. The answer only counts after the app has been opened again.
-    static func askForPermission() {
-        // Puts the app in the list. The system's own request often does not show, so the list is opened as well.
-        let prompt = "AXTrustedCheckOptionPrompt" as CFString
-        if !AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary) { DockHover.openAccessibilitySettings() }
     }
 
     /// How old the places may be: they change with every move of the pointer over a Dock that magnifies.
@@ -230,7 +223,7 @@ final class DockWatcher {
         // With the permission, the Dock gives no answer while it starts or while something is dragged in it.
         // Its places are then not known, and asked for again right away: a guess would put lines where
         // nothing is.
-        guard !AXIsProcessTrusted() else {
+        guard !Permissions.shared.mayReadDock else {
             readAt = -1
             return
         }
