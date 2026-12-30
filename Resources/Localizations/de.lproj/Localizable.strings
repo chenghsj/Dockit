@@ -226,10 +226,6 @@
 "Dock 重新啟動後沒有保留新的排列。可以再套用一次，或從備份還原。" = "Das Dock hat die neue Anordnung nach dem Neustart nicht beibehalten. Wende sie erneut an oder stelle ein Backup wieder her.";
 "檢查更新…" = "Nach Updates suchen …";
 "自動檢查更新" = "Automatisch nach Updates suchen";
-"在沒有固定的執行中 app 前面斷開" = "Vor geöffneten Apps unterbrechen, die nicht im Dock behalten werden";
-"開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。斷開後它們和後面的項目自成一塊" = "Geöffnete Apps, die nicht zur Anordnung gehören, stehen am Ende, ebenso Apps aus Gruppen. Durch die Unterbrechung bilden sie mit allem, was folgt, einen eigenen Block";
-"在沒有固定的執行中 app 前面加細線" = "Dünne Linie vor geöffneten Apps, die nicht im Dock behalten werden";
-"開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。這條線把它們和固定的 app 分開" = "Geöffnete Apps, die nicht zur Anordnung gehören, stehen am Ende, ebenso Apps aus Gruppen. Diese Linie trennt sie von den Apps, die im Dock behalten werden";
 "開著但沒有固定在 Dock 上的 app 會出現在這裡" = "Geöffnete Apps, die nicht im Dock behalten werden, erscheinen hier";
 "底色不透明度" = "Deckkraft des Hintergrunds";
 "Dock 右側的資料夾" = "Ordner auf der rechten Seite des Docks";
@@ -314,3 +310,12 @@
 "還原上一步（⌘Z）" = "Letzten Schritt widerrufen (⌘Z)";
 "重做" = "Wiederholen";
 "重做下一步（⇧⌘Z）" = "Nächsten Schritt wiederholen (⇧⌘Z)";
+"沒有固定的執行中 app 前面" = "Vor geöffneten Apps, die nicht im Dock behalten werden";
+"資料夾和垃圾桶前面" = "Vor den Ordnern und dem Papierkorb";
+"沒有固定的執行中 app 前面的分隔，點一下更改" = "Trenner vor geöffneten Apps, die nicht im Dock behalten werden. Zum Ändern klicken";
+"資料夾和垃圾桶前面的分隔，點一下更改" = "Trenner vor den Ordnern und dem Papierkorb. Zum Ändern klicken";
+"沒有固定的執行中 app 前面的分隔" = "Trenner vor geöffneten Apps, die nicht im Dock behalten werden";
+"資料夾和垃圾桶前面的分隔" = "Trenner vor den Ordnern und dem Papierkorb";
+"開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。" = "Geöffnete Apps, die nicht zur Anordnung gehören, stehen am Ende, ebenso Apps aus Gruppen.";
+"間隔處斷開，細線和無則連成一塊。" = "An Lücken ist das Dock unterbrochen. Bei „Dünne Linie“ und „Ohne“ bleibt es ein Block.";
+"細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。" = "Die dünne Linie ist die des Docks. Eine Lücke verdeckt sie, und die Ordner und der Papierkorb bilden einen eigenen Block.";

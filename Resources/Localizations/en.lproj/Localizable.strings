@@ -226,10 +226,6 @@
 "Dock 重新啟動後沒有保留新的排列。可以再套用一次，或從備份還原。" = "The Dock did not keep the new arrangement after restarting. Apply again, or restore from a backup.";
 "檢查更新…" = "Check for Updates…";
 "自動檢查更新" = "Automatically Check for Updates";
-"在沒有固定的執行中 app 前面斷開" = "Break before running apps that are not kept in the Dock";
-"開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。斷開後它們和後面的項目自成一塊" = "Open apps that are not in the arrangement come last, and so do apps inside groups. The break makes them, and what follows them, a block of their own";
-"在沒有固定的執行中 app 前面加細線" = "Thin line before running apps that are not kept in the Dock";
-"開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。這條線把它們和固定的 app 分開" = "Open apps that are not in the arrangement come last, and so do apps inside groups. This line sets them apart from the apps kept in the Dock";
 "開著但沒有固定在 Dock 上的 app 會出現在這裡" = "Open apps that are not kept in the Dock appear here";
 "底色不透明度" = "Background Opacity";
 "Dock 右側的資料夾" = "Folders on the Right Side of the Dock";
@@ -314,3 +310,12 @@
 "寬線佔一個圖示，線在正中間。" = "A wide line takes the width of one icon, with the line in the middle.";
 "兩塊看起來相距約 %@ 個圖示。" = "Two blocks look about %@× an icon apart.";
 "一塊裡面圖示和圖示的距離由 Dock 決定，這裡改不了。" = "How far the icons within a block are apart is up to the Dock and cannot be changed here.";
+"沒有固定的執行中 app 前面" = "Before running apps that are not kept in the Dock";
+"資料夾和垃圾桶前面" = "Before the folders and the Trash";
+"沒有固定的執行中 app 前面的分隔，點一下更改" = "Separator before running apps that are not kept in the Dock. Click to change";
+"資料夾和垃圾桶前面的分隔，點一下更改" = "Separator before the folders and the Trash. Click to change";
+"沒有固定的執行中 app 前面的分隔" = "Separator before running apps that are not kept in the Dock";
+"資料夾和垃圾桶前面的分隔" = "Separator before the folders and the Trash";
+"開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。" = "Open apps that are not in the arrangement come last, and so do apps inside groups.";
+"間隔處斷開，細線和無則連成一塊。" = "The Dock breaks at a gap. A thin line or nothing keeps the two in one block.";
+"細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。" = "The thin line is the Dock’s own. A gap covers it, and makes the folders and the Trash a block of their own.";

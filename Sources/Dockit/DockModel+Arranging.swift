@@ -113,6 +113,29 @@ extension DockModel {
         recordUndo(localized("變更分隔方式"))
     }
 
+    /// What there is to choose from in front of the apps that are open without a place of their own, and in
+    /// front of the folders and the Trash: there the Dock has a line of its own, which a gap covers.
+    var runningSeparatorKinds: [Separator.Kind] { settings.splitsDock ? [.gap, .line, .none] : [.line, .gap, .none] }
+    var foldersSeparatorKinds: [Separator.Kind] { [.gap, .line] }
+    var foldersSeparatorKind: Separator.Kind { settings.cutsAtFolders ? .gap : .line }
+
+    /// Only which of them is kept: how wide a gap there is follows the gaps between the categories.
+    func setRunningSeparator(_ kind: Separator.Kind) {
+        guard kind != settings.runningSeparator.kind, runningSeparatorKinds.contains(kind) else { return }
+        recordUndo(localized("變更分隔方式"))
+        settings.separatesRunning = kind != .none
+        if kind != .none { settings.currentSeparators[SorterSettings.beforeRunning] = Separator(kind) }
+        save()
+    }
+
+    /// Only a Dock in blocks has the choice: in one piece the Dock's own line is all there is.
+    func setFoldersSeparator(_ kind: Separator.Kind) {
+        guard settings.splitsDock, kind != foldersSeparatorKind, foldersSeparatorKinds.contains(kind) else { return }
+        recordUndo(localized("變更分隔方式"))
+        settings.currentSeparators[SorterSettings.beforeFolders] = kind == .line ? .line : nil
+        save()
+    }
+
     func setSeparatesRunning(_ separates: Bool) {
         guard separates != settings.separatesRunning else { return }
         recordUndo(localized("變更分隔方式"))
@@ -181,10 +204,14 @@ extension DockModel {
         save()
     }
 
+    /// Whether a place between the categories has a separator of its own. The two places after the last
+    /// app are not among them: those follow nothing, and have their own choice.
+    var hasOwnSeparators: Bool { settings.currentSeparators.keys.contains { !SorterSettings.ends.contains($0) } }
+
     func resetSeparators() {
-        guard !settings.currentSeparators.isEmpty else { return }
+        guard hasOwnSeparators else { return }
         recordUndo(localized("變更分隔方式"))
-        settings.currentSeparators = [:]
+        settings.currentSeparators = settings.currentSeparators.filter { SorterSettings.ends.contains($0.key) }
         save()
     }
 

@@ -169,7 +169,8 @@ final class DockLines {
         growth = (isGrowing, now)
         let isAbout = dock.shown != nil || dock.isLeaving || watcher.isPointerAtDock || watcher.isHeld
         cover.update(
-            dock.places?.cut(atRecents: cut.cutsRecents).whole(before: cut.whole),
+            dock.places?.cut(atRecents: cut.cutsRecents)
+                .ends(cutsRunning: blocks.cutsAtRunning, cutsFolders: blocks.cutsAtFolders).whole(before: cut.whole),
             edge: watcher.edge, away: dock.away,
             follower: watcher.follower, isOn: covers, isNear: isAbout, stays: dock.shown != nil,
             padding: blocks.padding, roundsEnds: blocks.roundsEnds, trimsEdge: blocks.trimsEdge,

@@ -226,10 +226,6 @@
 "Dock 重新啟動後沒有保留新的排列。可以再套用一次，或從備份還原。" = "El Dock no ha conservado la nueva organización tras reiniciarse. Aplícala de nuevo o restaura una copia de seguridad.";
 "檢查更新…" = "Buscar actualizaciones…";
 "自動檢查更新" = "Buscar actualizaciones automáticamente";
-"在沒有固定的執行中 app 前面斷開" = "Dividir antes de las apps abiertas que no están fijas en el Dock";
-"開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。斷開後它們和後面的項目自成一塊" = "Las apps abiertas que no están en la organización aparecen al final, igual que las que están dentro de grupos. Al dividir, estas y lo que venga después forman su propio bloque";
-"在沒有固定的執行中 app 前面加細線" = "Línea fina antes de las apps abiertas que no están fijas en el Dock";
-"開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。這條線把它們和固定的 app 分開" = "Las apps abiertas que no están en la organización aparecen al final, igual que las que están dentro de grupos. Esta línea las separa de las apps fijas en el Dock";
 "開著但沒有固定在 Dock 上的 app 會出現在這裡" = "Las apps abiertas que no están fijas en el Dock aparecen aquí";
 "底色不透明度" = "Opacidad del fondo";
 "Dock 右側的資料夾" = "Carpetas del lado derecho del Dock";
@@ -314,3 +310,12 @@
 "還原上一步（⌘Z）" = "Deshacer el último paso (⌘Z)";
 "重做" = "Rehacer";
 "重做下一步（⇧⌘Z）" = "Rehacer el paso siguiente (⇧⌘Z)";
+"沒有固定的執行中 app 前面" = "Antes de las apps abiertas que no están fijas en el Dock";
+"資料夾和垃圾桶前面" = "Antes de las carpetas y la Papelera";
+"沒有固定的執行中 app 前面的分隔，點一下更改" = "Separador antes de las apps abiertas que no están fijas en el Dock. Haz clic para cambiarlo";
+"資料夾和垃圾桶前面的分隔，點一下更改" = "Separador antes de las carpetas y la Papelera. Haz clic para cambiarlo";
+"沒有固定的執行中 app 前面的分隔" = "Separador antes de las apps abiertas que no están fijas en el Dock";
+"資料夾和垃圾桶前面的分隔" = "Separador antes de las carpetas y la Papelera";
+"開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。" = "Las apps abiertas que no están en la organización aparecen al final, igual que las que están dentro de grupos.";
+"間隔處斷開，細線和無則連成一塊。" = "El Dock se divide en los espacios. Con una línea fina o “Ninguno”, ambos lados forman un solo bloque.";
+"細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。" = "La línea fina es la del propio Dock. Un espacio la cubre, y las carpetas y la Papelera forman su propio bloque.";

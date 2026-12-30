@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import DockPopup
 import DockitCore
@@ -30,7 +31,12 @@ import Testing
         let wide = try #require(DockGeometry(contents: dock, extras: 2, tileSize: 53, screen: screen))
         let end = try #require(wide.items.last?.frame)
         #expect(abs(try #require(wide.runningGap) - (end.maxX + end.width * 0.75)) < 0.01)
-        #expect(wide.spaces.last?.width == end.width * 1.5)
+        #expect(wide.spaces.first { $0.minX == end.maxX }?.width == end.width * 1.5)
+        // The Dock's own line comes after the two apps without a place, and its place is a gap as well.
+        #expect(abs(try #require(wide.spaces.last).minX - (end.maxX + end.width * 3.5)) < 0.01)
+        // With no such app open it is next to the gap, and one with it.
+        let alone = try #require(DockGeometry(contents: dock, extras: 0, tileSize: 53, screen: screen))
+        #expect(abs(try #require(alone.spaces.last).width - end.width * 1.95) < 0.01 && alone.ownLines.count == 1)
     }
 
     /// Compared with what the real Dock reported for the same apps, at 53 points per icon.
@@ -279,31 +285,172 @@ import Testing
         }
     }
 
-    @Test func theDocksOwnLineInFrontOfRecentAppsIsCutWithTheGapNextToIt() {
+    @Test func theDockIsCutAtItsOwnLineInFrontOfTheFolders() {
         func place(_ kind: DockMeasure.Place.Kind, _ start: CGFloat, _ length: CGFloat) -> DockMeasure.Place {
             DockMeasure.Place(kind: kind, start: start, length: length)
         }
-        // Two apps, the gap in front of the apps without a place, the Dock's line, a recent app, the line
-        // in front of the folders, and one of those.
-        let places = [
-            place(.item(nil), 600, 55), place(.item(nil), 655, 55), place(.spacer, 710, 27.5), place(.separator, 737.5, 24.75),
-            place(.item(nil), 762.25, 55), place(.separator, 817.25, 24.75), place(.item(nil), 842, 55),
-        ]
-        let geometry = DockGeometry(measure: DockMeasure(start: 592, length: 313, thickness: 66, places: places),
-                                    endsWithGap: false, screen: screen)
-        // Left alone, the Dock is cut at the gap only, and the line is the first thing in the block after it.
-        #expect(geometry.cuts(inset: 5).map { [$0.minX, $0.maxX] } == [[715, 732.5]])
-        // Cut there too, the gap reaches as far as the line's place does. Not the line in front of the folders.
-        let cut = geometry.cut(atRecents: true)
-        #expect(cut.cuts(inset: 5).map { [$0.minX, $0.maxX] } == [[715, 757.25]])
-        #expect(geometry.cut(atRecents: false) == geometry)
-        // However much room the blocks take, the line stays under the cut: it is in the middle of its place.
-        let wide = cut.cuts(inset: 24)
+        func geometry(_ places: [DockMeasure.Place], side: DockEdge.Side = .bottom) -> DockGeometry {
+            DockGeometry(measure: DockMeasure(start: 592, length: 313, thickness: 66, places: places),
+                         side: side, endsWithGap: false, screen: screen)
+        }
+        func spans(_ cuts: [CGRect]) -> [[CGFloat]] { cuts.map { [$0.minX, $0.maxX] } }
+        let folder = [place(.separator, 737.5, 24.75), place(.item(nil), 762.25, 55), place(.item(nil), 817.25, 55)]
+        // Two apps, the Dock's line, a folder and the Trash. The last two are a block of their own: the line's
+        // place is the gap in front of it, and the line is under the cut however much room the blocks take.
+        let plain = geometry([place(.item(nil), 627.5, 55), place(.item(nil), 682.5, 55)] + folder)
+        #expect(spans(plain.cuts(inset: 5)) == [[742.5, 757.25]])
+        let narrow = plain.cuts(inset: 24)
+        #expect(narrow.count == 1 && narrow[0].minX <= 749.875 - 3 && narrow[0].maxX >= 749.875 + 3)
+        // With a gap in front of the apps without a place, of which none is open, the line is next to that gap,
+        // and the cut is as wide as both.
+        let apps = [place(.item(nil), 600, 55), place(.item(nil), 655, 55), place(.spacer, 710, 27.5)]
+        let alone = geometry(apps + folder)
+        #expect(spans(alone.cuts(inset: 5)) == [[715, 757.25]])
+        let wide = alone.cuts(inset: 24)
         #expect(wide.count == 1 && wide[0].minX <= 749.875 - 3 && wide[0].maxX >= 749.875 + 3 && wide[0].maxX < 757.25)
-        // A Dock without recent apps has the one line, which is no place to cut.
-        let plain = DockGeometry(measure: DockMeasure(start: 592, length: 233, thickness: 66, places: Array(places.prefix(4))),
-                                 endsWithGap: false, screen: screen)
+        // The same in a Dock at the left, which goes from the top down.
+        #expect(geometry(apps + folder, side: .left).cuts(inset: 5).map { [$0.minY, $0.maxY] } == [[715, 757.25]])
+        // With such an app open, it is a block of its own between the two.
+        let open = geometry(apps + [place(.item(nil), 737.5, 55), place(.separator, 792.5, 24.75), place(.item(nil), 817.25, 55),
+                                    place(.item(nil), 872.25, 55)])
+        #expect(spans(open.cuts(inset: 5)) == [[715, 732.5], [797.5, 812.25]])
+    }
+
+    @Test func theTwoPlacesAfterTheLastAppAreCutAsChosen() {
+        func place(_ kind: DockMeasure.Place.Kind, _ start: CGFloat, _ length: CGFloat) -> DockMeasure.Place {
+            DockMeasure.Place(kind: kind, start: start, length: length)
+        }
+        func geometry(_ places: [DockMeasure.Place], endsWithGap: Bool, side: DockEdge.Side = .bottom) -> DockGeometry {
+            DockGeometry(measure: DockMeasure(start: 592, length: 368, thickness: 66, places: places),
+                         side: side, endsWithGap: endsWithGap, screen: screen)
+        }
+        func spans(_ cuts: [CGRect]) -> [[CGFloat]] { cuts.map { [$0.minX, $0.maxX] } }
+        // Two apps, a gap, an app that is open without a place, the Dock's line, a folder and the Trash.
+        let apps = [place(.item(nil), 600, 55), place(.item(nil), 655, 55), place(.spacer, 710, 27.5)]
+        let end = [place(.separator, 792.5, 24.75), place(.item(nil), 817.25, 55), place(.item(nil), 872.25, 55)]
+        let open = geometry(apps + [place(.item(nil), 737.5, 55)] + end, endsWithGap: true)
+        #expect(open.runningGap == 723.75)
+        #expect(spans(open.ends(cutsRunning: true, cutsFolders: true).cuts(inset: 5)) == [[715, 732.5], [797.5, 812.25]])
+        // With a thin line in the gap, that app is in the block of those before it.
+        #expect(spans(open.ends(cutsRunning: false, cutsFolders: true).cuts(inset: 5)) == [[797.5, 812.25]])
+        // With the Dock's own line left as it is, the folders and the Trash are in the block of what is before them.
+        let joined = open.ends(cutsRunning: true, cutsFolders: false)
+        #expect(spans(joined.cuts(inset: 5)) == [[715, 732.5]] && joined.ownLines.isEmpty)
+        #expect(open.ends(cutsRunning: false, cutsFolders: false).cuts(inset: 5).isEmpty)
+        // The same at a side.
+        let side = geometry(apps + [place(.item(nil), 737.5, 55)] + end, endsWithGap: true, side: .left)
+        #expect(side.ends(cutsRunning: false, cutsFolders: true).cuts(inset: 5).map { [$0.minY, $0.maxY] } == [[797.5, 812.25]])
+        // With no such app open the two places are next to each other and one: cut when either is, with the
+        // line under the cut, and only left whole when neither is.
+        let rest = [place(.separator, 737.5, 24.75), place(.item(nil), 762.25, 55), place(.item(nil), 817.25, 55)]
+        let alone = geometry(apps + rest, endsWithGap: false)
+        for (running, folders) in [(true, true), (true, false), (false, true)] {
+            let cut = alone.ends(cutsRunning: running, cutsFolders: folders)
+            #expect(spans(cut.cuts(inset: 5)) == [[715, 757.25]] && cut.ownLines.count == 1)
+        }
+        let whole = alone.ends(cutsRunning: false, cutsFolders: false)
+        #expect(whole.cuts(inset: 5).isEmpty && whole.ownLines.isEmpty)
+        // Without a gap there, only what is chosen for the Dock's line counts.
+        let plain = geometry([apps[0], apps[1]] + [place(.separator, 710, 24.75), place(.item(nil), 734.75, 55), place(.item(nil), 789.75, 55)],
+                             endsWithGap: false)
+        #expect(spans(plain.ends(cutsRunning: true, cutsFolders: true).cuts(inset: 5)) == [[715, 729.75]])
+        #expect(plain.ends(cutsRunning: true, cutsFolders: false).cuts(inset: 5).isEmpty)
+    }
+
+    @Test func theDocksOwnLineInFrontOfRecentAppsIsCutToo() {
+        func place(_ kind: DockMeasure.Place.Kind, _ start: CGFloat, _ length: CGFloat) -> DockMeasure.Place {
+            DockMeasure.Place(kind: kind, start: start, length: length)
+        }
+        func geometry(_ places: [DockMeasure.Place]) -> DockGeometry {
+            DockGeometry(measure: DockMeasure(start: 592, length: 313, thickness: 66, places: places),
+                         endsWithGap: false, screen: screen)
+        }
+        func spans(_ cuts: [CGRect]) -> [[CGFloat]] { cuts.map { [$0.minX, $0.maxX] } }
+        // Two apps, the Dock's line, a recent app, the line in front of the folders, one of those and the Trash.
+        // The gap in front of the apps without a place is as narrow as can be: the line's place is all of it.
+        let rest = [place(.separator, 737.5, 24.75), place(.item(nil), 762.25, 55), place(.separator, 817.25, 24.75),
+                    place(.item(nil), 842, 55), place(.item(nil), 897, 55)]
+        let tight = geometry([place(.item(nil), 627.5, 55), place(.item(nil), 682.5, 55)] + rest)
+        // Left alone, the Dock is cut in front of the folders only, and the first line is between the apps
+        // and the recent one.
+        #expect(spans(tight.cuts(inset: 5)) == [[822.25, 837]] && tight.cut(atRecents: false) == tight)
+        // Cut there too, the first line's place is a gap as well.
+        let cut = tight.cut(atRecents: true)
+        #expect(spans(cut.cuts(inset: 5)) == [[742.5, 757.25], [822.25, 837]])
+        // However much room the blocks take, the line stays under the cut.
+        let narrow = cut.cuts(inset: 24)
+        #expect(narrow.count == 2 && narrow[0].minX <= 749.875 - 3 && narrow[0].maxX >= 749.875 + 3)
+        // With a wider gap, the line is next to it, and cut with it whatever is asked.
+        let wide = geometry([place(.item(nil), 600, 55), place(.item(nil), 655, 55), place(.spacer, 710, 27.5)] + rest)
+        #expect(spans(wide.cuts(inset: 5)) == [[715, 757.25], [822.25, 837]] && wide.cut(atRecents: true) == wide)
+        // A Dock without recent apps has the one line, in front of the folders.
+        let plain = geometry([place(.item(nil), 627.5, 55), place(.item(nil), 682.5, 55), place(.separator, 737.5, 24.75)])
         #expect(plain.recentsLine == nil && plain.cut(atRecents: true) == plain)
+    }
+
+    @Test func aBlockReachesAsFarBeyondThePicturesAtItsEnds() {
+        func place(_ kind: DockMeasure.Place.Kind, _ start: CGFloat, _ length: CGFloat = 55) -> DockMeasure.Place {
+            DockMeasure.Place(kind: kind, start: start, length: length)
+        }
+        let downloads = URL(fileURLWithPath: "/Users/someone/Downloads")
+        // An app, the Dock's line, a folder and the Trash, in a bar that goes on 8 points beyond its items.
+        let places = [place(.item(nil), 600), place(.separator, 655, 25), place(.item(downloads), 680), place(.item(nil), 735)]
+        func geometry(_ places: [DockMeasure.Place], share: CGFloat?, side: DockEdge.Side = .bottom) -> DockGeometry {
+            DockGeometry(measure: DockMeasure(start: 592, length: 206, thickness: 71, places: places),
+                         side: side, endsWithGap: false, screen: screen) { _ in share }
+        }
+        func spans(_ cuts: [CGRect]) -> [[CGFloat]] { cuts.map { [($0.minX * 1000).rounded() / 1000, ($0.maxX * 1000).rounded() / 1000] } }
+        // An app's picture takes 0.782 of its place. A folder that fills its place takes 0.92, which is 3.795
+        // points more at each side, and the Trash 0.69, which is 2.53 less.
+        let folder = geometry(places, share: 0.92)
+        #expect(folder.bulges.map { ($0.amount * 1000).rounded() / 1000 } == [3.795, -2.53])
+        #expect(folder.bulges.map(\.frame.minX) == [680, 735])
+        // The block of the two begins 5 points in front of where an app's picture would be in the folder's
+        // place: so much further in front of the place, and no further than where the Dock's line is, which
+        // stays under the cut. After the app the cut is where it would be.
+        #expect(spans(folder.cuts(inset: 5)) == [[660, 671.25]])
+        #expect(spans(folder.cuts(inset: 4)) == [[659, 672.205]])
+        // The bar would end 8 points beyond the Trash's place, and the block ends 5 less those 2.53 beyond it.
+        let cover = folder.cover(inset: 5, radius: 18, margin: 6, roundsEnds: true, trim: 1)
+        #expect(!cover.contains(CGPoint(x: 792, y: 40)) && cover.contains(CGPoint(x: 793, y: 40)))
+        #expect(cover.contains(CGPoint(x: 670.5, y: 40)) && !cover.contains(CGPoint(x: 672, y: 40)))
+        // Blocks that would take more than the Dock's line leaves in front of the folder take as little more
+        // beyond the Trash: the block has as much room at both its ends, whatever is asked.
+        let roomy = folder.cover(inset: 12, radius: 18, margin: 6, roundsEnds: true, trim: 1)
+        #expect(spans(folder.cuts(inset: 12)) == [[663.75, 671.25]])
+        #expect(!roomy.contains(CGPoint(x: 792, y: 40)) && roomy.contains(CGPoint(x: 793, y: 40)))
+        // A gap without a line in it, with a folder after it: with more room for the blocks than the gap has,
+        // both sides give way alike, and the least of it stays open.
+        let gap = geometry([place(.item(nil), 600), place(.spacer, 655, 25), place(.item(downloads), 680)], share: 0.92)
+        #expect(spans(gap.cuts(inset: 5)) == [[660, 671.205]] && spans(gap.cuts(inset: 7)) == [[662, 669.205]])
+        let tight = gap.cuts(inset: 20)
+        #expect(tight.count == 1 && abs(tight[0].width - DockGeometry.leastCut) < 0.001 && tight[0].minX < 665.5)
+        // Without ends of the cover's making the bar ends where it does.
+        #expect(!folder.cover(inset: 5, radius: 18, margin: 6, trim: 1).contains(CGPoint(x: 795, y: 40)))
+        // A folder that is shown as a pile of what is in it is taken for an app.
+        let pile = geometry(places, share: nil)
+        #expect(pile.bulges.count == 1 && spans(pile.cuts(inset: 5)) == [[660, 675]])
+        // The Trash alone is as far from both ends of its block.
+        let alone = geometry([places[0], places[1], place(.item(nil), 680)], share: 0.92)
+        #expect(spans(alone.cuts(inset: 5)) == [[660, 677.53]])
+        // At a side the places are from the bottom up, and so are the cuts.
+        #expect(geometry(places, share: 0.92, side: .right).cuts(inset: 4).map { [$0.minY, ($0.maxY * 1000).rounded() / 1000] } == [[659, 672.205]])
+        // What a picture takes of its square is told from the icon: half of it here, and nothing of an empty one.
+        let icon = NSImage(size: CGSize(width: 32, height: 32), flipped: false) { _ in
+            NSColor.black.setFill()
+            CGRect(x: 8, y: 4, width: 16, height: 20).fill()
+            return true
+        }
+        #expect(DockGeometry.pictureShare(of: icon) == 0.5)
+        #expect(DockGeometry.pictureShare(of: NSImage(size: CGSize(width: 32, height: 32))) == nil)
+        // Only folders that the Dock shows as folders have such a picture.
+        func tile(_ type: String, _ path: String, displayas: Int) -> [String: Any] {
+            ["tile-type": type, "tile-data": ["displayas": displayas, "file-data": ["_CFURLString": "file://\(path)/"]]]
+        }
+        let others = [tile("directory-tile", "/tmp/shown-as-folder", displayas: 1), tile("directory-tile", "/tmp/pile", displayas: 0),
+                      tile("file-tile", "/tmp/file", displayas: 1)]
+        let shares = DockWatcher.folderShares(of: others, known: ["/tmp/shown-as-folder": 0.9])
+        #expect(shares == ["/tmp/shown-as-folder": 0.9])
     }
 
     @Test func aGapWithAThinLineInItIsNotCut() {
@@ -333,20 +480,22 @@ import Testing
         func place(_ kind: DockMeasure.Place.Kind, _ start: CGFloat, _ length: CGFloat = 48) -> DockMeasure.Place {
             DockMeasure.Place(kind: kind, start: start, length: length)
         }
-        // Two gaps side by side are one, and the Dock's own line is no gap.
+        // Two gaps side by side are one, and the place of the Dock's own line, in front of what follows the apps,
+        // is one more.
         let measure = DockMeasure(start: 262, length: 440, thickness: 60, places: [
             place(.item(nil), 270), place(.spacer, 318, 24), place(.item(nil), 342), place(.spacer, 390, 24),
             place(.spacer, 414, 24), place(.item(nil), 438), place(.separator, 486, 21.6), place(.item(nil), 507.6),
-            place(.spacer, 555.6, 8), place(.item(nil), 563.6),
+            place(.spacer, 555.6, 8), place(.item(nil), 563.6), place(.item(nil), 611.6),
         ])
         let geometry = DockGeometry(measure: measure, endsWithGap: false, screen: screen)
         #expect(geometry.spaces == [CGRect(x: 318, y: 0, width: 24, height: 65), CGRect(x: 390, y: 0, width: 48, height: 65),
-                                    CGRect(x: 555.6, y: 0, width: 8, height: 65)])
+                                    CGRect(x: 486, y: 0, width: 21.6, height: 65), CGRect(x: 555.6, y: 0, width: 8, height: 65)])
         // A block reaches a little beyond its items. Of the narrow gap, which has no room for that on both sides,
         // a little stays open all the same: the blocks take less of it.
         let cuts = geometry.cuts(inset: 5)
         #expect(cuts.prefix(2) == [CGRect(x: 323, y: 0, width: 14, height: 65), CGRect(x: 395, y: 0, width: 38, height: 65)])
-        #expect(cuts.count == 3 && abs(cuts[2].minX - 557.6) < 0.01 && abs(cuts[2].width - DockGeometry.leastCut) < 0.01)
+        #expect(cuts.count == 4 && abs(cuts[2].minX - 491) < 0.01 && abs(cuts[2].width - 11.6) < 0.01)
+        #expect(abs(cuts[3].minX - 557.6) < 0.01 && abs(cuts[3].width - DockGeometry.leastCut) < 0.01)
         // A gap that is narrower than that is no cut.
         let tight = DockMeasure(start: 262, length: 200, thickness: 60, places: [
             place(.item(nil), 270), place(.spacer, 318, 3), place(.item(nil), 321),
@@ -382,7 +531,9 @@ import Testing
         #expect(!isCovered(318, 35) && !isCovered(342, 35) && !isCovered(300, 62))
         #expect(isCovered(321, 64) && isCovered(339, 6) && isCovered(321, 68))
         // Nothing where there is no gap.
-        #expect(!isCovered(497, 35) && !isCovered(550, 35) && !isCovered(280, 68))
+        #expect(!isCovered(470, 35) && !isCovered(550, 35) && !isCovered(280, 68))
+        // The Dock's own line is under a cut.
+        #expect(isCovered(497, 35) && !isCovered(489, 35) && !isCovered(504, 35))
         // The narrow gap is one too.
         #expect(isCovered(559.6, 35))
         #expect(isCovered(414, 35))
@@ -417,8 +568,19 @@ import Testing
             // The shadow beyond the bar stays.
             #expect(!isCovered(x, 2) && !isCovered(x, 68))
         }
-        // The two ends of the Dock are as far in, as the line goes around them too.
-        #expect(isCovered(262.5, 35) && !isCovered(263.5, 35) && isCovered(701.5, 35) && !isCovered(700.5, 35))
+        // The bar goes on 8 points beyond its first item, and a block 5 beyond its items at a gap. The two ends
+        // of the Dock are made that much nearer, for blocks with as much room at both their ends.
+        #expect(geometry.endRoom == 8)
+        #expect(isCovered(264.5, 35) && !isCovered(265.5, 35) && isCovered(699.5, 35) && !isCovered(698.5, 35))
+        // No nearer than the line is, for blocks that take more at a gap than the bar has at its ends.
+        let wide = geometry.cover(inset: 9, radius: 18, margin: 6, roundsEnds: true, trim: 1)
+        #expect(wide.contains(CGPoint(x: 262.5, y: 35)) && !wide.contains(CGPoint(x: 263.5, y: 35)))
+        // A Dock in one piece has the same room at both ends as it is, and keeps it.
+        let piece = DockGeometry(
+            measure: DockMeasure(start: 262, length: 64, thickness: 60, places: [DockMeasure.Place(kind: .item(nil), start: 270, length: 48)]),
+            endsWithGap: false, screen: screen
+        ).cover(inset: 5, radius: 18, margin: 6, roundsEnds: true, trim: 1)
+        #expect(piece.contains(CGPoint(x: 262.5, y: 35)) && !piece.contains(CGPoint(x: 263.5, y: 35)))
         // Also without rounder ends, where only the bar itself is covered.
         let kept = geometry.cover(inset: 5, radius: 18, margin: 6, trim: 1)
         #expect(kept.contains(CGPoint(x: 262.5, y: 35)) && !kept.contains(CGPoint(x: 263.5, y: 35)) && !kept.contains(CGPoint(x: 258, y: 35)))
@@ -458,7 +620,9 @@ import Testing
         #expect(isCovered(263, 6) && isCovered(263, 64) && isCovered(701, 6) && isCovered(701, 64))
         #expect(isCovered(258, 35) && isCovered(706, 35) && !isCovered(255, 35) && !isCovered(709, 35))
         // The blocks themselves, which are half circles at their ends when they are this round.
-        #expect(!isCovered(264, 35) && !isCovered(292, 6) && !isCovered(292, 35) && !isCovered(700, 35))
+        // They begin as far from the first item and end as far from the last as they are from those at the gap.
+        #expect(isCovered(264, 35) && !isCovered(266, 35) && !isCovered(295, 6) && !isCovered(295, 35))
+        #expect(isCovered(700, 35) && !isCovered(698, 35))
         // The shadow along the bar stays where the corners do not reach.
         #expect(!isCovered(500, 68) && isCovered(680, 68))
         // A Dock without gaps has ends all the same.
@@ -597,10 +761,14 @@ import Testing
     @Test func gapsAreWorkedOutWithoutTheDocksWord() throws {
         let geometry = try #require(DockGeometry(contents: contents([["A", "B"], ["C"]]), extras: 0, tileSize: 53, screen: screen))
         let space = try #require(geometry.spaces.first)
-        #expect(geometry.spaces.count == 1)
         // Between B and C, and half as wide as an app.
         #expect(space.minX == geometry.items[1].frame.maxX && space.maxX == geometry.items[2].frame.minX)
         #expect(abs(space.width - geometry.items[0].frame.width / 2) < 0.01)
+        // And the place of the Dock's own line, after C: the folders and the Trash are a block of their own.
+        let line = try #require(geometry.spaces.last)
+        #expect(geometry.spaces.count == 2 && line.minX == geometry.items[2].frame.maxX)
+        #expect(abs(line.width - geometry.items[0].frame.width * 0.45) < 0.01)
+        #expect(geometry.ownLines.count == 1 && abs(geometry.ownLines[0].midX - line.midX) < 0.01)
     }
 
     @Test func aDockAtASideGoesFromTheTopDown() throws {
