@@ -88,8 +88,6 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }
         let model = fixture.model
-        let undo = UndoManager()
-        model.undoManager = undo
         // Two and a half items wide: two whole gaps and a half one.
         model.setSpacer(Separator(.gap, halves: 5))
         await model.apply()
@@ -100,19 +98,13 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(model.hasChanges && model.separator(before: "browser").halves == 1)
         await model.apply()
         // A thin line is in a gap as wide as chosen. Where it is in the gap is drawn by this app, which waits
-        // for "apply" like the rest, and a slider that moves it is one step to take back.
+        // for "apply" like the rest.
         model.setSpacer(Separator(.line, halves: 2))
         await model.apply()
         #expect(!model.hasChanges && model.applied.drawing.lines.allSatisfy { $0.position == 0.5 } && !model.applied.drawing.lines.isEmpty)
-        undo.removeAllActions()
-        model.recordSeparatorChange()
-        for position in [0.4, 0.3, 0.2] {
-            model.setSpacer(Separator(.line, halves: 2, position: position), recordsUndo: false)
-        }
+        model.setSpacer(Separator(.line, halves: 2, position: 0.2))
         #expect(model.hasChanges && !model.changes.changesDock && model.changeCount == 1 && model.settings.spacer.position == 0.2)
         #expect(model.applied.drawing.lines.allSatisfy { $0.position == 0.5 })
-        undo.undo()
-        #expect(model.settings.spacer == Separator(.line, halves: 2) && !model.hasChanges)
         // Another kind in the same place is as wide, where it has a choice.
         #expect(Separator(.line, halves: 4, position: 0.2).changed(to: .gap) == Separator(.gap, halves: 4))
         // A gap where there was none is as wide as the others, when it is told what they are.

@@ -103,8 +103,11 @@ final class DockModel {
     /// Where the apps for groups are kept.
     var groupFolder: URL { storage.folderDirectory }
 
-    /// When the colour behind the Dock was last changed: one that is being picked changes all the time.
-    @ObservationIgnored var tintedAt = -Double.infinity
+    /// Whether a slider is held, and what it changed so far, which is no step yet: see `holdSlider`.
+    @ObservationIgnored private var holdsSlider = false
+    @ObservationIgnored private var unfinished: (name: String, origin: Snapshot)?
+    /// The last change, when it was a colour that is being picked: one changes with every move of the pointer.
+    @ObservationIgnored private var picked: (name: String, time: TimeInterval)?
 
     // A drag changes the arrangement as it goes, so every view previews the result.
     // Nothing is saved, and no undo step is recorded, until it ends.
@@ -266,6 +269,7 @@ final class DockModel {
             // Earlier steps refer to apps that are no longer the same, so they cannot be undone.
             if Set(tiles.map(\.id)) != oldIDs {
                 undoManager?.removeAllActions(withTarget: self)
+                (unfinished, picked) = (nil, nil)
                 refreshUndoState()
             }
             rebuildPool()
@@ -286,43 +290,82 @@ final class DockModel {
 
     // MARK: Undo
 
-    struct Snapshot {
-        let arrangement: Arrangement
-        let timing: DockTiming
+    /// All that is chosen here, which is what undoing a step brings back.
+    struct Snapshot: Equatable {
+        var arrangement: Arrangement
+        var timing: DockTiming
     }
 
     /// Changes the arrangement: every command does it with this. It is one step to undo, and is saved. A change that
     /// comes to nothing is none.
-    /// Pass false for `recordsUndo` while a slider moves, so that the whole movement is the step it began with.
-    func change(_ name: String, recordsUndo: Bool = true, _ edit: (inout Arrangement) -> Void) {
-        var changed = arrangement
-        edit(&changed)
-        changed.settle()
-        guard changed != arrangement else { return }
-        if recordsUndo { recordUndo(name) }
-        arrangement = changed
-        status = nil
-        save()
+    func change(_ name: String, _ edit: (inout Arrangement) -> Void) {
+        changeAll(name) { edit(&$0.arrangement) }
     }
 
     /// The same for how the Dock looks.
-    func changeLook(_ name: String, recordsUndo: Bool = true, _ edit: (inout DockLook) -> Void) {
-        change(name, recordsUndo: recordsUndo) { edit(&$0.settings.look) }
+    func changeLook(_ name: String, pickedAt time: TimeInterval? = nil, _ edit: (inout DockLook) -> Void) {
+        changeAll(name, pickedAt: time) { edit(&$0.arrangement.settings.look) }
+    }
+
+    /// The same for everything that is chosen. While a slider is held, all it changes is one step.
+    ///
+    /// `time` is for a colour that is being picked: nothing tells when that ends. Such a change is one step with
+    /// the one before it, if that has the same name and is no more than a second older. The step is there from the
+    /// first change on, so that it can be undone at once. A colour that is picked back to where it was leaves it.
+    func changeAll(_ name: String, pickedAt time: TimeInterval? = nil, _ edit: (inout Snapshot) -> Void) {
+        let before = snapshot
+        var changed = before
+        edit(&changed)
+        if changed.arrangement != before.arrangement { changed.arrangement.settle() }
+        guard changed != before else { return }
+        if let time {
+            if picked.map({ $0.name != name || time - $0.time > 1 }) ?? true { recordUndo(name) }
+        } else if !holdsSlider {
+            recordUndo(name)
+        } else if unfinished?.name != name {
+            finishStep()
+            unfinished = (name, before)
+        }
+        picked = time.map { (name, $0) }
+        status = nil
+        if changed.timing != before.timing { timing = changed.timing }
+        guard changed.arrangement != before.arrangement else { return noteChanges() }
+        arrangement = changed.arrangement
+        save()
+    }
+
+    /// For a slider's `onEditingChanged`. All that changes while it is held is one step to undo, with the name of the
+    /// first change, and none when everything is as it was once the slider is let go.
+    /// The step is only recorded then: recording one empties what can be redone, and cannot be taken back.
+    func holdSlider(_ isHeld: Bool) {
+        finishStep()
+        holdsSlider = isHeld
+    }
+
+    /// Records what a slider changed so far.
+    private func finishStep() {
+        guard let step = unfinished else { return }
+        unfinished = nil
+        if step.origin != snapshot { register(step.name, from: step.origin) }
     }
 
     /// Call before a change. Undoing brings back the arrangement, but does not touch the Dock.
     func recordUndo(_ name: String, from origin: Snapshot? = nil) {
-        let snapshot = origin ?? self.snapshot
+        finishStep()
+        register(name, from: origin ?? snapshot)
+    }
+
+    private func register(_ name: String, from snapshot: Snapshot) {
         undoManager?.registerUndo(withTarget: self) { model in
             // Runs on the main thread, where the undo manager lives. Recording here is what makes redo work.
             MainActor.assumeIsolated {
-                model.recordUndo(name)
+                model.register(name, from: model.snapshot)
                 model.restore(snapshot)
             }
         }
         undoManager?.setActionName(name)
         refreshUndoState()
-        tintedAt = -.infinity
+        picked = nil
         revertible = nil
     }
 
@@ -335,6 +378,9 @@ final class DockModel {
         heldCategories = nil
         renaming = nil
         renamingCategory = nil
+        // What a slider that is still held did so far goes along, and comes back with redo. It is too late to make
+        // it a step of its own: what is recorded while the manager undoes is for redo.
+        (unfinished, picked) = (nil, nil)
         // Not a part of the arrangement, and nothing that a step changed.
         let leavesDockPlain = settings.leavesDockPlain
         arrangement = snapshot.arrangement

@@ -69,7 +69,7 @@ struct SeparatorSettings: View {
                         Text("分成區塊的 Dock 有自己的一套。間隔處斷開，細線、寬線和無不會斷開。")
                     }
                 }
-                SeparatorFit(model: model, separator: model.settings.currentSpacer) { model.setSpacer($0, recordsUndo: $1) }
+                SeparatorFit(model: model, separator: model.settings.currentSpacer) { model.setSpacer($0) }
                 if !separated.isEmpty {
                     LabeledContent {
                         Button("全部跟隨整體") { model.resetSeparators() }.disabled(!model.hasOwnSeparators)
@@ -117,17 +117,20 @@ struct SeparatorSettings: View {
                 Text("圓點").tag(DividerStyle.Shape.dot)
             }
             .pickerStyle(.segmented)
-            slider(style.shape == .dot ? localized("大小") : localized("粗細"), \.thickness, DividerStyle.thicknessRange, step: 0.5) {
-                "\($0.formatted()) pt"
-            }
+            SliderRow(
+                name: style.shape == .dot ? localized("大小") : localized("粗細"), value: choice(\.thickness),
+                range: DividerStyle.thicknessRange, step: 0.5, text: "\(style.thickness.formatted()) pt", hold: model.holdSlider
+            )
             if style.shape != .dot {
-                slider(localized("長度"), \.length, DividerStyle.lengthRange, step: 0.05) {
-                    $0.formatted(.percent.precision(.fractionLength(0)))
-                }
+                SliderRow(
+                    name: localized("長度"), value: choice(\.length), range: DividerStyle.lengthRange, step: 0.05,
+                    text: percent(style.length), hold: model.holdSlider
+                )
             }
-            slider(localized("不透明度"), \.opacity, DividerStyle.opacityRange, step: 0.05) {
-                $0.formatted(.percent.precision(.fractionLength(0)))
-            }
+            SliderRow(
+                name: localized("不透明度"), value: choice(\.opacity), range: DividerStyle.opacityRange, step: 0.05,
+                text: percent(style.opacity), hold: model.holdSlider
+            )
             LabeledContent("顏色") { colors }
         } header: {
             Text("線的樣式")
@@ -158,18 +161,18 @@ struct SeparatorSettings: View {
     private var blocks: some View {
         Section {
             LabeledContent {
-                slider(
-                    localized("區塊留白"), Binding { model.settings.blockPadding } set: { model.setBlockPadding($0, recordsUndo: false) },
-                    in: DockLook.blockPaddings, from: localized("窄"), to: localized("寬")
+                SliderBetween(
+                    name: localized("區塊留白"), value: Binding { model.settings.blockPadding } set: { model.setBlockPadding($0) },
+                    range: DockLook.blockPaddings, least: localized("窄"), most: localized("寬"), hold: model.holdSlider
                 )
             } label: {
                 Text("區塊留白")
                 Text("每一塊兩端比圖示多出的空間。\(blockDistance)")
             }
             LabeledContent {
-                slider(
-                    localized("圓角"), Binding { model.settings.blockCorner } set: { model.setBlockCorner($0, recordsUndo: false) },
-                    in: DockLook.blockCorners, from: localized("無"), to: localized("最圓")
+                SliderBetween(
+                    name: localized("圓角"), value: Binding { model.settings.blockCorner } set: { model.setBlockCorner($0) },
+                    range: DockLook.blockCorners, least: localized("無"), most: localized("最圓"), hold: model.holdSlider
                 )
             } label: {
                 Text("圓角")
@@ -187,54 +190,16 @@ struct SeparatorSettings: View {
         }
     }
 
-    /// From one end of what it sets to the other, which are named at its ends.
-    private func slider(
-        _ name: String, _ value: Binding<Double>, in range: ClosedRange<Double>, from least: String, to most: String
-    ) -> some View {
-        Slider(value: value, in: range) {
-            Text(name)
-        } minimumValueLabel: {
-            Text(least).font(.caption).foregroundStyle(.secondary)
-        } maximumValueLabel: {
-            Text(most).font(.caption).foregroundStyle(.secondary)
-        } onEditingChanged: { isEditing in
-            if isEditing { model.recordUndo(name) }
-        }
-        .labelsHidden()
-        .frame(width: settingsControlWidth)
-    }
-
     private func choice<Value>(_ path: WritableKeyPath<DividerStyle, Value>) -> Binding<Value> {
-        Binding { style[keyPath: path] } set: { set(path, $0) }
-    }
-
-    private func set<Value>(_ path: WritableKeyPath<DividerStyle, Value>, _ value: Value, recordsUndo: Bool = true) {
-        var changed = style
-        changed[keyPath: path] = value
-        model.setDividerStyle(changed, recordsUndo: recordsUndo)
-    }
-
-    private func slider(
-        _ name: String, _ path: WritableKeyPath<DividerStyle, Double>, _ range: ClosedRange<Double>, step: Double,
-        format: (Double) -> String
-    ) -> some View {
-        LabeledContent(name) {
-            HStack {
-                Slider(value: Binding { style[keyPath: path] } set: {
-                    set(path, ($0 / step).rounded() * step, recordsUndo: false)
-                }, in: range) { isEditing in
-                    if isEditing { model.recordDividerChange() }
-                }
-                .accessibilityLabel(name)
-                Text(format(style[keyPath: path])).monospacedDigit().foregroundStyle(.secondary)
-                    .frame(width: 48, alignment: .trailing)
-            }
-            .frame(width: settingsControlWidth)
+        Binding { style[keyPath: path] } set: {
+            var changed = style
+            changed[keyPath: path] = $0
+            model.setDividerStyle(changed)
         }
     }
 
     private var colors: some View {
-        TintSwatches(tint: Binding { style.tint } set: { set(\.tint, $0) })
+        TintSwatches(tint: choice(\.tint))
     }
 }
 
@@ -304,7 +269,7 @@ struct SeparatorPicker: View {
         if isList { picker.pickerStyle(.radioGroup).labelsHidden() } else { picker }
         if let own {
             // Both places this is in are popovers.
-            SeparatorFit(model: model, separator: own, isNarrow: true) { model.setSeparator($0, before: category.id, recordsUndo: $1) }
+            SeparatorFit(model: model, separator: own, isNarrow: true) { model.setSeparator($0, before: category.id) }
         }
     }
 }
@@ -336,8 +301,7 @@ struct SeparatorFit: View {
     let separator: Separator
     /// Under one another in a narrow popover, where a form's rows of name and control have no room.
     var isNarrow = false
-    /// With false for a slider that is moving, which is one step to undo: see `DockModel.setSpacer`.
-    let set: (Separator, _ recordsUndo: Bool) -> Void
+    let set: (Separator) -> Void
 
     /// A Dock at a side goes from the top down.
     private var isAcross: Bool { (model.timing.side ?? .bottom) != .bottom }
@@ -371,7 +335,7 @@ struct SeparatorFit: View {
 
     private var width: some View {
         Stepper(value: Binding { separator.halves } set: {
-            set(Separator(separator.kind, halves: $0, position: separator.position), true)
+            set(Separator(separator.kind, halves: $0, position: separator.position))
         }, in: Separator.widths) {
             Text("\(Self.items(Double(separator.halves))) 個圖示").monospacedDigit()
         }
@@ -380,21 +344,11 @@ struct SeparatorFit: View {
 
     private var position: some View {
         VStack(alignment: .trailing, spacing: 2) {
-            Slider(value: Binding { separator.position } set: { value in
+            SliderBetween(name: localized("線的位置"), value: Binding { separator.position } set: { value in
                 // The middle is found again without trying.
                 let position = abs(value - 0.5) < 0.04 ? 0.5 : (value * 100).rounded() / 100
-                set(Separator(.line, halves: separator.halves, position: position), false)
-            }, in: 0...1) {
-                Text("線的位置")
-            } minimumValueLabel: {
-                Text(before).font(.caption).foregroundStyle(.secondary)
-            } maximumValueLabel: {
-                Text(after).font(.caption).foregroundStyle(.secondary)
-            } onEditingChanged: { isEditing in
-                if isEditing { model.recordSeparatorChange() }
-            }
-            .labelsHidden()
-            .frame(width: settingsControlWidth)
+                set(Separator(.line, halves: separator.halves, position: position))
+            }, range: 0...1, least: before, most: after, hold: model.holdSlider)
             let width = Double(separator.halves)
             Text("\(before) \(Self.items(width * separator.position)) · \(after) \(Self.items(width * (1 - separator.position))) 個圖示")
                 .font(.caption).monospacedDigit().foregroundStyle(.secondary)

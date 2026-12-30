@@ -124,16 +124,12 @@ struct GroupSettings: View {
             Section {
                 Toggle("滑鼠移上去就彈出", isOn: Binding { hover.isEnabled } set: { hover.isEnabled = $0 })
                 if hover.isEnabled {
-                    LabeledContent("彈出前等待") {
-                        HStack {
-                            Slider(value: Binding { hover.delay } set: { hover.delay = ($0 / 0.05).rounded() * 0.05 }, in: 0...1)
-                                .accessibilityLabel("彈出前等待")
-                            Text(hover.delay == 0 ? localized("立即")
-                                : String(localized: "\(hover.delay.formatted(.number.precision(.fractionLength(2)))) 秒", bundle: .shown))
-                                .monospacedDigit().foregroundStyle(.secondary).frame(width: 56, alignment: .trailing)
-                        }
-                        .frame(width: settingsControlWidth)
-                    }
+                    SliderRow(
+                        name: localized("彈出前等待"), value: Binding { hover.delay } set: { hover.delay = $0 }, range: 0...1, step: 0.05,
+                        text: hover.delay == 0 ? localized("立即")
+                            : String(localized: "\(hover.delay.formatted(.number.precision(.fractionLength(2)))) 秒", bundle: .shown),
+                        textWidth: 56
+                    )
                     Toggle("清單開著時 Dock 不收起", isOn: Binding { hover.keepsDock } set: { hover.keepsDock = $0 })
                     if hover.keepsDock, !Permissions.shared.mayTellDock {
                         HStack(alignment: .firstTextBaseline) {
@@ -182,6 +178,8 @@ private struct SettingsPage: ViewModifier {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
+
+func percent(_ share: Double) -> String { share.formatted(.percent.precision(.fractionLength(0))) }
 
 func note(_ text: String) -> some View {
     Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

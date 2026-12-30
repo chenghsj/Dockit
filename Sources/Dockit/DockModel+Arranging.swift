@@ -35,30 +35,27 @@ extension DockModel {
         }
     }
 
-    /// Pass false while a slider moves, so that the whole movement is one step to undo.
-    func setDividerStyle(_ style: DividerStyle, recordsUndo: Bool = true) {
-        changeLook(localized("調整分隔線"), recordsUndo: recordsUndo) { $0.dividerStyle = style }
+    /// A colour of one's own is always one that is being picked.
+    private func pickedAt(_ time: TimeInterval, _ tint: DividerStyle.Tint, after old: DividerStyle.Tint) -> TimeInterval? {
+        guard case .custom = tint, tint != old else { return nil }
+        return time
     }
 
-    func recordDividerChange() {
-        recordUndo(localized("調整分隔線"))
+    func setDividerStyle(_ style: DividerStyle, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        let time = pickedAt(time, style.tint, after: settings.dividerStyle.tint)
+        changeLook(localized("調整分隔線"), pickedAt: time) { $0.dividerStyle = style }
     }
 
-    /// Pass false for `recordsUndo` while a slider moves, so that the whole movement is one step to undo.
-    func setSpacer(_ spacer: Separator, recordsUndo: Bool = true) {
-        changeLook(localized("變更分隔方式"), recordsUndo: recordsUndo) { $0.currentSpacer = spacer }
+    func setSpacer(_ spacer: Separator) {
+        changeLook(localized("變更分隔方式")) { $0.currentSpacer = spacer }
     }
 
     /// Nil follows the setting for all categories. In front of the first one, after the Finder, nil is nothing.
-    func setSeparator(_ separator: Separator?, before categoryID: String, recordsUndo: Bool = true) {
+    func setSeparator(_ separator: Separator?, before categoryID: String) {
         let isFirst = categoryID == expandedCategories.first?.id
         let key = isFirst ? DockLook.afterFinder : categoryID
         let separator = isFirst && separator == Separator.none ? nil : separator
-        changeLook(localized("變更分隔方式"), recordsUndo: recordsUndo) { $0.currentSeparators[key] = separator }
-    }
-
-    func recordSeparatorChange() {
-        recordUndo(localized("變更分隔方式"))
+        changeLook(localized("變更分隔方式")) { $0.currentSeparators[key] = separator }
     }
 
     /// What there is to choose from in front of the apps that are open without a place of their own, and in
@@ -96,30 +93,27 @@ extension DockModel {
     /// The colour chosen to put behind the Dock, with its opacity.
     var dockTint: NSColor? { settings.look.tint }
 
-    /// A colour that is being picked changes with every move of the pointer, which is one step to undo.
-    func setDockTint(_ color: NSColor?) {
+    /// Any colour is one that is being picked, and none is a choice of its own.
+    func setDockTint(_ color: NSColor?, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         let color = color?.usingColorSpace(.sRGB)
-        let now = ProcessInfo.processInfo.systemUptime
-        let before = arrangement
-        changeLook(localized("Dock 底色"), recordsUndo: color == nil || now - tintedAt > 1) {
+        changeLook(localized("Dock 底色"), pickedAt: color == nil ? nil : time) {
             $0.dockColor = color?.hex
             if let color { $0.dockOpacity = min(max(color.alphaComponent, 0), 1) }
         }
-        if color != nil, arrangement != before { tintedAt = now }
     }
 
     func setSplitsDock(_ splits: Bool) {
         changeLook(localized("變更分隔方式")) { $0.splitsDock = splits }
     }
 
-    func setBlockPadding(_ padding: Double, recordsUndo: Bool = true) {
+    func setBlockPadding(_ padding: Double) {
         let padding = min(max(padding, DockLook.blockPaddings.lowerBound), DockLook.blockPaddings.upperBound)
-        changeLook(localized("區塊留白"), recordsUndo: recordsUndo) { $0.blockPadding = padding }
+        changeLook(localized("區塊留白")) { $0.blockPadding = padding }
     }
 
-    func setBlockCorner(_ corner: Double, recordsUndo: Bool = true) {
+    func setBlockCorner(_ corner: Double) {
         let corner = min(max(corner, DockLook.blockCorners.lowerBound), DockLook.blockCorners.upperBound)
-        changeLook(localized("圓角"), recordsUndo: recordsUndo) { $0.blockCorner = corner }
+        changeLook(localized("圓角")) { $0.blockCorner = corner }
     }
 
     /// Whether the blocks are as roomy and as round as they are to begin with.
@@ -148,13 +142,8 @@ extension DockModel {
         }
     }
 
-    /// Pass false while a slider moves, so that the whole movement is one step to undo.
-    func setTiming(_ timing: DockTiming, recordsUndo: Bool = true) {
-        guard timing != self.timing else { return }
-        if recordsUndo { recordTimingChange() }
-        self.timing = timing
-        status = nil
-        noteChanges()
+    func setTiming(_ timing: DockTiming) {
+        changeAll(localized("調整 Dock 出現方式")) { $0.timing = timing }
     }
 
     /// How open apps are marked in the Dock: not at all, with the Dock's own dots, or by this app.
@@ -165,25 +154,19 @@ extension DockModel {
     /// The Dock's own dots are off while this app marks open apps, so this waits for "apply" either way.
     func setMarks(_ marks: Marks) {
         guard marks != self.marks else { return }
-        recordUndo(localized("調整指示燈"))
-        timing.showsIndicators = marks == .system
-        arrangement.settings.indicator.isOwn = marks == .own
-        status = nil
+        changeAll(localized("調整指示燈")) {
+            $0.timing.showsIndicators = marks == .system
+            $0.arrangement.settings.indicator.isOwn = marks == .own
+        }
+        // The settings too where only the Dock's own dots change: they are half of this choice.
         save()
     }
 
     /// What the marks of this app look like.
-    func setIndicator(_ style: IndicatorStyle, recordsUndo: Bool = true) {
+    func setIndicator(_ style: IndicatorStyle, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         let style = settings.indicator.keepingLook(of: style)
-        changeLook(localized("調整指示燈"), recordsUndo: recordsUndo) { $0.indicator = style }
-    }
-
-    func recordIndicatorChange() {
-        recordUndo(localized("調整指示燈"))
-    }
-
-    func recordTimingChange() {
-        recordUndo(localized("調整 Dock 出現方式"))
+        let time = pickedAt(time, style.tint, after: settings.indicator.tint)
+        changeLook(localized("調整指示燈"), pickedAt: time) { $0.indicator = style }
     }
 
     // MARK: Groups

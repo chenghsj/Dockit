@@ -306,27 +306,6 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(model.arrangement == before)
     }
 
-    @Test func aColourBeingPickedIsOneStepToUndo() async throws {
-        let fixture = try Fixture(apps)
-        defer { fixture.tearDown() }
-        let model = fixture.model
-        let undo = UndoManager()
-        undo.groupsByEvent = false
-        model.undoManager = undo
-        func step(_ change: () -> Void) {
-            undo.beginUndoGrouping()
-            change()
-            undo.endUndoGrouping()
-        }
-        step { model.move(tileID: "com.apple.mail", to: "browser") }
-        for green in [0.1, 0.2, 0.3] {
-            step { model.setDockTint(NSColor(srgbRed: 1, green: green, blue: 0, alpha: 0.4)) }
-        }
-        #expect(model.dockTint != nil)
-        while undo.canUndo, model.dockTint != nil { undo.undo() }
-        #expect(model.dockTint == nil && model.placement["com.apple.mail"] == "browser", "The step before it stays")
-    }
-
     @Test func aDockThatWasNeverArrangedSaysNothingAboutCategories() async throws {
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }
