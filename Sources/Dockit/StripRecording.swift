@@ -35,7 +35,7 @@ final class StripRecording: NSObject {
 
     private var stream: SCStream?
     /// How many pictures a second there are at most.
-    private var rate: Int32 = 0
+    private(set) var rate: Int32 = 0
     private let own: NSWindow
     private let frames: DispatchQueue
     private let log: Logger

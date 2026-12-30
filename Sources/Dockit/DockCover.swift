@@ -89,6 +89,41 @@ enum EdgeMend {
     }()
 }
 
+/// When the cover looks at the windows for those to leave out of its recording.
+struct WindowLooks {
+    enum Look {
+        /// At every window there is, which takes a while: some five thousandths of a second with three hundred.
+        case all
+        /// At those on the screen only, in a tenth of that time, for one of another app that has come in front
+        /// of the Dock since the last look. A window that was far from the Dock then and has been moved onto it,
+        /// as the picture of what is being dragged to the Dock is, would be seen twice in the gaps until the next.
+        case onScreen
+    }
+
+    /// How long after a look the next one at the windows on the screen is, while the Dock is there.
+    static let glance = 0.1
+    private var checkedAt = -Double.infinity
+    private var glancedAt = -Double.infinity
+
+    /// The look to take at `now`, if any. `isQuick` while the Dock is there or about to be: what comes in front
+    /// of it then is to be left out before it is seen. `isDue` while there is no recording or the Dock is new.
+    mutating func due(at now: Double, isQuick: Bool, isDue: Bool) -> Look? {
+        if now - checkedAt > (isQuick ? 1 : isDue ? 2 : 15) {
+            (checkedAt, glancedAt) = (now, now)
+            return .all
+        }
+        return isQuick && glances(at: now) ? .onScreen : nil
+    }
+
+    /// Whether the last look was long enough ago for a glance at the windows on the screen, which then counts
+    /// as taken. Asked by itself while something is dragged: see `DockCover.pointerDragged`.
+    mutating func glances(at now: Double) -> Bool {
+        guard now - glancedAt > Self.glance else { return false }
+        glancedAt = now
+        return true
+    }
+}
+
 /// Makes the Dock look like separate blocks. The Dock's bar is one piece and cannot be cut, so its gaps
 /// are covered with what is behind the Dock: a recording of that part of the screen without the Dock in it,
 /// shown in a window on top of the Dock and cut to the gaps.
@@ -125,7 +160,7 @@ final class DockCover: NSObject {
     /// in it would show the cover in the cover.
     private let recording: StripRecording
     private var hasPicture = false
-    private var checkedAt = -Double.infinity
+    private var looks = WindowLooks()
     /// The Dock's process when its windows were last looked for, and since when it has been that one.
     private var checkedDock: pid_t?
     private var dockSince = -Double.infinity
@@ -283,6 +318,21 @@ final class DockCover: NSObject {
         return ids
     }
 
+    /// The windows of others that are in front of the Dock at `strip` right now, going by those on the screen
+    /// only: a list that takes a tenth of the time of the one with every window, so it can be had far more often.
+    private func arrivals(near strip: CGRect) -> Set<CGWindowID> {
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]],
+              let screen = NSScreen.screens.first?.frame else { return [] }
+        let listed = CGRect(x: strip.minX, y: screen.maxY - strip.maxY, width: strip.width, height: strip.height)
+        return Self.arrivals(of: windows, near: listed, level: Int(CGWindowLevelForKey(.dockWindow)))
+    }
+
+    /// Which of `windows` are above the Dock's `level` and at `strip` or close to it, whoever has them.
+    nonisolated static func arrivals(of windows: [[String: Any]], near strip: CGRect, level: Int) -> Set<CGWindowID> {
+        // The Dock's own and this app's are found by the look at all windows, wherever they are.
+        leftOut(of: windows, near: strip, dock: nil, level: level) { _ in false }
+    }
+
     /// Which of `windows`, as the window server lists them, are left out of a recording of `strip`, which is
     /// in the window server's coordinates: the Dock's, this app's at the Dock's `level`, and those of others
     /// that are above the Dock and reach into the strip or close to it.
@@ -329,16 +379,31 @@ final class DockCover: NSObject {
         // nothing is covered then. A recording that could not start, as with the screen locked, is tried again
         // as rarely as the windows are looked for.
         let isDue = !recording.isOn || isQuick || now - dockSince < 10
-        // More often while the Dock is there: what comes in front of it then is to be left out before it is seen.
-        if now - checkedAt > (isQuick ? 1 : isDue ? 2 : 15) {
-            checkedAt = now
+        switch looks.due(at: now, isQuick: isQuick, isDue: isDue) {
+        case .all:
             ids = windowsToLeaveOut(near: strip)
-        } else if !recording.isOn {
-            return
+        case .onScreen where recording.isOn:
+            // Only ever added here: what has left again is found by the look at all windows, so that a window
+            // going to and fro at the strip's edge does not change the recording each time.
+            ids.formUnion(arrivals(near: strip))
+        default:
+            guard recording.isOn else { return }
         }
         // As often as the screen is drawn while the Dock is there. While it is away, only so that the picture
         // is not an old one when the Dock comes.
         recording.keep(strip, on: screen, leavingOut: ids, upTo: isQuick ? 120 : 2)
+    }
+
+    /// The pointer has moved with its button down, so something may be on its way to the Dock: the picture
+    /// of what is dragged is a window above the Dock from the moment the drag begins, and so is a panel of
+    /// that kind that its user moves. The Dock is looked at once a second or less often while the pointer
+    /// is not at it, and for as long such a window would be seen twice in the gaps. Looked for here it is
+    /// left out before it gets there.
+    func pointerDragged() {
+        guard recording.isOn, !recording.isChanging, let strip = recording.strip, let screen = NSScreen.screens.first,
+              looks.glances(at: ProcessInfo.processInfo.systemUptime) else { return }
+        let ids = recording.leftOut.union(arrivals(near: strip))
+        if ids != recording.leftOut { recording.keep(strip, on: screen, leavingOut: ids, upTo: recording.rate) }
     }
 
     private func hear(_ event: StripRecording.Event) {
