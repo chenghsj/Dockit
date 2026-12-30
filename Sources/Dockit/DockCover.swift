@@ -25,7 +25,7 @@ extension DockGeometry {
     /// The same at every gap and whatever its width, so that all blocks have as much room at their ends.
     func inset(taking share: CGFloat) -> CGFloat {
         // An item is this much shorter than the bar is thick, and a small gap is half as long as an item.
-        let small = ((side == .bottom ? bar.height : bar.width) - 16) / 2
+        let small = (thickness - 16) / 2
         return max(small * share, 0)
     }
 
@@ -505,7 +505,7 @@ final class DockCover: NSObject {
         guard let geometry, let recorded = recording.strip, hasPicture, recording.leavesOutOwn else { return hide() }
         self.follower = follower ?? self.follower ?? DockFollower()
         // How far from its place it is now.
-        let fallback = (away * Self.distance(of: geometry)).rounded()
+        let fallback = geometry.distance(away: away)
         let mends = trimsEdge && itemsGrow && self.mends.count == mended.count
         let corner = radius(geometry)
         // For what the cover itself takes of the bar, at the edge by the screen: the mends have theirs always.
@@ -596,11 +596,6 @@ final class DockCover: NSObject {
             Self.log.debug("mend \(index) at \(NSStringFromRect(strip), privacy: .public)")
         }
         follower?.carry(mend, home: CGPoint(x: strip.midX, y: strip.midY), side: side, otherwise: fallback)
-    }
-
-    /// How far the Dock's bar reaches in from the screen's edge, which is how far it has to slide to be gone.
-    private static func distance(of geometry: DockGeometry) -> CGFloat {
-        (geometry.side == .bottom ? geometry.bar.height : geometry.bar.width) + 5
     }
 
     /// The Dock's part of the screen going by its settings, which is what its places give for a Dock
