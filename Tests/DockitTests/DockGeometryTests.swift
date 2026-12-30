@@ -54,25 +54,10 @@ import Testing
         }
         let claude = try #require(geometry.items.first { $0.url.lastPathComponent == "claude.app" })
         #expect(claude.frame.minY == 0 && claude.frame.maxY == 78)
-        let gaps = zip(geometry.items, geometry.items.dropFirst()).compactMap { geometry.gap(between: $0.frame, and: $1.frame) }
-        #expect(gaps.count == 5)
-        #expect(abs(gaps[0] - 263.15) < 0.5)
-    }
-
-    @Test func aLineAfterTheFinderGoesInTheGapBeforeTheFirstApp() {
-        // The Finder is not among the items, so the first app has no neighbour to measure from.
-        let safari = URL(fileURLWithPath: "/Applications/Safari.app")
-        let measure = DockMeasure(start: 262, length: 200, thickness: 60, places: [
-            DockMeasure.Place(kind: .item(nil), start: 270, length: 48), DockMeasure.Place(kind: .spacer, start: 318, length: 24),
-            DockMeasure.Place(kind: .item(safari), start: 342, length: 48),
-        ])
-        let geometry = DockGeometry(measure: measure, endsWithGap: false, screen: screen)
-        #expect(geometry.items.count == 1 && geometry.gap(before: geometry.items[0].frame) == 330)
-        // Without a gap there, there is no place for a line.
-        let close = DockGeometry(measure: DockMeasure(start: 262, length: 200, thickness: 60, places: [
-            DockMeasure.Place(kind: .item(nil), start: 270, length: 48), DockMeasure.Place(kind: .item(safari), start: 318, length: 48),
-        ]), endsWithGap: false, screen: screen)
-        #expect(close.gap(before: close.items[0].frame) == nil)
+        // A line in front of each app has a place where there is a gap. The gap after Spotify is around 263.15.
+        let lines = geometry.places(of: geometry.items.map { line(before: $0.url) })
+        #expect(lines.map(\.line.url?.lastPathComponent) == ["Firefox.app", "Mail.app", "Gemini.app", "Terminal.app", "Fubon.app"])
+        #expect(abs(lines[0].frame.midX - 263.15) <= 1)
     }
 
     @Test func givesUpWhenTheDockWouldShrink() {
@@ -95,17 +80,6 @@ import Testing
         #expect(geometry.bar == CGRect(x: 262, y: 5, width: 1396, height: 60))
         #expect(geometry.items.map(\.url) == [safari, mail])
         #expect(geometry.items[1].frame == CGRect(x: 385, y: 0, width: 48, height: 65))
-        #expect(geometry.gap(between: geometry.items[0].frame, and: geometry.items[1].frame) == 373)
-        // A line can be anywhere in its gap, which is from 361 to 385: from the item in front of it to the one
-        // after it, and no closer to either than asked.
-        let (safariFrame, mailFrame) = (geometry.items[0].frame, geometry.items[1].frame)
-        #expect(geometry.gap(between: safariFrame, and: mailFrame, at: 0) == 361)
-        #expect(geometry.gap(between: safariFrame, and: mailFrame, at: 1) == 385)
-        #expect(geometry.gap(between: safariFrame, and: mailFrame, at: 0.25) == 367)
-        #expect(geometry.gap(between: safariFrame, and: mailFrame, at: 0, margin: 3) == 364)
-        #expect(geometry.gap(between: safariFrame, and: mailFrame, at: 1, margin: 3) == 382)
-        // A margin that leaves no room puts it in the middle.
-        #expect(geometry.gap(between: safariFrame, and: mailFrame, at: 0, margin: 50) == 373)
         #expect(geometry.runningGap == 445)
         #expect(DockGeometry(measure: measure, endsWithGap: false, screen: screen).runningGap == nil)
         // The last gap may be several side by side.
@@ -130,6 +104,76 @@ import Testing
         way.side = .right
         #expect(way.rest + way.thickness == 1910)
         #expect(way.distance(of: CGPoint(x: 1920, y: 300), from: way.rest) == way.length)
+    }
+
+    // MARK: Lines
+
+    private func line(before url: URL?, at position: Double = 0.5, shape: DividerStyle.Shape = .solid, thickness: Double = 1) -> DockLine {
+        var style = DividerStyle()
+        (style.shape, style.thickness) = (shape, thickness)
+        return DockLine(url: url, category: .other, style: style, position: position)
+    }
+
+    private let safari = URL(fileURLWithPath: "/Applications/Safari.app")
+    private let mail = URL(fileURLWithPath: "/Applications/Mail.app")
+
+    /// The Finder, a gap from 318 to 342, Safari, a gap from 390 to 414, Mail, and a gap from 462 to 486 in front of an
+    /// app that is open without a place. The Finder is first at a side as well, where it is at the top.
+    private func dockWithGaps(side: DockEdge.Side = .bottom, thickness: CGFloat = 60, endsWithGap: Bool = true) -> DockGeometry {
+        let kinds: [(DockMeasure.Place.Kind, CGFloat)] = [
+            (.item(nil), 48), (.spacer, 24), (.item(safari), 48), (.spacer, 24), (.item(mail), 48), (.spacer, 24), (.item(nil), 48),
+        ]
+        var at: CGFloat = 270
+        let places = kinds.map { kind, length in
+            defer { at += length }
+            return DockMeasure.Place(kind: kind, start: side == .bottom ? at : 804 - at - length, length: length)
+        }
+        return DockGeometry(measure: DockMeasure(start: 262, length: 280, thickness: thickness, places: places), side: side,
+                            endsWithGap: endsWithGap, screen: screen)
+    }
+
+    @Test func aLineIsWhereItWasPutInItsGap() {
+        let dock = dockWithGaps()
+        func middle(_ line: DockLine) -> CGFloat? { dock.places(of: [line]).first?.frame.midX }
+        // A square as large as the bar is thick, in the middle of it.
+        #expect(dock.places(of: [line(before: mail)]).map(\.frame) == [CGRect(x: 372, y: 5, width: 60, height: 60)])
+        // From the item in front of the gap to the one after it, and no closer to either than its own half and two points.
+        #expect(middle(line(before: mail, at: 0, thickness: 2)) == 393 && middle(line(before: mail, at: 1, thickness: 2)) == 411)
+        #expect(middle(line(before: mail, at: 0.25, thickness: 4)) == 398)
+        // A dot is wider than a line of the same thickness.
+        #expect(middle(line(before: mail, at: 0, shape: .dot, thickness: 2)) == 395)
+        // One that leaves no room is in the middle, wherever it was put.
+        #expect(middle(line(before: mail, at: 0, shape: .dot, thickness: 12)) == 402)
+        // The Finder is not among the items, so the first app has no neighbour to measure from.
+        #expect(middle(line(before: safari)) == 330 && middle(line(before: safari, at: 1, thickness: 2)) == 339)
+        // In front of the apps without a place it is always in the middle.
+        #expect(middle(line(before: nil, at: 0)) == 474)
+    }
+
+    @Test func aLineWithoutAGapIsLeftOut() {
+        let dock = dockWithGaps(endsWithGap: false)
+        let gone = URL(fileURLWithPath: "/Applications/Gone.app")
+        let places = dock.places(of: [line(before: nil), line(before: mail), line(before: gone), line(before: safari)])
+        #expect(places.map(\.line.url) == [mail, safari])
+        // Apps that touch, as before the gap is in the Dock, and a first app right after the Finder.
+        let close = DockGeometry(measure: DockMeasure(start: 262, length: 200, thickness: 60, places: [
+            DockMeasure.Place(kind: .item(nil), start: 270, length: 48), DockMeasure.Place(kind: .item(safari), start: 318, length: 48),
+            DockMeasure.Place(kind: .item(mail), start: 366, length: 48),
+        ]), endsWithGap: false, screen: screen)
+        #expect(close.places(of: [line(before: safari), line(before: mail)]).isEmpty)
+    }
+
+    @Test func aLineInADockAtASideIsAboveItsApp() {
+        // From the top down the gaps are from 486 to 462, 414 to 390 and 342 to 318.
+        let left = dockWithGaps(side: .left)
+        #expect(left.places(of: [line(before: mail)]).map(\.frame) == [CGRect(x: 5, y: 372, width: 60, height: 60)])
+        let lines = [line(before: safari), line(before: mail, at: 0, thickness: 2), line(before: mail, at: 1, thickness: 2), line(before: nil)]
+        #expect(left.places(of: lines).map(\.frame.midY) == [474, 411, 393, 330])
+        let right = dockWithGaps(side: .right)
+        #expect(right.places(of: [line(before: mail)]).map(\.frame) == [CGRect(x: 1855, y: 372, width: 60, height: 60)])
+        // On whole points, also in a bar that ends between two.
+        let uneven = dockWithGaps(side: .right, thickness: 60.7).places(of: [line(before: mail)])
+        #expect(uneven.map(\.frame) == [CGRect(x: 1854, y: 372, width: 61, height: 61)])
     }
 
     @Test func openAppsAreMarkedBetweenTheirPictureAndTheScreensEdge() {
@@ -479,11 +523,6 @@ import Testing
         let left = DockGeometry(measure: measure, side: .left, endsWithGap: false, screen: screen)
         #expect(left.bar == CGRect(x: 5, y: 40, width: 46, height: 1000))
         #expect(left.items[0].frame == CGRect(x: 0, y: 900, width: 51, height: 34))
-        #expect(left.gap(between: left.items[0].frame, and: left.items[1].frame) == 890)
-        // In front of a line is above it: at Safari, which is the upper end of the gap.
-        #expect(left.gap(between: left.items[0].frame, and: left.items[1].frame, at: 0) == 900)
-        #expect(left.gap(between: left.items[0].frame, and: left.items[1].frame, at: 1, margin: 2) == 882)
-        #expect(left.gap(between: left.items[0].frame, and: left.items[1].frame, at: 0.25) == 895)
         let right = DockGeometry(measure: measure, side: .right, endsWithGap: false, screen: screen)
         #expect(right.bar == CGRect(x: 1869, y: 40, width: 46, height: 1000))
         #expect(right.items[1].frame == CGRect(x: 1869, y: 846, width: 51, height: 34))
