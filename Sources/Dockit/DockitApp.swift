@@ -167,6 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) { AppIcon.apply() }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Self.model?.cancelSorting()
         guard let model = Self.model, model.settings.leavesDockPlain else { return .terminateNow }
         Task {
             await model.makeDockPlain()

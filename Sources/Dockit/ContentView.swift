@@ -43,6 +43,10 @@ struct ContentView: View {
             case .groups: settings { GroupSettings(model: model, hover: hover) }
             case .general: settings { GeneralSettings(model: model, updater: updater) }
             }
+            if let agent = model.sorting {
+                Divider()
+                SortingBar(agent: agent) { model.cancelSorting() }
+            }
             if let status = model.status {
                 Divider()
                 StatusBar(status: status, revert: model.revertible == nil ? nil : { Task { await model.revertApply() } }) {
@@ -71,7 +75,7 @@ struct ContentView: View {
         .confirmationDialog("要重新自動分類嗎？", isPresented: $state.confirmsReset) {
             Button("重新分類") { model.resetAssignments() }
         } message: {
-            Text("你手動調整過的 app 會回到自動判斷的分類。類別本身和 Dock 都不受影響。")
+            Text("你手動調整過或用 AI 分類過的 app 會回到自動判斷的分類。類別本身和 Dock 都不受影響。")
         }
         .confirmationDialog("要還原到使用這個 app 之前的 Dock 嗎？", isPresented: $confirmsOriginal) {
             Button("還原 Dock") {
@@ -136,10 +140,11 @@ struct ContentView: View {
         }
         // Otherwise they share one shape with what follows.
         if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
-        // Only what changes the arrangement. Automatic sorting is in the menu "排列".
+        // Only what changes the arrangement.
         ToolbarItemGroup {
-            // The settings have no categories to add one to.
+            // The settings have no categories to add one to, or to sort into.
             if !state.showsSettings {
+                SortingButton(model: model)
                 Button("新增類別", systemImage: "plus") { state.newCategory() }
                     .help("新增類別（⇧⌘N）")
             }

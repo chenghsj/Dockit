@@ -40,6 +40,7 @@ struct ArrangeCommands: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .control])
                 .disabled(ids.isEmpty)
             Divider()
+            SortingCommand(model: model)
             Button("重新自動分類…") { state.confirmsReset = true }
                 .disabled(model.settings.assignments.isEmpty)
         }

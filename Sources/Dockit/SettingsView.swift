@@ -14,6 +14,7 @@ struct GeneralSettings: View {
 
     var body: some View {
         Form {
+            SortingSettings()
             Section {
                 Toggle("登入時自動開啟", isOn: Binding { opensAtLogin } set: { setOpensAtLogin($0) })
                 if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }

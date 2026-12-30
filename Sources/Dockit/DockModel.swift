@@ -22,6 +22,13 @@ final class DockModel {
     private var installed: [DockTile] = []
     var isApplying = false
     var status: Status?
+    /// The AI tool that is sorting the apps right now.
+    var sorting: SortingAgent?
+    @ObservationIgnored var sortingTask: Task<Void, Never>?
+    /// How it is asked. Tests answer in its place.
+    @ObservationIgnored var askAgent: @Sendable (SortingAgent, SortingRequest) async throws -> [String: String] = {
+        try await $0.sort($1)
+    }
     /// The settings when the arrangement was last the same as the Dock. Giving up changes goes back to them.
     private(set) var appliedSettings: SorterSettings?
     /// The backup from the last "apply", while going back to it is still on offer.
