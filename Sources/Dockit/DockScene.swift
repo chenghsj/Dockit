@@ -24,10 +24,11 @@ struct DockScene {
     /// Whether it shows suggested and recent apps, and what it is made of. See `BlockLook.drawn`.
     var showsRecents: Bool
     var arrangement: [String]
-    /// Whether the pointer is at the Dock, or an open group keeps the Dock there.
-    var isKept: Bool
     /// Whether the Dock is on the screen or called to it, see `DockWatcher.isAbout`.
     var isAbout: Bool
+
+    /// Whether the pointer is at the Dock, or an open group keeps the Dock there.
+    var isKept: Bool { slide.isKept }
 
     /// Whether the Dock is there or about to come, for what takes a moment to be ready for it.
     var isNear: Bool { slide.shown != nil || slide.isLeaving || isKept }

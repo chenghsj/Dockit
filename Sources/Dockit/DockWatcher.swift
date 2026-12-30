@@ -342,7 +342,7 @@ final class DockWatcher {
         )
         return DockScene(
             time: start, edge: edge, slide: slide, hides: hides, isMagnified: isMagnified, isGrowing: isGrowing,
-            showsRecents: showsRecents, arrangement: arrangement, isKept: isPointerAtDock || isHeld, isAbout: isAbout
+            showsRecents: showsRecents, arrangement: arrangement, isAbout: isAbout
         )
     }
 

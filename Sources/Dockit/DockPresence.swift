@@ -38,6 +38,10 @@ struct DockPresence {
         var away: Double
         /// Whether it is to be followed now, as it may set off or is on its way.
         var isToFollow: Bool
+        /// Whether the pointer or an open group kept the Dock there, as this look had it. Whoever goes by the look
+        /// is to go by this and not ask again: a pointer that leaves in between would have the Dock on the screen
+        /// and nobody waiting for it to go.
+        var isKept: Bool
 
         var isLeaving: Bool { leaving != nil }
         /// Where things are for as long as any of the Dock is on the screen.
@@ -169,7 +173,8 @@ struct DockPresence {
         let isToFollow = isNeeded && mayMove && (pointer != lastPointer || followed.map { $0 > 0 } ?? !hasSaidItArrived)
         lastPointer = pointer
         return Look(
-            shown: shown?.geometry, leaving: isLeaving ? lastShown?.geometry : nil, away: away, isToFollow: isToFollow
+            shown: shown?.geometry, leaving: isLeaving ? lastShown?.geometry : nil, away: away, isToFollow: isToFollow,
+            isKept: dock.isKept
         )
     }
 }
