@@ -10,10 +10,8 @@ final class DockModel {
         case notice(String)
     }
 
-    /// Order within a category follows the order of this list.
-    var tiles: [DockTile] = []
-    var placement: [String: String] = [:]
-    var settings: SorterSettings
+    /// What is chosen here. It waits for "apply", as `timing` does.
+    var arrangement: Arrangement
     private(set) var backups: [DockBackup] = []
     /// The Dock before this app first changed it.
     private(set) var originalBackup: DockBackup?
@@ -22,39 +20,28 @@ final class DockModel {
     private var installed: [DockTile] = []
     var isApplying = false
     var status: Status?
-    /// The settings when the arrangement was last the same as the Dock. Giving up changes goes back to them.
-    private(set) var appliedSettings: SorterSettings?
-    /// The settings as they were last applied, which is how the Dock looks now. What this app draws on top
-    /// of the Dock goes by these: its lines, blocks, colour and marks wait for "apply" like the apps and
-    /// gaps do, though nothing of them is in the Dock itself. `settings` has what is chosen.
-    private(set) var drawn = SorterSettings()
-    /// Whether the Dock is in blocks now.
-    var appliedSplits: Bool { drawn.splitsDock }
-    /// Whether this app marks open apps in the Dock now.
-    var appliedIndicators: Bool { drawn.indicator.isOwn }
     /// The backup from the last "apply", while going back to it is still on offer.
     var revertible: DockBackup?
-    /// The apps as last read from the Dock, to tell whether their order here is another one.
-    private var dockOrder: [String] = []
 
     private(set) var canUndo = false
     private(set) var canRedo = false
     /// The window's undo manager, so the Edit menu and text fields keep working as usual.
     @ObservationIgnored var undoManager: UndoManager? { didSet { refreshUndoState() } }
 
-    /// The Dock as last read, to detect pending changes here and outside changes there.
-    var dockSignature: [String] = []
-    var dockTiming = DockTiming()
-    /// Whether the Dock shows suggested and recent apps, and so has a line of its own in front of the apps
-    /// that are open without a place of their own. See `trailingGapHalves`.
-    private(set) var dockShowsRecents = false
-    /// How the Dock should hide, once applied.
+    /// How the Dock should hide and where, once applied.
     var timing = DockTiming()
+    /// What the Dock has of all that.
+    var applied: AppliedDock
     /// Folders and files on the right side of the Dock. Shown, but never changed.
     private(set) var others: [DockTile] = []
     let preferences: DockPreferences
     let storage: Storage
     let writer: DockWriter
+    /// Whether the Dock has been made plain for the time between quitting and starting, and is still to be
+    /// arranged again. It counts as arranged until then, or what waits would be measured against a plain one.
+    var isPlainForNow: Bool
+    /// What the Dock was really made of when it was last read, plain or not. It is only written to while it still is.
+    private(set) var foundDock: [String] = []
     /// Lets some time pass, for the Dock to start.
     let wait: DockWriter.Wait
     private let appFolders: [URL]
@@ -82,24 +69,29 @@ final class DockModel {
         self.storage = storage
         self.wait = wait
         writer = DockWriter(store: preferences, storage: storage, wait: wait)
-        settings = storage.loadSettings()
-        appliedSettings = storage.loadApplied()
-        // Kept from the start, or a choice that still waits when the app quits would count as applied.
-        let kept = storage.loadDrawn()
-        drawn = kept ?? settings
-        if kept == nil { storage.saveDrawn(settings) }
+        isPlainForNow = writer.hasPlainRecord
+        let settings = storage.loadSettings()
+        arrangement = Arrangement(settings: settings)
+        applied = AppliedDock(storage: storage, chosen: settings)
         storage.adoptOriginal()
         loadBackups()
-        // Read first: a Dock that is as arranged has nothing waiting, and reloading says so.
-        let pending = storage.loadPending()
-        reload(force: true)
-        // An order that was not applied before quitting, unless the Dock has changed since.
-        if let pending, pending.dock == dockSignature {
-            tiles = DockTile.tiles(from: pending.apps)
-            gatherGroups()
-            classify()
+        load()
+    }
+
+    /// Everything as the Dock has it, and what waited when the app quit: an order that was not applied, unless
+    /// the Dock has changed since, and how the Dock is to hide.
+    private func load() {
+        do {
+            show(try readDock())
+            let waiting = applied.waiting()
+            timing = applied.timing
+            if let chosen = waiting.timing { timing = chosen }
+            matchIndicators()
+            arrangement = Arrangement(tiles: waiting.tiles ?? applied.arrangement.tiles, settings: settings)
             rebuildPool()
             noteChanges()
+        } catch {
+            status = .failure(error.localizedDescription)
         }
     }
 
@@ -111,17 +103,16 @@ final class DockModel {
     /// Where the apps for groups are kept.
     var groupFolder: URL { storage.folderDirectory }
 
+    /// When the colour behind the Dock was last changed: one that is being picked changes all the time.
+    @ObservationIgnored var tintedAt = -Double.infinity
+
     // A drag changes the arrangement as it goes, so every view previews the result.
     // Nothing is saved, and no undo step is recorded, until it ends.
     var dragOrigin: Snapshot?
     /// The apps in each category when the drag began.
     var dragStart: [[String]] = []
-    /// The lines from before a drag, which does not change the Dock yet.
-    @ObservationIgnored var drawnLines: [Line] = []
     /// Categories that had apps when the drag began. They stay on the board even if emptied.
     var heldCategories: Set<String>?
-    /// The same for groups.
-    var heldGroups: Set<String> = []
 
     /// The group whose name is being typed.
     var renaming: String?
@@ -135,34 +126,25 @@ final class DockModel {
 
     // MARK: Reading
 
-    var categories: [DockCategory] { settings.categories }
-    var filledCategories: [DockCategory] { categories.filter { !tiles(in: $0.id).isEmpty } }
+    var tiles: [DockTile] { arrangement.tiles }
+    var placement: [String: String] { arrangement.placement }
+    var settings: SorterSettings { arrangement.settings }
+    var categories: [DockCategory] { arrangement.categories }
+    var filledCategories: [DockCategory] { arrangement.filledCategories }
+    var expandedCategories: [DockCategory] { arrangement.expandedCategories }
+    var collapsedCategories: [DockCategory] { arrangement.collapsedCategories }
 
-    /// An app outside any group, or a group, as one place in a category.
-    enum Item: Identifiable {
-        case tile(DockTile), group(AppGroup)
+    typealias Item = Arrangement.Item
 
-        var id: String {
-            switch self {
-            case .tile(let tile): tile.id
-            case .group(let group): group.id
-            }
-        }
-    }
-
-    /// In the order they have in the Dock. A group is where its first app is.
-    /// Groups without apps, which only exist during a drag, come last.
-    func items(in categoryID: String) -> [Item] {
-        var seen: Set<String> = []
-        var result: [Item] = []
-        for tile in tiles where placement[tile.id] == categoryID {
-            if let group = group(of: tile) {
-                if seen.insert(group.id).inserted { result.append(.group(group)) }
-            } else {
-                result.append(.tile(tile))
-            }
-        }
-        return result + groups(in: categoryID).filter { !seen.contains($0.id) }.map(Item.group)
+    func items(in categoryID: String) -> [Item] { arrangement.items(in: categoryID) }
+    func tiles(in categoryID: String) -> [DockTile] { arrangement.tiles(in: categoryID) }
+    func tiles(in group: AppGroup) -> [DockTile] { arrangement.tiles(in: group) }
+    func looseTiles(in categoryID: String) -> [DockTile] { arrangement.looseTiles(in: categoryID) }
+    func groups(in categoryID: String) -> [AppGroup] { arrangement.groups(in: categoryID) }
+    func group(of tile: DockTile) -> AppGroup? { arrangement.group(of: tile) }
+    func separator(before categoryID: String) -> Separator { arrangement.separator(before: categoryID) }
+    func separator(before categoryID: String, isFirst: Bool) -> Separator {
+        arrangement.separator(before: categoryID, isFirst: isFirst)
     }
 
     /// Apps outside any group that follow each other, or one group. A category shows as a row of these.
@@ -193,43 +175,9 @@ final class DockModel {
         return result
     }
 
-    /// In the order they have in the Dock.
-    func tiles(in categoryID: String) -> [DockTile] {
-        items(in: categoryID).flatMap { item in
-            switch item {
-            case .tile(let tile): [tile]
-            case .group(let group): tiles(in: group)
-            }
-        }
-    }
-
-    func looseTiles(in categoryID: String) -> [DockTile] {
-        tiles.filter { placement[$0.id] == categoryID && group(of: $0) == nil }
-    }
-
-    func tiles(in group: AppGroup) -> [DockTile] {
-        tiles.filter { settings.grouped[$0.key] == group.id && placement[$0.id] == group.category }
-    }
-
-    /// Groups with apps, in the order they have in the Dock. During a drag, also those that had apps when it began.
-    func groups(in categoryID: String) -> [AppGroup] {
-        let found = settings.groups.filter {
-            $0.category == categoryID && (heldGroups.contains($0.id) || !tiles(in: $0).isEmpty)
-        }
-        func place(_ group: AppGroup) -> Int {
-            tiles.firstIndex { settings.grouped[$0.key] == group.id && placement[$0.id] == categoryID } ?? .max
-        }
-        return found.enumerated().sorted { (place($0.element), $0.offset) < (place($1.element), $1.offset) }.map(\.element)
-    }
-
     /// Whether an app or group is in the category.
     func isIn(_ categoryID: String, _ id: String) -> Bool {
         placement[id] == categoryID || settings.groups.contains { $0.id == id && $0.category == categoryID }
-    }
-
-    func group(of tile: DockTile) -> AppGroup? {
-        guard let id = settings.grouped[tile.key] else { return nil }
-        return settings.groups.first { $0.id == id && $0.category == placement[tile.id] }
     }
 
     /// Apps that are not in the Dock.
@@ -265,72 +213,63 @@ final class DockModel {
     }
 
     func tile(_ id: String) -> DockTile? {
-        tiles.first { $0.id == id } ?? pool.first { $0.id == id }
+        // The Dock's own entry for an app that was taken out here comes back as it was, wherever else the app is.
+        arrangement.tile(id) ?? applied.arrangement.tile(id) ?? pool.first { $0.id == id }
     }
 
-    /// Categories whose apps show up directly in the Dock.
-    var expandedCategories: [DockCategory] { filledCategories.filter { !settings.collapsed.contains($0.id) } }
-    var collapsedCategories: [DockCategory] { filledCategories.filter { settings.collapsed.contains($0.id) } }
+    // MARK: The Dock
 
-    /// What goes in front of a category. In front of the first one, after the Finder, that is nothing
-    /// unless chosen: it does not follow what goes between categories.
-    func separator(before categoryID: String) -> Separator {
-        separator(before: categoryID, isFirst: categoryID == expandedCategories.first?.id)
+    /// Why the Dock is read.
+    enum Reason {
+        /// It may have been changed elsewhere.
+        case check
+        /// It was just written from here, or was to be. With the settings it was arranged with, when it was that.
+        case written(SorterSettings?)
     }
 
-    /// For where it is known already whether the category comes first.
-    func separator(before categoryID: String, isFirst: Bool) -> Separator {
-        Self.separator(before: categoryID, isFirst: isFirst, in: settings)
+    private func readDock() throws -> DockContents {
+        let current = try preferences.read()
+        foundDock = current.signature(folders: storage.folderDirectory)
+        guard isPlainForNow, var arranged = writer.arranged(current) else { return current }
+        arranged.timing = current.timing
+        return arranged
     }
 
-    static func separator(before categoryID: String, isFirst: Bool, in settings: SorterSettings) -> Separator {
-        isFirst ? settings.currentSeparators[SorterSettings.afterFinder] ?? .none
-            : settings.currentSeparators[categoryID] ?? settings.currentSpacer
+    /// Takes what the Dock is made of. The answer is what its user moved in it.
+    @discardableResult
+    private func show(_ contents: DockContents, _ reason: Reason = .written(nil)) -> [Arrangement.Move] {
+        others = DockTile.tiles(from: contents.foreignOthers(folders: storage.folderDirectory))
+        guard case .written(let settings) = reason else { return applied.see(contents, isOwn: false) }
+        return applied.see(contents, isOwn: true, written: settings)
     }
 
-    /// What is drawn on top of the Dock is as chosen: after "apply", or with an earlier arrangement put back.
-    func noteDrawnApplied() {
-        guard drawn.look != settings.look else { return }
-        drawn = settings
-        storage.saveDrawn(settings)
-    }
-
-    /// Without `force`, keeps pending changes unless the Dock itself has changed.
-    /// `isOwnChange` is for a Dock that was just written from here, a backup for one: where its apps are
-    /// says nothing about what its user wants.
-    func reload(force: Bool = false, isOwnChange: Bool = false) {
+    /// Reads the Dock again. What is chosen here and waits stays, but for the order of the apps, and those that
+    /// were added or taken out: these give way to the Dock's own when that has other ones than before.
+    func reload(_ reason: Reason = .check) {
         guard !isApplying, dragOrigin == nil else { return }
         do {
-            let contents = try preferences.read()
-            let root = storage.folderDirectory
-            others = DockTile.tiles(from: contents.foreignOthers(folders: root))
-            dockShowsRecents = contents.showsRecents
-            if let current = contents.timing {
-                // System Settings can change this too. A pending change here stays.
-                if force || timing == dockTiming { timing = current }
-                dockTiming = current
-            }
-            let signature = contents.signature(folders: root)
-            guard force || signature != dockSignature else { return }
-            // Before anything changes: only a Dock that was as arranged here says where its categories are.
-            let categories = force || isOwnChange || changesDock ? [] : expandedCategories
-            // An order made here, or apps added or taken out, gives way to the Dock's own.
-            let losesOrder = !force && !isOwnChange && !dockOrder.isEmpty && tiles.map(\.id) != dockOrder
-            dockSignature = signature
+            let contents = try readDock()
+            let before = applied
+            let moves = show(contents, reason)
+            // System Settings can change this too. A choice that waits stays.
+            timing = timing.rebased(from: before.timing, onto: applied.timing)
+            if applied.timing != before.timing { matchIndicators() }
+            guard applied.signature != before.signature else { return noteChanges() }
+            var isOwn = false
+            if case .written = reason { isOwn = true }
+            let known = Arrangement(tiles: before.arrangement.tiles, settings: settings).tiles.map(\.id)
+            let losesOrder = !isOwn && !known.isEmpty && tiles.map(\.id) != known
             let oldIDs = Set(tiles.map(\.id))
-            let moved = adoptPlaces(in: contents.sections(folders: root), of: categories)
-            tiles = contents.tiles(folders: root)
-            gatherGroups()
-            dockOrder = tiles.map(\.id)
+            arrangement.adopt(moves)
+            arrangement = Arrangement(tiles: applied.arrangement.tiles, settings: settings)
             icons = [:]
             // Earlier steps refer to apps that are no longer the same, so they cannot be undone.
             if Set(tiles.map(\.id)) != oldIDs {
                 undoManager?.removeAllActions(withTarget: self)
                 refreshUndoState()
             }
-            classify()
             rebuildPool()
-            if moved { save() } else { noteChanges() }
+            if moves.isEmpty { noteChanges() } else { save() }
             if losesOrder {
                 status = .notice(localized("Dock 有變動，已重新載入。還沒套用的順序和新增的 app 沒有保留。"))
             }
@@ -339,36 +278,36 @@ final class DockModel {
         }
     }
 
-    /// An app that was dragged past a gap in the Dock itself, or dropped into the Dock, belongs to the category
-    /// it was put in. Otherwise the gaps would no longer be where the categories begin.
-    private func adoptPlaces(in sections: [[String]], of categories: [DockCategory]) -> Bool {
-        // Without something between two categories there is no telling where one ends.
-        guard sections.count == categories.count,
-              categories.dropFirst().allSatisfy({ separator(before: $0.id, isFirst: false) != .none }) else { return false }
-        let known = Dictionary(tiles.map { ($0.key, placement[$0.id]) }, uniquingKeysWith: { first, _ in first })
-        var moved = false
-        for (category, keys) in zip(categories, sections) {
-            for key in keys where known[key] != category.id {
-                settings.assignments[key] = category.id
-                // It leaves its group, which stays where it was.
-                settings.grouped[key] = nil
-                moved = true
-            }
-        }
-        return moved
-    }
-
-    func classify() {
-        placement = Dictionary(uniqueKeysWithValues: tiles.map { ($0.id, settings.categoryID(for: $0)) })
+    /// Marks of this app's own go with the Dock's dots turned off. That is one choice, of which the Dock has a half
+    /// and the settings the other: read by themselves, the two may not go together.
+    private func matchIndicators() {
+        if settings.indicator.isOwn { timing.showsIndicators = false }
     }
 
     // MARK: Undo
 
     struct Snapshot {
-        let tiles: [DockTile]
-        let placement: [String: String]
-        let settings: SorterSettings
+        let arrangement: Arrangement
         let timing: DockTiming
+    }
+
+    /// Changes the arrangement: every command does it with this. It is one step to undo, and is saved. A change that
+    /// comes to nothing is none.
+    /// Pass false for `recordsUndo` while a slider moves, so that the whole movement is the step it began with.
+    func change(_ name: String, recordsUndo: Bool = true, _ edit: (inout Arrangement) -> Void) {
+        var changed = arrangement
+        edit(&changed)
+        changed.settle()
+        guard changed != arrangement else { return }
+        if recordsUndo { recordUndo(name) }
+        arrangement = changed
+        status = nil
+        save()
+    }
+
+    /// The same for how the Dock looks.
+    func changeLook(_ name: String, recordsUndo: Bool = true, _ edit: (inout DockLook) -> Void) {
+        change(name, recordsUndo: recordsUndo) { edit(&$0.settings.look) }
     }
 
     /// Call before a change. Undoing brings back the arrangement, but does not touch the Dock.
@@ -383,22 +322,24 @@ final class DockModel {
         }
         undoManager?.setActionName(name)
         refreshUndoState()
+        tintedAt = -.infinity
         revertible = nil
     }
 
     var snapshot: Snapshot {
-        Snapshot(tiles: tiles, placement: placement, settings: settings, timing: timing)
+        Snapshot(arrangement: arrangement, timing: timing)
     }
 
     func restore(_ snapshot: Snapshot) {
         dragOrigin = nil
         heldCategories = nil
-        heldGroups = []
         renaming = nil
         renamingCategory = nil
-        tiles = snapshot.tiles
-        placement = snapshot.placement
-        settings = snapshot.settings
+        // Not a part of the arrangement, and nothing that a step changed.
+        let leavesDockPlain = settings.leavesDockPlain
+        arrangement = snapshot.arrangement
+        arrangement.settings.leavesDockPlain = leavesDockPlain
+        arrangement.heldGroups = []
         timing = snapshot.timing
         status = nil
         save()
@@ -409,38 +350,16 @@ final class DockModel {
         canRedo = undoManager?.canRedo ?? false
     }
 
+    /// Ends a change.
     func save() {
-        // Apps that are not in the Dock right now keep their group, since they may come back.
-        let groups = Dictionary(uniqueKeysWithValues: settings.groups.map { ($0.id, $0.category) })
-        let places = Dictionary(tiles.map { ($0.key, placement[$0.id] ?? "") }) { first, _ in first }
-        settings.grouped = settings.grouped.filter { key, id in
-            groups[id].map { places[key] == nil || places[key] == $0 } ?? false
-        }
-        let used = Set(settings.grouped.values)
-        settings.groups.removeAll { !used.contains($0.id) }
+        arrangement.settle()
         do { try storage.save(settings) } catch { status = .failure(String(localized: "無法儲存設定：\(error.localizedDescription)", bundle: .shown)) }
         noteChanges()
     }
 
-    /// For a Dock that was put back as it was before any arrangement from here: there is nothing to go back to.
-    func forgetApplied() {
-        appliedSettings = nil
-        storage.saveApplied(nil)
-    }
-
-    /// Keeps what "give up changes" goes back to, and what has to outlast quitting.
-    /// While the arrangement is the same as the Dock, its settings are the ones to go back to.
-    /// While it differs, the order of its apps is kept, which the settings do not hold.
+    /// Keeps what has to outlast quitting.
     func noteChanges() {
         guard dragOrigin == nil, !isApplying else { return }
-        if hasChanges {
-            storage.savePending(tiles.map(\.raw), for: dockSignature)
-        } else {
-            storage.savePending(nil, for: dockSignature)
-            if appliedSettings != settings {
-                appliedSettings = settings
-                storage.saveApplied(settings)
-            }
-        }
+        applied.note(arrangement, timing: timing, isPlain: writer.hasPlainRecord)
     }
 }

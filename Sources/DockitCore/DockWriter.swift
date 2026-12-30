@@ -74,8 +74,34 @@ public struct DockWriter {
     public var hasPlainRecord: Bool { storage.hasPlain }
 
     /// Puts back what `makePlain` took out. The record of it stays until `forgetPlain`.
+    /// What its user has put on the right side since, or taken from it, stays as it is.
     public func arrangeAgain(_ before: PlainDock, over known: [String]) async -> Outcome {
-        await write(over: known, isArrangement: true) { _ in DockContents(apps: before.apps, others: before.others) }
+        await write(over: known, isArrangement: true) { arranged(before, over: $0) }
+    }
+
+    /// A Dock that is plain for now, as it is with what `makePlain` took out of it.
+    /// Nil for one that is no longer as that left it.
+    public func arranged(_ current: DockContents) -> DockContents? {
+        guard let before = beforePlain, !current.hasHelpers(folders: root), current.signature(folders: root) == before.plain
+        else { return nil }
+        return arranged(before, over: current)
+    }
+
+    private func arranged(_ before: PlainDock, over current: DockContents) -> DockContents {
+        let kept = DockContents(apps: before.apps, others: before.others)
+        return DockContents(
+            apps: before.apps, others: kept.ownOthers(folders: root) + current.foreignOthers(folders: root),
+            showsRecents: current.showsRecents
+        )
+    }
+
+    /// Has the Dock mark open apps with its own dots or not, and leaves everything else.
+    public func setIndicators(_ shows: Bool, over known: [String]) async -> Outcome {
+        await write(over: known) { current in
+            var contents = current
+            contents.timing?.showsIndicators = shows
+            return contents
+        }
     }
 
     /// Once the Dock is arranged again.

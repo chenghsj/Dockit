@@ -3,75 +3,9 @@ import DockitCore
 
 // What goes into the Dock, and putting it there.
 extension DockModel {
-    private var sections: [DockSection] {
-        expandedCategories.enumerated().map { index, category in
-            let separator = separator(before: category.id, isFirst: index == 0)
-            let gap: DockSection.Gap = switch separator.kind {
-            case .none: .none
-            case .gap, .line: .blank(halves: separator.halves)
-            case .divider:
-                .divider(DockDivider(
-                    index: index, style: settings.dividerStyle, before: category, isAcross: (timing.side ?? .bottom) != .bottom,
-                    in: storage.dividerDirectory
-                ))
-            }
-            return DockSection(gap: gap, items: items(in: category.id).compactMap { item in
-                switch item {
-                case .tile(let tile): return .tile(tile)
-                case .group(let group):
-                    let tiles = tiles(in: group)
-                    guard !tiles.isEmpty else { return nil }
-                    return .group(DockGroup(name: group.name, color: category.color, background: group.background, tiles: tiles,
-                                            in: storage.folderDirectory))
-                }
-            })
-        }
-    }
-
-    /// The gap in front of the running apps, in halves of an item: see `SorterSettings.runningSeparator`.
-    var runningGapHalves: Int { settings.runningSeparator.halves }
-
-    /// The gap that is put after the last app for that. A Dock that shows suggested and recent apps has a line
-    /// of its own there, in a place about half an item wide. In one piece that line is the separator, and no
-    /// gap is added. In blocks the line's place is cut as well, see `DockGeometry.cut(atRecents:)`, so the gap
-    /// is that much narrower.
-    var trailingGapHalves: Int {
-        let running = settings.runningSeparator
-        guard dockShowsRecents else { return running.halves }
-        // A thin line there is the Dock's own in a Dock in blocks as well.
-        return settings.splitsDock && running.kind == .gap ? max(running.halves - 1, 0) : 0
-    }
-
     /// What there is to choose from for between two categories. A Dock in blocks has what cuts it first.
     var separatorKinds: [Separator.Kind] {
         settings.splitsDock ? [.gap, .line, .divider, .none] : [.line, .divider, .gap, .none]
-    }
-
-    /// A line to draw in the Dock, in front of the item with this URL.
-    /// Without one, it goes after the last app, in front of the running apps that have no place of their own.
-    struct Line {
-        let url: URL?
-        let category: DockCategory
-        let style: DividerStyle
-        /// Where it is in its gap, from 0 at the items in front of it to 1 at those after it.
-        var position = 0.5
-    }
-
-    var lines: [Line] {
-        guard dragOrigin == nil else { return drawnLines }
-        // For the Dock as it is: with the separators and the style it was last arranged with.
-        let shown = drawn
-        drawnLines = zip(expandedCategories, sections).enumerated().compactMap { index, pair in
-            let (category, section) = pair
-            let separator = Self.separator(before: category.id, isFirst: index == 0, in: shown)
-            guard separator.kind == .line, let url = section.items.first?.url else { return nil }
-            return Line(url: url, category: category, style: shown.dividerStyle, position: separator.position)
-        }
-        // Whether it is drawn is for `BlockLook` to tell: not where a gap sets those apps apart.
-        if shown.runningSeparator.kind != .none, !drawnLines.isEmpty || !expandedCategories.isEmpty {
-            drawnLines.append(Line(url: nil, category: .other, style: shown.dividerStyle))
-        }
-        return drawnLines
     }
 
     /// The categories that are in one block together when the Dock is in blocks. A new block begins wherever
@@ -86,84 +20,35 @@ extension DockModel {
     }
 
     /// What the Dock would be made of.
-    private var plan: DockPlan {
-        DockPlan(sections: sections, folders: collapsedCategories.map(folder), trailingGap: trailingGapHalves)
-    }
+    private var plan: DockPlan { arrangement.plan(on: applied.site(side: timing.side)) }
 
     private func folder(for category: DockCategory) -> DockFolder {
-        DockFolder(
-            category: category, tiles: looseTiles(in: category.id),
-            groups: groups(in: category.id).map { DockFolder.Group(name: $0.name, tiles: tiles(in: $0), background: $0.background) }
-                .filter { !$0.tiles.isEmpty },
-            in: storage.folderDirectory
-        )
+        arrangement.folder(for: category, in: storage.folderDirectory)
     }
 
-    /// To compare with what the Dock is made of now.
-    private var arrangedSignature: [String] { plan.signature }
-
-    /// What the Dock itself would have to be changed for.
-    var changesDock: Bool { arrangedSignature != dockSignature || timing != dockTiming }
-    /// What is drawn on top of the Dock and waits for "apply" all the same.
-    private var changesDrawn: Bool { settings.look != drawn.look }
-    var hasChanges: Bool { changesDock || changesDrawn }
+    /// What waits for "apply".
+    var changes: AppliedDock.Changes { applied.changes(to: arrangement, timing: timing) }
+    var hasChanges: Bool { !changes.isEmpty }
+    /// How many places in the Dock would look different.
+    var changeCount: Int { changes.count }
     var canApply: Bool { hasChanges && !isApplying && !tiles.isEmpty && dragOrigin == nil }
 
-    /// How many places in the Dock would look different: an app, group, gap or folder that is added,
-    /// taken out or moved counts once.
-    var changeCount: Int {
-        let (chosen, shown) = (settings.look, drawn.look)
-        var marks = chosen.indicator != shown.indicator
-        // With the Dock's own dots turned on or off for it, that is the one change.
-        if chosen.indicator.isOwn != shown.indicator.isOwn, timing.showsIndicators != dockTiming.showsIndicators { marks = false }
-        let separators = [chosen.spacer != shown.spacer || chosen.separators != shown.separators,
-                          chosen.blockSpacer != shown.blockSpacer || chosen.blockSeparators != shown.blockSeparators,
-                          chosen.separatesRunning != shown.separatesRunning]
-        let drawn = [
-            chosen.splitsDock != shown.splitsDock,
-            chosen.blockPadding != shown.blockPadding || chosen.blockCorner != shown.blockCorner,
-            chosen.dockColor != shown.dockColor || chosen.dockOpacity != shown.dockOpacity,
-            marks, chosen.dividerStyle != shown.dividerStyle,
-            // Separators that put other gaps in the Dock are counted with those.
-            separators.contains(true) && dockSignature == arrangedSignature,
-        ]
-        return Self.differences(dockSignature, arrangedSignature) + (timing != dockTiming ? 1 : 0) + drawn.filter { $0 }.count
-    }
-
-    /// The items that are not part of the longest run both lists have in common, in the longer list.
-    static func differences(_ old: [String], _ new: [String]) -> Int {
-        guard old != new else { return 0 }
-        var row = [Int](repeating: 0, count: new.count + 1)
-        for item in old {
-            var diagonal = 0
-            for (index, other) in new.enumerated() {
-                let above = row[index + 1]
-                row[index + 1] = item == other ? diagonal + 1 : max(above, row[index])
-                diagonal = above
-            }
-        }
-        return max(old.count, new.count) - (row.last ?? 0)
-    }
-
     /// Whether there is an arrangement to go back to. Before the first "apply" there is none.
-    var canDiscard: Bool { hasChanges && appliedSettings != nil && !isApplying && dragOrigin == nil }
+    var canDiscard: Bool { hasChanges && applied.isKnown && !isApplying && dragOrigin == nil }
 
     /// Goes back to the Dock as it is: its apps in their order, with the settings it was arranged with.
     func discardChanges() {
-        guard canDiscard, let applied = appliedSettings, let contents = try? preferences.read() else { return }
+        guard canDiscard else { return }
         endRenaming()
         recordUndo(localized("放棄變更"))
-        settings = applied.keepingPreferences(of: settings)
-        // As the Dock looks now.
-        settings.look = drawn.look
-        timing = dockTiming
-        tiles = contents.tiles(folders: storage.folderDirectory)
-        gatherGroups()
-        classify()
+        let leavesDockPlain = settings.leavesDockPlain
+        arrangement = applied.arrangement
+        arrangement.settings.leavesDockPlain = leavesDockPlain
+        timing = applied.timing
         rebuildPool()
         selection = []
-        save()
         status = nil
+        save()
     }
 
     func icon(for tile: DockTile) -> NSImage {
@@ -202,32 +87,35 @@ extension DockModel {
 
     /// Returns whether the Dock is now as arranged here.
     @discardableResult
-    func apply(backsUp: Bool = true) async -> Bool {
+    func apply() async -> Bool {
         guard canApply else { return false }
         // Only what is drawn on top of the Dock, which stays as it is.
-        guard changesDock else {
-            noteDrawnApplied()
+        guard changes.changesDock else {
+            applied.take(arrangement)
             revertible = nil
             save()
             status = .success(localized("已套用到 Dock。"))
             return true
         }
-        let plan = plan
+        guard await put(arrangement, timing: timing == applied.timing ? nil : timing, backsUp: true) else { return false }
+        revertible = backups.first
+        return true
+    }
+
+    /// Arranges the Dock like this, with all that it takes.
+    private func put(_ arrangement: Arrangement, timing: DockTiming?, backsUp: Bool) async -> Bool {
+        let plan = arrangement.plan(on: applied.site(side: (timing ?? applied.timing).side))
         do {
             for helper in plan.helpers { try create(helper) }
         } catch {
             status = .failure(String(localized: "無法建立分隔線或資料夾，Dock 沒有變更：\(error.localizedDescription)", bundle: .shown))
             return false
         }
-        let timing = timing == dockTiming ? nil : timing
-        let outcome = await write(message: localized("已套用到 Dock。")) {
-            await writer.apply(plan, timing: timing, over: dockSignature, settings: appliedSettings, backsUp: backsUp)
+        return await write(arrangement.settings, message: localized("已套用到 Dock。")) {
+            await writer.apply(
+                plan, timing: timing, over: foundDock, settings: applied.isKnown ? applied.settings : nil, backsUp: backsUp
+            )
         }
-        guard outcome == .success else { return false }
-        if backsUp { revertible = backups.first }
-        noteDrawnApplied()
-        noteChanges()
-        return true
     }
 
     private func create(_ helper: DockPlan.Helper) throws {
@@ -258,36 +146,59 @@ extension DockModel {
         guard settings.leavesDockPlain || always, !isApplying else { return }
         reload()
         isApplying = true
-        let outcome = await writer.makePlain(over: dockSignature)
+        let outcome = await writer.makePlain(over: foundDock)
         isApplying = false
         guard let outcome else { return }
+        // What waits here is for the Dock that will be arranged again, and has to outlast quitting.
+        if outcome == .success { isPlainForNow = true }
         revertible = nil
         show(outcome, message: "")
     }
 
-    /// Puts back what `makeDockPlain` took out: the same Dock, or the arrangement with whatever the Dock got since.
-    /// What it could not put back is tried again at the next start.
+    /// Puts back what `makeDockPlain` took out: the same Dock, or what was last applied with whatever the Dock got
+    /// since. What was chosen and not applied still waits. What cannot be put back is tried again at the next start.
     func arrangeDockAgain() async {
-        guard let before = writer.beforePlain else { return }
+        guard writer.beforePlain != nil else { return }
         var isDone = false
         // The Dock may be starting, as at login.
         for attempt in 0..<2 where !isDone {
             if attempt > 0 { await wait(.seconds(3)) }
             reload()
+            // Nothing is left to do when something else was applied or put back meanwhile.
+            guard let before = writer.beforePlain else { return }
             guard let current = try? preferences.read() else { continue }
             let root = storage.folderDirectory
             if current.hasHelpers(folders: root) {
                 isDone = true
             } else if current.signature(folders: root) == before.plain {
                 isDone = await write(message: localized("已套用到 Dock。")) {
-                    await writer.arrangeAgain(before, over: dockSignature)
-                } == .success
+                    await writer.arrangeAgain(before, over: before.plain)
+                }
             } else {
+                let arranged = applied.arrangement
                 // Nothing to arrange is as good as done.
-                isDone = canApply ? await apply(backsUp: false) : true
+                let isArranged = arranged.plan(on: applied.site(side: applied.timing.side)).signature == applied.signature
+                isDone = if arranged.tiles.isEmpty || isArranged { true } else {
+                    await put(arranged, timing: nil, backsUp: false)
+                }
             }
         }
-        if isDone { writer.forgetPlain() }
+        // Arranged or not, from here on the Dock is what it is.
+        isPlainForNow = false
+        if isDone {
+            writer.forgetPlain()
+            noteChanges()
+        } else {
+            reload(.written(nil))
+        }
+    }
+
+    /// Has the Dock mark open apps again, where this app marks them and had its dots turned off.
+    /// For when the app is taken off the Mac. Whatever waits is left alone.
+    func returnMarks() async {
+        guard applied.settings.indicator.isOwn, !isApplying else { return }
+        reload()
+        await write(message: "") { await writer.setIndicators(true, over: foundDock) }
     }
 
     func restore(_ backup: DockBackup) async {
@@ -295,51 +206,59 @@ extension DockModel {
         do {
             let contents = try storage.load(backup)
             let before = snapshot
-            // Like pending moves, a pending change to the timing gives way to the backup.
-            timing = dockTiming
-            let outcome = await write(message: localized("已還原 Dock。")) {
+            // What is a preference and no part of that arrangement stays as it is in the Dock, and here as chosen.
+            let kept = contents.settings
+            let outcome = await write(kept?.keepingPreferences(of: applied.settings), message: localized("已還原 Dock。")) {
                 await writer.restore(
-                    apps: contents.apps, others: contents.others, timing: contents.timing, over: dockSignature,
-                    settings: appliedSettings
+                    apps: contents.apps, others: contents.others, timing: contents.timing, over: foundDock,
+                    settings: applied.isKnown ? applied.settings : nil
                 )
             }
-            guard outcome == .success else { return }
-            if let kept = contents.settings {
+            guard outcome else { return }
+            // Like pending moves, a pending change to the timing gives way to the backup.
+            timing = applied.timing
+            if let kept {
                 // The arrangement that went with that Dock, so that nothing here waits to be applied again.
-                settings = kept.keepingPreferences(of: settings)
-                gatherGroups()
-                classify()
-                // In blocks or in one piece, as that Dock was.
-                noteDrawnApplied()
+                arrangement = Arrangement(tiles: applied.arrangement.tiles, settings: kept.keepingPreferences(of: settings))
                 save()
             } else if hasChanges {
                 // An earlier backup, without the arrangement that went with it. The Dock is now one that no settings
                 // here describe, so giving up changes would lead nowhere.
-                forgetApplied()
+                applied.forget()
+                noteChanges()
             }
             // Undoing brings back the arrangement from before, to apply once more if wanted.
             recordUndo(localized("還原 Dock"), from: before)
-            if hasChanges { status = .success(localized("已還原 Dock。你的排列還留在這裡，尚未套用。")) }
+            if kept == nil, hasChanges { status = .success(localized("已還原 Dock。你的排列還留在這裡，尚未套用。")) }
         } catch {
             status = .failure(String(localized: "無法讀取備份：\(error.localizedDescription)", bundle: .shown))
         }
     }
 
-    /// Nothing else here reads or changes the Dock while `carryOut` writes to it.
-    private func write(message: String, _ carryOut: () async -> DockWriter.Outcome) async -> DockWriter.Outcome {
+    /// Nothing else here reads or changes the Dock while `carryOut` writes to it. Tells how that went, and
+    /// returns whether it did. `settings` are those that the Dock is then arranged with, unless they stay the same.
+    @discardableResult
+    private func write(
+        _ settings: SorterSettings? = nil, message: String, _ carryOut: () async -> DockWriter.Outcome
+    ) async -> Bool {
         isApplying = true
         status = nil
         revertible = nil
         let outcome = await carryOut()
         isApplying = false
-        show(outcome, message: message)
-        return outcome
+        if outcome == .success {
+            // Whatever it was before, there is nothing to put back into it any more.
+            writer.forgetPlain()
+            isPlainForNow = false
+        }
+        show(outcome, settings, message: message)
+        return outcome == .success
     }
 
     /// Loads the Dock as it is after a write, and tells how that went.
-    private func show(_ outcome: DockWriter.Outcome, message: String) {
+    private func show(_ outcome: DockWriter.Outcome, _ settings: SorterSettings? = nil, message: String) {
         loadBackups()
-        reload(isOwnChange: true)
+        reload(.written(outcome == .success ? settings : nil))
         status = switch outcome {
         case .success: .success(message)
         case .failure(let error): .failure(error.localizedDescription)

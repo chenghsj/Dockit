@@ -6,7 +6,7 @@ import SwiftUI
 /// is in blocks. The preview above the settings shows each change right away.
 struct SeparatorSettings: View {
     let model: DockModel
-    @State private var maySplit = DockCover.isAllowed
+    private var maySplit: Bool { Permissions.shared.mayRecordScreen }
     /// Whether the Dock's places are not to be had, so that neither lines nor blocks can be drawn.
     @State private var lacksPlaces = DockWatcher.lacksPermission
 
@@ -16,7 +16,7 @@ struct SeparatorSettings: View {
     /// Thin lines are not drawn in a Dock in blocks, so there is nothing to choose for them.
     private var showsLines: Bool {
         // In a Dock in blocks the gap in front of the running apps is where it is cut, and has no line.
-        usesWideLines || BlockLook(model.settings, isAllowed: maySplit).drawsRunningLine
+        usesWideLines || BlockLook(model.settings.look, isAllowed: maySplit).drawsRunningLine
             || model.settings.currentSpacer.kind == .line || separated.contains { model.separator(before: $0.id).kind == .line }
     }
     private var usesWideLines: Bool {
@@ -33,7 +33,7 @@ struct SeparatorSettings: View {
                             note(localized("Dock 在螢幕側邊、會放大或顯示最近使用的 app 時，各個項目在哪裡只有 Dock 自己知道，要系統允許才問得到。按「允許…」會打開系統設定的「覆蓋系統與 App 防護」，在那裡按「加入」並選這個 app。"))
                         }
                         Spacer()
-                        Button("允許…") { DockWatcher.askForPermission() }.controlSize(.small)
+                        Button("允許…") { Permissions.shared.ask(for: .readingDock) }.controlSize(.small)
                     }
                 }
             }
@@ -47,7 +47,7 @@ struct SeparatorSettings: View {
                     HStack(alignment: .firstTextBaseline) {
                         note(localized("需要系統允許。按「允許…」會打開系統設定的「螢幕與系統錄音」，在那裡打開這個 app，再重新打開它。"))
                         Spacer()
-                        Button("允許…") { DockCover.ask() }.controlSize(.small)
+                        Button("允許…") { Permissions.shared.ask(for: .recordingScreen) }.controlSize(.small)
                     }
                 }
             } footer: {
@@ -98,16 +98,13 @@ struct SeparatorSettings: View {
             if model.settings.splitsDock { blocks }
         }
         .settingsPage()
-        .onAppear {
-            maySplit = DockCover.isAllowed
-            lacksPlaces = DockWatcher.lacksPermission
-        }
         // The permission counts as soon as it is given, in the system's settings and so while this page is open.
-        .task(id: lacksPlaces) {
-            while lacksPlaces, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+        // It is no longer needed once the Dock is made a plain one there, either.
+        .task {
+            repeat {
                 lacksPlaces = DockWatcher.lacksPermission
-            }
+                try? await Task.sleep(for: .seconds(1))
+            } while lacksPlaces && !Task.isCancelled
         }
     }
 
@@ -162,8 +159,8 @@ struct SeparatorSettings: View {
         Section {
             LabeledContent {
                 slider(
-                    localized("區塊留白"), Binding { model.settings.blockPadding } set: { model.setBlockPadding($0) },
-                    in: SorterSettings.blockPaddings, from: localized("窄"), to: localized("寬")
+                    localized("區塊留白"), Binding { model.settings.blockPadding } set: { model.setBlockPadding($0, recordsUndo: false) },
+                    in: DockLook.blockPaddings, from: localized("窄"), to: localized("寬")
                 )
             } label: {
                 Text("區塊留白")
@@ -171,8 +168,8 @@ struct SeparatorSettings: View {
             }
             LabeledContent {
                 slider(
-                    localized("圓角"), Binding { model.settings.blockCorner } set: { model.setBlockCorner($0) },
-                    in: SorterSettings.blockCorners, from: localized("無"), to: localized("最圓")
+                    localized("圓角"), Binding { model.settings.blockCorner } set: { model.setBlockCorner($0, recordsUndo: false) },
+                    in: DockLook.blockCorners, from: localized("無"), to: localized("最圓")
                 )
             } label: {
                 Text("圓角")
@@ -200,6 +197,8 @@ struct SeparatorSettings: View {
             Text(least).font(.caption).foregroundStyle(.secondary)
         } maximumValueLabel: {
             Text(most).font(.caption).foregroundStyle(.secondary)
+        } onEditingChanged: { isEditing in
+            if isEditing { model.recordUndo(name) }
         }
         .labelsHidden()
         .frame(width: settingsControlWidth)

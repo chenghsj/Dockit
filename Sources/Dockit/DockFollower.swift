@@ -108,11 +108,8 @@ final class DockFollower: @unchecked Sendable {
     private func put(_ away: CGFloat, only: CALayer? = nil) {
         var hasMoved = false
         for rider in riders where only == nil || rider.layer === only {
-            let place = switch rider.side {
-            case .bottom: CGPoint(x: rider.home.x, y: rider.home.y - away)
-            case .left: CGPoint(x: rider.home.x - away, y: rider.home.y)
-            case .right: CGPoint(x: rider.home.x + away, y: rider.home.y)
-            }
+            let outwards = rider.side.outwards
+            let place = CGPoint(x: rider.home.x + outwards.dx * away, y: rider.home.y + outwards.dy * away)
             guard rider.layer.position != place else { continue }
             if !hasMoved { CATransaction.begin() }
             hasMoved = true

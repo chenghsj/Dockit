@@ -8,8 +8,11 @@ extension DockGeometry {
     /// The bar is this far from the screen's edge.
     static let barMargin: CGFloat = 5
 
+    /// The side of the screen the Dock is on.
+    var side: DockEdge.Side { axes.side }
+
     /// The bar's thickness, across the Dock.
-    var thickness: CGFloat { side == .bottom ? bar.height : bar.width }
+    var thickness: CGFloat { axes.atDock(bar).depth }
 
     /// How far the bar reaches in from the screen's edge, which is how far it has to slide to be gone.
     var reach: CGFloat { thickness + Self.barMargin }
@@ -20,11 +23,19 @@ extension DockGeometry {
     /// Where `rect` is with `away` of the Dock beyond the screen's edge: towards the edge that the Dock comes from.
     func slid(_ rect: CGRect, away: Double) -> CGRect {
         let distance = distance(away: away)
-        return switch side {
-        case .bottom: rect.offsetBy(dx: 0, dy: -distance)
-        case .left: rect.offsetBy(dx: -distance, dy: 0)
-        case .right: rect.offsetBy(dx: distance, dy: 0)
-        }
+        return rect.offsetBy(dx: side.outwards.dx * distance, dy: side.outwards.dy * distance)
+    }
+
+    /// `rect` and all between it and the screen's edge, which is where what is at the Dock goes out of sight with it.
+    func reachingEdge(_ rect: CGRect) -> CGRect {
+        let place = axes.atDock(rect)
+        return axes.onScreen(DockRect(start: place.start, length: place.length, near: 0, depth: place.far))
+    }
+
+    /// A place at the screen's edge beside the bar's first item and not on it.
+    var restingPlace: CGPoint {
+        let bar = axes.atDock(bar)
+        return axes.point(along: axes.runsDown ? bar.end - 1.5 : bar.start + 2, inwards: 1)
     }
 }
 

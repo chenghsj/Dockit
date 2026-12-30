@@ -30,7 +30,7 @@ extension DockHover {
         // Without a place for each group there is nothing to go by, as with a Dock that magnifies
         // while the permission is missing.
         // A Dock that magnifies takes the place it is told for the pointer, and would grow at its end instead.
-        guard mayKeepDock, !watcher.isMagnified, !groups.isEmpty, let dock = Self.dock, let place = watcher.restingPlace,
+        guard Permissions.shared.mayTellDock, !watcher.isMagnified, !groups.isEmpty, let dock = Self.dock, let place = watcher.restingPlace,
               shield.isReady(for: dock) else {
             shield.uncover()
             return false
@@ -46,19 +46,15 @@ extension DockHover {
     /// While a group is open, a Dock that hides itself does not hear that the pointer has left it.
     /// Told so, it would start to slide away before it could be told otherwise.
     private func holdPointer() {
-        guard keepsDock, mayKeepDock, watcher.isHiding, isOpen, let dock = Self.dock, let place = watcher.restingPlace,
-              let bar = watcher.geometry?.bar, let screen = NSScreen.screens.first?.frame else {
+        guard keepsDock, Permissions.shared.mayTellDock, watcher.isHiding, isOpen, let dock = Self.dock,
+              let place = watcher.restingPlace,
+              let geometry = watcher.geometry else {
             shield.letGo()
             watcher.isHeld = false
             return
         }
         // The bar itself, out to the screen's edge. The Dock counts the pointer as gone right beside it.
-        let inside = switch watcher.edge.side {
-        case .bottom: CGRect(x: bar.minX, y: screen.minY, width: bar.width, height: bar.maxY - screen.minY)
-        case .left: CGRect(x: screen.minX, y: bar.minY, width: bar.maxX - screen.minX, height: bar.height)
-        case .right: CGRect(x: bar.minX, y: bar.minY, width: screen.maxX - bar.minX, height: bar.height)
-        }
-        shield.hold(in: inside, restingAt: place, dock: dock)
+        shield.hold(in: geometry.reachingEdge(geometry.bar), restingAt: place, dock: dock)
         // From now, and not only once the pointer has left: the lines in the Dock would go for a moment.
         watcher.isHeld = true
     }
@@ -66,7 +62,7 @@ extension DockHover {
     /// The Dock is also told, again and again, that the pointer is still at its edge, until the popup closes.
     /// Only while the pointer is really away from the Dock.
     func holdDock() {
-        guard keepsDock, mayKeepDock, isOpen, watcher.isHiding, !watcher.isPointerNearDock,
+        guard keepsDock, Permissions.shared.mayTellDock, isOpen, watcher.isHiding, !watcher.isPointerNearDock,
               let dock = Self.dock, let place = watcher.restingPlace else { return }
         isHoldingDock = true
         Self.tellDock(dock, thePointerIsAt: place)

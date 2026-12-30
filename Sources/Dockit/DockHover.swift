@@ -42,36 +42,6 @@ final class DockHover {
         if !keepsDock { keepsDock = true }
     }
 
-    /// Telling the Dock where the pointer is needs the user's permission, under Accessibility.
-    private(set) var mayKeepDock = CGPreflightPostEventAccess()
-
-    /// Shows the system's request. The answer only counts after the app has been opened again.
-    func askToKeepDock() {
-        // Puts the app in the list. The system's own request often does not show, so the list is opened as well.
-        let prompt = "AXTrustedCheckOptionPrompt" as CFString
-        mayKeepDock = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary) || CGRequestPostEventAccess()
-        if !mayKeepDock { Self.openAccessibilitySettings() }
-    }
-
-    /// The list under Accessibility, where the app is put by hand when the system's own request does not show.
-    static func openAccessibilitySettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else { return }
-        // Brought to the front, or it opens unseen on another desktop.
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        NSWorkspace.shared.open(url, configuration: configuration) { settings, _ in
-            guard let settings else { return }
-            Task { @MainActor in
-                NSApp.yieldActivation(to: settings)
-                settings.activate(from: .current, options: [.activateAllWindows])
-            }
-        }
-    }
-
-    func checkPermission() {
-        mayKeepDock = CGPreflightPostEventAccess()
-    }
-
     // Not private: `DockHover+Dock.swift` has the part that tells the Dock about the pointer.
     @ObservationIgnored var isHoldingDock = false
     /// The groups whose own apps show their popups now, by bundle identifier. From one group to the next
@@ -124,15 +94,13 @@ final class DockHover {
             }
         })
         // The system asks once by itself. Its list in System Settings is only opened by the button.
-        if keepsDock, !mayKeepDock {
-            let prompt = "AXTrustedCheckOptionPrompt" as CFString
-            mayKeepDock = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary) || CGRequestPostEventAccess()
-        }
+        Permissions.shared.look(at: .tellingDock)
+        if keepsDock, !Permissions.shared.mayTellDock { Permissions.shared.request(.tellingDock) }
         DockWatcher.afterLaunch { [weak self] in self?.update() }
     }
 
     /// The pointer is also watched with hover turned off, to keep the names of groups away.
-    private var watchesPointer: Bool { isEnabled || mayKeepDock }
+    private var watchesPointer: Bool { isEnabled || Permissions.shared.mayTellDock }
 
     private func update() {
         if watchesPointer, monitor == nil {
@@ -211,7 +179,7 @@ final class DockHover {
             let file = target.url.appending(path: "Contents/Resources/\(GroupContents.fileName)")
             guard let data = try? Data(contentsOf: file),
                   let contents = try? PropertyListDecoder().decode(GroupContents.self, from: data) else { break }
-            if keepsDock, !mayKeepDock { checkPermission() }
+            if keepsDock, !Permissions.shared.mayTellDock { Permissions.shared.look(at: .tellingDock) }
             // With its name kept away, the popup is right above the group. Otherwise it leaves room for the name.
             presenter.show(contents, anchor: target.frame, edge: watcher.edge, leavesNameRoom: !shield.isActive)
             Logger(subsystem: "local.docksorter.app", category: "hover").notice("shows \(contents.name, privacy: .public)")

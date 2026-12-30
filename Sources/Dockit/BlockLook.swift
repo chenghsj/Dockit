@@ -1,5 +1,5 @@
+import AppKit
 import DockitCore
-import Foundation
 
 /// Whether the Dock is in blocks, and what that takes: where it is cut, what becomes of its lines, and how
 /// its corners are made. Asked with the settings that were last applied for the Dock as it is, and with
@@ -19,13 +19,13 @@ struct BlockLook: Equatable {
     /// Whether the Dock was to be in blocks and may not be, for want of the permission.
     private let isHeldBack: Bool
 
-    init(_ settings: SorterSettings, isAllowed: Bool) {
-        isOn = settings.splitsDock && isAllowed
-        corner = settings.blockCorner
-        padding = settings.blockPadding
-        running = settings.runningSeparator.kind
-        cutsAtFolders = isOn && settings.cutsAtFolders
-        isHeldBack = settings.splitsDock && !isAllowed
+    init(_ look: DockLook, isAllowed: Bool) {
+        isOn = look.splitsDock && isAllowed
+        corner = look.blockCorner
+        padding = look.blockPadding
+        running = look.runningSeparator.kind
+        cutsAtFolders = isOn && look.cutsAtFolders
+        isHeldBack = look.splitsDock && !isAllowed
     }
 
     /// The gap in front of the running apps sets them apart, in a block of their own: it is one more
@@ -41,15 +41,15 @@ struct BlockLook: Equatable {
     /// Corners that are rounder than the Dock's own are made at its two ends as well, gaps or not.
     /// So are corners as round as its own while the edge is covered, or they alone would keep the line.
     var roundsEnds: Bool {
-        isOn && (corner > SorterSettings.dockCorner || trimsEdge && corner == SorterSettings.dockCorner)
+        isOn && (corner > DockLook.dockCorner || trimsEdge && corner == DockLook.dockCorner)
     }
     /// Corners that are less round than the Dock's own need more of its bar at the two ends.
-    var squaresEnds: Bool { isOn && corner < SorterSettings.dockCorner }
+    var squaresEnds: Bool { isOn && corner < DockLook.dockCorner }
 
     /// What the blocks come to on the Dock as it is.
     struct Drawn {
         /// With suggested and recent apps the Dock has a line of its own where those begin, which is cut too
-        /// when the apps without a place are set apart: see `DockModel.trailingGapHalves`.
+        /// when the apps without a place are set apart: see `Arrangement.trailingGapHalves`.
         let cutsRecents: Bool
         /// Whether the Dock is cut among its apps. In front of the folders and the Trash it always is: see
         /// `DockGeometry.spaces`.
@@ -57,7 +57,7 @@ struct BlockLook: Equatable {
         /// Whether anything of the Dock is covered.
         let covers: Bool
         /// The lines that are still drawn.
-        let lines: [DockModel.Line]
+        let lines: [DockLine]
         /// The items with a gap in front of them that is left whole.
         let whole: [URL]
     }
@@ -65,7 +65,7 @@ struct BlockLook: Equatable {
     /// Only a Dock with gaps can be in blocks. A gap with a thin line in it is left whole, within a block.
     /// A gap in front of the running apps sets them apart, and so has no line.
     /// `arrangement` is what the Dock is made of, as `DockLayout.signature` gives it.
-    func drawn(_ lines: [DockModel.Line], showsRecents: Bool, arrangement: [String]) -> Drawn {
+    func drawn(_ lines: [DockLine], showsRecents: Bool, arrangement: [String]) -> Drawn {
         let cutsRecents = cutsAtRunning && showsRecents
         let splits = isOn
             && (cutsRecents || arrangement.contains { $0.hasPrefix("spacer:") && $0.hasSuffix("spacer-tile") })
@@ -79,7 +79,10 @@ struct BlockLook: Equatable {
 
 extension DockModel {
     /// How the blocks will look, with what is chosen.
-    var blockLook: BlockLook { BlockLook(settings, isAllowed: DockCover.isAllowed) }
-    /// How the blocks look now. `settings` has what is chosen, and waits for "apply".
-    var drawnBlockLook: BlockLook { BlockLook(drawn, isAllowed: DockCover.isAllowed) }
+    var blockLook: BlockLook { BlockLook(settings.look, isAllowed: Permissions.shared.mayRecordScreen) }
+}
+
+extension DockLook {
+    /// The colour behind the Dock, with its opacity.
+    var tint: NSColor? { dockColor.flatMap { NSColor(hex: $0) }?.withAlphaComponent(dockOpacity) }
 }

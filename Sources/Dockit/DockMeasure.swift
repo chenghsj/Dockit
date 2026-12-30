@@ -53,7 +53,7 @@ struct DockMeasure: Equatable {
     }
 
     @MainActor private static func ask(side: DockEdge.Side, screen: CGRect, until deadline: TimeInterval, hasAnswered: inout Bool) -> DockMeasure? {
-        guard AXIsProcessTrusted(), let dock = DockWatcher.dockPID else { return nil }
+        guard Permissions.shared.mayReadDock, let dock = DockWatcher.dockPID else { return nil }
         let app = AXUIElementCreateApplication(dock)
         // Never waits long for it. This is on the main thread.
         AXUIElementSetMessagingTimeout(app, 0.25)
@@ -64,10 +64,6 @@ struct DockMeasure: Equatable {
         guard row.width > 0, row.height > 0 else {
             hasAnswered = true
             return nil
-        }
-        // The Dock counts from the top of the screen.
-        func span(_ frame: CGRect) -> (start: CGFloat, length: CGFloat) {
-            side == .bottom ? (frame.minX, frame.width) : (screen.maxY - frame.maxY, frame.height)
         }
         let names = [kAXPositionAttribute, kAXSizeAttribute, kAXSubroleAttribute, kAXURLAttribute]
         var isLate = false
@@ -88,14 +84,24 @@ struct DockMeasure: Equatable {
             default: .item((found[3] as? URL).map { URL(fileURLWithPath: DataFolder.inUse.updated($0.path)) })
             }
             items.append(child)
-            if case .item = kind { across.append(side == .bottom ? frame.height : frame.width) }
-            return Place(kind: kind, start: span(frame).start, length: span(frame).length)
+            let place = atDock(frame, side: side, screen: screen)
+            if case .item = kind { across.append(place.depth) }
+            return Place(kind: kind, start: place.start, length: place.length)
         }
         guard !isLate, !places.isEmpty else { return nil }
         hasAnswered = true
         asked = (places, items)
-        let thickness = thickness(row: side == .bottom ? row.height : row.width, items: across)
-        return DockMeasure(start: span(row).start, length: span(row).length, thickness: thickness, places: places)
+        let whole = atDock(row, side: side, screen: screen)
+        return DockMeasure(
+            start: whole.start, length: whole.length, thickness: thickness(row: whole.depth, items: across), places: places
+        )
+    }
+
+    /// Where a frame is that the Dock gives, which counts from the top of the screen. How far in that is counts
+    /// for nothing: see `thickness`.
+    static func atDock(_ frame: CGRect, side: DockEdge.Side, screen: CGRect) -> DockRect {
+        let frame = CGRect(x: frame.minX, y: screen.maxY - frame.maxY, width: frame.width, height: frame.height)
+        return DockAxes(side: side, screen: screen).atDock(frame)
     }
 
     /// Whether the item at `along`, in the coordinates of the places, is somewhere else than when the places
@@ -111,8 +117,8 @@ struct DockMeasure: Equatable {
             failedAt = now
             return false
         }
-        let (start, length) = side == .bottom ? (frame.minX, frame.width) : (screen.maxY - frame.maxY, frame.height)
-        return abs(start - asked.places[index].start) > 0.01 || abs(length - asked.places[index].length) > 0.01
+        let place = atDock(frame, side: side, screen: screen)
+        return abs(place.start - asked.places[index].start) > 0.01 || abs(place.length - asked.places[index].length) > 0.01
     }
 
     private static func value(_ element: AXUIElement, _ name: String) -> AnyObject? {
@@ -147,15 +153,11 @@ extension DockGeometry {
         folderShare: (URL) -> CGFloat? = { _ in nil }
     ) {
         let thickness = measure.thickness
-        // Along the Dock from `start`, and from the screen's edge to `depth` across it.
-        func rect(_ start: CGFloat, _ length: CGFloat, from margin: CGFloat, depth: CGFloat) -> CGRect {
-            switch side {
-            case .bottom: CGRect(x: start, y: screen.minY + margin, width: length, height: depth)
-            case .left: CGRect(x: screen.minX + margin, y: start, width: depth, height: length)
-            case .right: CGRect(x: screen.maxX - margin - depth, y: start, width: depth, height: length)
-            }
+        let axes = DockAxes(side: side, screen: screen)
+        func rect(_ start: CGFloat, _ length: CGFloat, from near: CGFloat, depth: CGFloat) -> CGRect {
+            axes.onScreen(DockRect(start: start, length: length, near: near, depth: depth))
         }
-        self.side = side
+        self.axes = axes
         bar = rect(measure.start, measure.length, from: Self.barMargin, depth: thickness)
         items = measure.places.compactMap { place in
             guard case .item(let url?) = place.kind else { return nil }
@@ -224,20 +226,16 @@ extension DockGeometry {
     /// the item's picture and the edge of the bar that is at the screen's edge, as the Dock's own dots are.
     /// On whole points, or a small mark would be a blur.
     func marks(for items: [Item], style: IndicatorStyle) -> [(url: URL, frame: CGRect)] {
+        let bar = axes.atDock(bar)
         return items.map { item in
-            let (start, length) = side == .bottom ? (item.frame.minX, item.frame.width) : (item.frame.minY, item.frame.height)
-            let along = (style.shape == .dot ? style.size : max(style.length * length, style.size)).rounded()
+            let place = axes.atDock(item.frame)
+            let along = (style.shape == .dot ? style.size : max(style.length * place.length, style.size)).rounded()
             let across = style.size.rounded()
-            let from = (start + (length - along) / 2).rounded()
+            let from = (place.start + (place.length - along) / 2).rounded()
             // No closer to the bar's edge than a point, however thick, and no further in than a dot of the
             // Dock's own would be.
-            let inset = min(max(4.5 - across / 2, 1), thickness - across).rounded()
-            let frame = switch side {
-            case .bottom: CGRect(x: from, y: bar.minY + inset, width: along, height: across)
-            case .left: CGRect(x: bar.minX + inset, y: from, width: across, height: along)
-            case .right: CGRect(x: bar.maxX - inset - across, y: from, width: across, height: along)
-            }
-            return (item.url, frame)
+            let inset = min(max(4.5 - across / 2, 1), bar.depth - across).rounded()
+            return (item.url, axes.onScreen(DockRect(start: from, length: along, near: bar.near + inset, depth: across)))
         }
     }
 
@@ -274,14 +272,18 @@ extension DockGeometry {
     /// from 0 at what is in front of the gap to 1 at the item, and no closer than `margin` to either.
     /// For the first app, which has the Finder before it: that is not among the items.
     func gap(before item: CGRect, at share: CGFloat = 0.5, margin: CGFloat = 0) -> CGFloat? {
-        space(before: item)
-            // A Dock at a side goes from the top down.
-            .map { side == .bottom ? Self.place(from: $0.minX, to: $0.maxX, share, margin) : Self.place(from: $0.maxY, to: $0.minY, share, margin) }
+        space(before: item).map { Self.place(from: ends(of: $0).first, to: ends(of: $0).last, share, margin) }
     }
 
     /// The gap that ends where an item begins.
     private func space(before item: CGRect) -> CGRect? {
-        spaces.first { side == .bottom ? abs($0.maxX - item.minX) < 2 : abs($0.minY - item.maxY) < 2 }
+        spaces.first { abs(ends(of: $0).last - ends(of: item).first) < 2 }
+    }
+
+    /// Where `rect` begins and ends along the Dock, in the order that the Dock's items are in.
+    private func ends(of rect: CGRect) -> (first: CGFloat, last: CGFloat) {
+        let place = axes.atDock(rect)
+        return axes.runsDown ? (place.end, place.start) : (place.start, place.end)
     }
 
     /// The same Dock, cut at its own line in front of the suggested and recent apps as well, for a Dock in
@@ -306,15 +308,15 @@ extension DockGeometry {
         var geometry = self
         func isIn(_ rect: CGRect, _ space: CGRect) -> Bool { space.insetBy(dx: -0.5, dy: -0.5).contains(rect) }
         if let place = foldersPlace, let index = spaces.firstIndex(where: { isIn(place, $0) }) {
-            let isWithGap = spaces[index].width + spaces[index].height > place.width + place.height + 1
+            let isWithGap = axes.atDock(spaces[index]).length > axes.atDock(place).length + 1
             if !cutsFolders, !(isWithGap && cutsRunning) {
                 geometry.spaces.remove(at: index)
                 geometry.ownLines.removeAll { isIn($0, place) }
             }
         }
         // With such an app open, the gap is in front of it, and `runningGap` its middle.
-        if !cutsRunning, let runningGap, let index = geometry.spaces.firstIndex(where: {
-            side == .bottom ? $0.minX < runningGap && runningGap < $0.maxX : $0.minY < runningGap && runningGap < $0.maxY
+        if !cutsRunning, let runningGap, let index = geometry.spaces.map(axes.atDock).firstIndex(where: {
+            $0.start < runningGap && runningGap < $0.end
         }) {
             geometry.spaces.remove(at: index)
         }
@@ -335,8 +337,8 @@ extension DockGeometry {
     /// The same in the room between two neighbours along the Dock.
     /// Nil when they touch, as the gap is not in the Dock yet.
     func gap(between before: CGRect, and after: CGRect, at share: CGFloat = 0.5, margin: CGFloat = 0) -> CGFloat? {
-        let (from, to) = side == .bottom ? (before.maxX, after.minX) : (before.minY, after.maxY)
-        return abs(to - from) > 8 && (side == .bottom) == (to > from) ? Self.place(from: from, to: to, share, margin) : nil
+        let (from, to) = (ends(of: before).last, ends(of: after).first)
+        return (axes.runsDown ? from - to : to - from) > 8 ? Self.place(from: from, to: to, share, margin) : nil
     }
 
     /// `share` of the way from one place to another, which may be the lesser of the two.

@@ -231,7 +231,7 @@ private var downloads: [String: Any] {
         settings.separators = ["ai": .none]
         settings.splitsDock = true
         settings.blockSpacer = .large
-        settings.blockSeparators = ["ai": .divider, SorterSettings.afterFinder: .small]
+        settings.blockSeparators = ["ai": .divider, DockLook.afterFinder: .small]
         settings.blockPadding = 0.3
         settings.blockCorner = 0.45
         try storage.save(settings)
@@ -255,7 +255,7 @@ private var downloads: [String: Any] {
         settings.spacer = Separator(.line, halves: 3, position: 0.25)
         settings.separators = ["ai": Separator(.gap, halves: 5), "browser": .divider]
         settings.blockSpacer = Separator(.gap, halves: 4)
-        settings.blockSeparators = [SorterSettings.afterFinder: Separator(.gap, halves: 2)]
+        settings.blockSeparators = [DockLook.afterFinder: Separator(.gap, halves: 2)]
         let data = try JSONEncoder().encode(settings)
         #expect(try JSONDecoder().decode(SorterSettings.self, from: data) == settings)
 
@@ -263,12 +263,12 @@ private var downloads: [String: Any] {
         let written = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(written["spacer"] as? String == "line" && written["blockSpacer"] as? String == "large")
         #expect(written["separators"] as? [String: String] == ["ai": "large", "browser": "divider"])
-        #expect(written["blockSeparators"] as? [String: String] == [SorterSettings.afterFinder: "regular"])
+        #expect(written["blockSeparators"] as? [String: String] == [DockLook.afterFinder: "regular"])
         // What an earlier version then saves has only those words, and is read as it says.
         let earlier = written.filter { !$0.key.hasSuffix("Now") }
         let read = try JSONDecoder().decode(SorterSettings.self, from: JSONSerialization.data(withJSONObject: earlier))
         #expect(read.spacer == .line && read.separators == ["ai": .large, "browser": .divider])
-        #expect(read.blockSpacer == .large && read.blockSeparators == [SorterSettings.afterFinder: .regular])
+        #expect(read.blockSpacer == .large && read.blockSeparators == [DockLook.afterFinder: .regular])
         // A word that is none of the six is no setting.
         #expect(throws: (any Error).self) { try JSONDecoder().decode(SorterSettings.self, from: Data(#"{"spacer": "huge"}"#.utf8)) }
     }

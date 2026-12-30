@@ -31,6 +31,18 @@ public struct DockTiming: Codable, Equatable, Sendable {
         self.delay = delay
         self.duration = duration
     }
+
+    /// These choices for a Dock that was `old` when they were made and is `new` by now: what was chosen stays,
+    /// and everything else is as the Dock has it.
+    public func rebased(from old: DockTiming, onto new: DockTiming) -> DockTiming {
+        func one<Value: Equatable>(_ path: KeyPath<DockTiming, Value>) -> Value {
+            self[keyPath: path] == old[keyPath: path] ? new[keyPath: path] : self[keyPath: path]
+        }
+        return DockTiming(
+            hides: one(\.hides), delay: one(\.delay), duration: one(\.duration), showsIndicators: one(\.showsIndicators),
+            side: one(\.side)
+        )
+    }
 }
 
 /// How a Dock that hides itself slides in and out, as measured on the screen at 60 pictures a second,

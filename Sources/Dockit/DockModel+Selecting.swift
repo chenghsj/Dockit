@@ -95,13 +95,9 @@ extension DockModel {
             return
         }
         let count = moved.count
-        recordUndo(String(localized: "移動 \(count) 個 app", bundle: .shown))
-        for tile in moved {
-            if placement[tile.id] != categoryID { settings.assignments[tile.key] = categoryID }
-            place(tile, in: categoryID, group: groupID, before: nil)
+        change(String(localized: "移動 \(count) 個 app", bundle: .shown)) {
+            for tile in moved { $0.move(tile, to: categoryID, group: groupID) }
         }
-        save()
-        status = nil
     }
 
     func remove(tileIDs: [String]) {
@@ -112,36 +108,34 @@ extension DockModel {
             return
         }
         let count = removed.count
-        recordUndo(String(localized: "移除 \(count) 個 app", bundle: .shown))
-        for id in removed { previewRemoval(tileID: id) }
+        change(String(localized: "移除 \(count) 個 app", bundle: .shown)) {
+            for id in removed { $0.remove(id) }
+        }
         selection.subtract(removed)
-        save()
-        status = nil
     }
 
     /// Puts the apps in a new group, where the first of them is, and asks for its name.
     func group(tileIDs: [String]) {
         let members = tileIDs.compactMap { id in tiles.first { $0.id == id } }
         guard let first = members.first, let category = placement[first.id] else { return }
-        recordUndo(localized("建立子群組"))
-        let group = addGroup(members, to: category)
-        for tile in members { settings.assignments[tile.key] = category }
-        startRenaming(group)
-        save()
-        status = nil
+        endRenaming()
+        var group: AppGroup?
+        change(localized("建立子群組")) {
+            group = $0.addGroup(members, to: category)
+            for tile in members { $0.pin(tile) }
+        }
+        if let group { startRenaming(group) }
     }
 
     /// Takes apps out of their groups. They stay in the category, after its other apps.
     func ungroup(tileIDs: [String]) {
         let grouped = tileIDs.compactMap { id in tiles.first { $0.id == id } }.filter { group(of: $0) != nil }
         guard !grouped.isEmpty else { return }
-        recordUndo(localized("移出子群組"))
-        for tile in grouped {
-            guard let category = placement[tile.id] else { continue }
-            place(tile, in: category, group: nil, before: nil)
+        change(localized("移出子群組")) {
+            for tile in grouped {
+                if let category = $0.placement[tile.id] { $0.move(tile, to: category) }
+            }
         }
-        save()
-        status = nil
     }
 
     func isGrouped(_ ids: [String]) -> Bool {
@@ -153,38 +147,29 @@ extension DockModel {
     func shift(tileIDs: [String], by offset: Int) {
         let chosen = Set(tileIDs)
         let ordered = boardCategories.flatMap { tiles(in: $0.id) }.filter { chosen.contains($0.id) }
-        var isRecorded = false
-        for tile in offset < 0 ? ordered : ordered.reversed() {
-            guard let category = placement[tile.id] else { continue }
-            let group = group(of: tile)
-            let siblings = group.map { tiles(in: $0).map(\.id) } ?? items(in: category).map(\.id)
-            guard let index = siblings.firstIndex(of: tile.id), siblings.indices.contains(index + offset),
-                  !chosen.contains(siblings[index + offset]) else { continue }
-            if !isRecorded {
-                let count = ordered.count
-                recordUndo(count == 1 ? String(localized: "移動「\(tile.label)」", bundle: .shown) : String(localized: "移動 \(count) 個 app", bundle: .shown))
-                isRecorded = true
+        let count = ordered.count
+        let name = count == 1 ? String(localized: "移動「\(ordered[0].label)」", bundle: .shown)
+            : String(localized: "移動 \(count) 個 app", bundle: .shown)
+        change(name) { arrangement in
+            for tile in offset < 0 ? ordered : ordered.reversed() {
+                guard let category = arrangement.placement[tile.id] else { continue }
+                let group = arrangement.group(of: tile)
+                let siblings = group.map { arrangement.tiles(in: $0).map(\.id) } ?? arrangement.items(in: category).map(\.id)
+                guard let index = siblings.firstIndex(of: tile.id), siblings.indices.contains(index + offset),
+                      !chosen.contains(siblings[index + offset]) else { continue }
+                let following = offset < 0 ? index - 1 : index + 2
+                let next = siblings.indices.contains(following) ? siblings[following] : nil
+                arrangement.move(tile, to: category, group: group?.id, before: group == nil ? arrangement.firstTile(of: next) : next)
             }
-            let following = offset < 0 ? index - 1 : index + 2
-            let next = siblings.indices.contains(following) ? siblings[following] : nil
-            place(tile, in: category, group: group?.id, before: group == nil ? firstTile(of: next) : next)
         }
-        guard isRecorded else { return }
-        save()
-        status = nil
     }
 
     /// A new category with these apps in it.
     func addCategory(_ category: DockCategory, with tileIDs: [String]) {
         let moved = tileIDs.compactMap(tile)
-        recordUndo(localized("新增類別"))
-        let end = categories.firstIndex { $0.id == DockCategory.other.id } ?? categories.endIndex
-        settings.categories.insert(category, at: end)
-        for tile in moved {
-            settings.assignments[tile.key] = category.id
-            place(tile, in: category.id, group: nil, before: nil)
+        change(localized("新增類別")) {
+            $0.save(category)
+            for tile in moved { $0.move(tile, to: category.id) }
         }
-        save()
-        status = nil
     }
 }

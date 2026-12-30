@@ -128,11 +128,11 @@ struct GroupSettings: View {
                         .frame(width: settingsControlWidth)
                     }
                     Toggle("清單開著時 Dock 不收起", isOn: Binding { hover.keepsDock } set: { hover.keepsDock = $0 })
-                    if hover.keepsDock, !hover.mayKeepDock {
+                    if hover.keepsDock, !Permissions.shared.mayTellDock {
                         HStack(alignment: .firstTextBaseline) {
                             note(localized("需要系統允許。按「允許…」會打開系統設定的「覆蓋系統與 App 防護」，在那裡按「加入」並選這個 app，再重新打開它。"))
                             Spacer()
-                            Button("允許…") { hover.askToKeepDock() }.controlSize(.small)
+                            Button("允許…") { Permissions.shared.ask(for: .tellingDock) }.controlSize(.small)
                         }
                         Text(Bundle.main.bundlePath).font(.caption2).foregroundStyle(.tertiary).textSelection(.enabled)
                             .lineLimit(2).truncationMode(.middle)
@@ -148,7 +148,7 @@ struct GroupSettings: View {
             }
         }
         .settingsPage()
-        .onAppear { hover.checkPermission() }
+        .task { await Permissions.shared.watch(.tellingDock) }
     }
 }
 

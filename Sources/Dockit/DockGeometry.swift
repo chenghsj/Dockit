@@ -14,8 +14,9 @@ struct DockGeometry: Equatable {
     /// The visible bar, in the coordinates of `NSScreen`.
     let bar: CGRect
     let items: [Item]
-    /// The side of the screen the Dock is on. Places along it are from the left, or from the bottom at a side.
-    let side: DockEdge.Side
+    /// Between places on the screen, which all of these are, and places at this Dock. Those are what everything
+    /// about it is worked out in: along the Dock, and in from the screen's edge.
+    let axes: DockAxes
     /// The middle of a gap after the last app, when running apps without a place of their own follow it.
     /// A wide gap is several side by side, and counts as one.
     let runningGap: CGFloat?
@@ -91,7 +92,7 @@ struct DockGeometry: Equatable {
         self.spaces = Self.joined(spaces + [line])
         foldersPlace = line
         endRoom = padding
-        side = .bottom
+        axes = DockAxes(side: .bottom, screen: screen)
         let last = entries.reversed().prefix { $0.isGap }.map(width).reduce(0, +)
         runningGap = last > 0 && extras > 0 ? x - last / 2 : nil
     }

@@ -29,12 +29,7 @@ enum Uninstaller {
         guard isOffered, let leftovers else { return }
         // The Dock first, while the small apps in it are still there to be told from the others.
         if otherCopy == nil {
-            // Open apps are marked by the Dock again, where this app marked them and had its dots turned off.
-            if model.appliedIndicators {
-                model.discardChanges()
-                model.setMarks(.system)
-                await model.apply(backsUp: false)
-            }
+            await model.returnMarks()
             await model.makeDockPlain(always: true)
         }
         try? await SMAppService.mainApp.unregister()
