@@ -183,6 +183,28 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(again.applied.settings.spacer == .small)
     }
 
+    @Test func whatWaitsIsNotTakenForAppliedNextToAPlainDock() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        model.setSpacer(.none)
+        model.group(tileIDs: ["com.apple.TV"])
+        model.endRenaming()
+        await model.apply()
+        // Without the group, what waits is what the plain Dock has.
+        model.dissolve(try #require(model.settings.groups.first))
+        await model.makeDockPlain()
+        let plain = try fixture.preferences.read()
+        try fixture.preferences.write(DockContents(apps: plain.apps + [Fixture.tile("com.apple.Music", "Music")], others: plain.others))
+        let again = start(fixture)
+        #expect(again.applied.settings.groups.count == 1)
+        await again.arrangeDockAgain()
+        #expect(try fixture.dock.contains { $0.hasPrefix("group:") })
+        #expect(again.settings.groups.isEmpty && again.hasChanges && again.applied.settings.groups.count == 1)
+        again.discardChanges()
+        #expect(!again.hasChanges && !start(fixture).hasChanges)
+    }
+
     @Test func aFolderPinnedWhileTheDockWasPlainStays() async throws {
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }

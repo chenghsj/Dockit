@@ -98,9 +98,10 @@ public struct AppliedDock {
         return max(old.count, new.count) - (row.last ?? 0)
     }
 
-    /// Keeps what has to outlast quitting. An arrangement that comes to the Dock as it is counts as applied.
-    public mutating func note(_ chosen: Arrangement, timing chosenTiming: DockTiming) {
-        guard changes(to: chosen, timing: chosenTiming).isEmpty else {
+    /// Keeps what has to outlast quitting. An arrangement that comes to the Dock as it is counts as applied, but not
+    /// next to a Dock that `isPlain` for now and is still to be arranged again: that has less in it than was applied.
+    public mutating func note(_ chosen: Arrangement, timing chosenTiming: DockTiming, isPlain: Bool = false) {
+        guard !isPlain, changes(to: chosen, timing: chosenTiming).isEmpty else {
             storage.savePending(Storage.Pending(apps: chosen.tiles.map(\.raw), dock: signature, timing: (chosenTiming, timing)))
             return
         }

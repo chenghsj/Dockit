@@ -183,10 +183,14 @@ extension DockModel {
                 }
             }
         }
-        if isDone { writer.forgetPlain() }
         // Arranged or not, from here on the Dock is what it is.
         isPlainForNow = false
-        if !isDone { reload(.written(nil)) }
+        if isDone {
+            writer.forgetPlain()
+            noteChanges()
+        } else {
+            reload(.written(nil))
+        }
     }
 
     /// Has the Dock mark open apps again, where this app marks them and had its dots turned off.
@@ -225,7 +229,7 @@ extension DockModel {
             }
             // Undoing brings back the arrangement from before, to apply once more if wanted.
             recordUndo(localized("還原 Dock"), from: before)
-            if hasChanges { status = .success(localized("已還原 Dock。你的排列還留在這裡，尚未套用。")) }
+            if kept == nil, hasChanges { status = .success(localized("已還原 Dock。你的排列還留在這裡，尚未套用。")) }
         } catch {
             status = .failure(String(localized: "無法讀取備份：\(error.localizedDescription)", bundle: .shown))
         }
@@ -242,6 +246,11 @@ extension DockModel {
         revertible = nil
         let outcome = await carryOut()
         isApplying = false
+        if outcome == .success {
+            // Whatever it was before, there is nothing to put back into it any more.
+            writer.forgetPlain()
+            isPlainForNow = false
+        }
         show(outcome, settings, message: message)
         return outcome == .success
     }

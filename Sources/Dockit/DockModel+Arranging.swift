@@ -79,11 +79,12 @@ extension DockModel {
     func setDockTint(_ color: NSColor?) {
         let color = color?.usingColorSpace(.sRGB)
         let now = ProcessInfo.processInfo.systemUptime
-        changeLook(localized("Dock 底色"), recordsUndo: now - tintedAt > 1) {
+        let before = arrangement
+        changeLook(localized("Dock 底色"), recordsUndo: color == nil || now - tintedAt > 1) {
             $0.dockColor = color?.hex
             if let color { $0.dockOpacity = min(max(color.alphaComponent, 0), 1) }
         }
-        tintedAt = now
+        if color != nil, arrangement != before { tintedAt = now }
     }
 
     func setSplitsDock(_ splits: Bool) {

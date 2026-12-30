@@ -356,6 +356,6 @@ final class DockModel {
     /// Keeps what has to outlast quitting.
     func noteChanges() {
         guard dragOrigin == nil, !isApplying else { return }
-        applied.note(arrangement, timing: timing)
+        applied.note(arrangement, timing: timing, isPlain: writer.hasPlainRecord)
     }
 }
