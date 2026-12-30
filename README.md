@@ -18,7 +18,7 @@ It arranges the Dock that comes with macOS and does not replace it.
 ## What it does
 
 - **Categories**: apps are sorted when you first open it. Drag apps and categories around, look at the preview, then press **Apply**.
-- **Separators**: a thin line, a wide line or a gap in three widths, for the whole Dock or one place at a time.
+- **Separators**: a thin line, a wide line or a gap as wide as you like, for the whole Dock or one place at a time.
 - **Blocks**: the Dock breaks at its gaps, so each category is a block of its own.
 - **Groups**: several apps in one place of the Dock, which pop up under the pointer.
 - **Folders**: a whole category as one folder at the right of the Dock.

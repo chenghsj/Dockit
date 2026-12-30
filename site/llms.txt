@@ -12,7 +12,7 @@
 ## What it does
 
 - Categories: Dockit sorts the apps in the Dock into categories the first time it opens. Apps and whole categories can be dragged to change the order.
-- Separators: a thin line, a wide line, or a gap in one of three widths between categories, for the whole Dock or for one place at a time.
+- Separators: a thin line, a wide line, or a gap of adjustable width between categories, for the whole Dock or for one place at a time.
 - Blocks: the Dock is split at its gaps, so each category sits in a block of its own.
 - Groups: several apps share one place in the Dock and pop up under the pointer.
 - Folders: a whole category can be kept in one folder on the right side of the Dock.
