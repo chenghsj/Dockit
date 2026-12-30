@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dockit — Organize your Mac’s Dock</title>
+  <meta name="description" content="Dockit sorts the apps in your Mac’s built-in Dock by category. Separate them with lines, gaps, or blocks. Free and open source for macOS 14 or later.">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#9acef4">
+  <link rel="canonical" href="https://chenghsj.github.io/Dockit/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Dockit — Organize your Mac’s Dock">
+  <meta property="og:description" content="Dockit sorts the apps in your Mac’s built-in Dock by category. Separate them with lines, gaps, or blocks. Free and open source for macOS 14 or later.">
+  <meta property="og:url" content="https://chenghsj.github.io/Dockit/">
+  <meta property="og:image" content="https://chenghsj.github.io/Dockit/assets/screenshots/arrange.png">
+  <link rel="icon" href="assets/icon.png" type="image/png">
+  <link rel="preload" as="image" href="assets/lake.webp" media="(width > 740px)">
+  <link rel="preload" as="image" href="assets/lake-narrow.webp" media="(width <= 740px)">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/dock.js" defer></script>
+  <script src="assets/lake.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="download" viewBox="0 0 24 24">
+      <path d="M12 3.5v11.2m-4.6-4.4 4.6 4.6 4.6-4.6M4.5 20h15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="github" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.11.79-.24.79-.55v-2.14c-3.21.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.69 1.25 3.35.96.11-.74.41-1.25.74-1.54-2.56-.29-5.24-1.28-5.24-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.1 11.1 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.25 5.69.41.36.78 1.06.78 2.14v3.14c0 .31.21.67.79.55A11.5 11.5 0 0 0 12 .7Z"/>
+    </symbol>
+    <symbol id="chevron" viewBox="0 0 20 20">
+      <path d="m4.5 7.5 5.5 5.6 5.5-5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="zoom-out" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5M7.5 10.5h6"/>
+      </g>
+    </symbol>
+    <symbol id="zoom" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5M7.5 10.5h6m-3-3v6"/>
+      </g>
+    </symbol>
+  </svg>
+  <a href="#main" class="skip">Skip to content</a>
+
+  <header id="top" class="bar wrap">
+    <a href="#top" class="brand"><img src="assets/icon.png" width="48" height="48" alt="">Dockit</a>
+    <nav aria-label="Main">
+      <a href="#features" class="section-link">Features</a>
+      <a href="#install" class="section-link">Install</a>
+      <a class="source" href="https://github.com/chenghsj/Dockit" aria-label="Dockit on GitHub">
+        <svg aria-hidden="true"><use href="#github"/></svg><span>GitHub</span>
+      </a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="desktop" aria-labelledby="headline">
+      <div class="intro">
+        <h1 id="headline">Organize your Dock.</h1>
+        <p>Dockit groups your apps by category and adds lines, gaps, or blocks to the Dock built into macOS.</p>
+        <a class="download" href="https://github.com/chenghsj/Dockit/releases/download/v{{version}}/Dockit-{{version}}.dmg">
+          <svg aria-hidden="true"><use href="#download"/></svg>Download Dockit
+        </a>
+        <small>Version {{version}} for macOS 14 or later</small>
+      </div>
+
+      <div class="preview" data-layout="blocks">
+        <!-- The apps are in the order of the sorted Dock. --initial is each one's place before sorting. -->
+        <div class="dock" role="img" aria-label="Dock preview. Each category in its own block.">
+          <div class="cluster">
+            <span class="open" style="--initial:0"><img src="assets/icons/finder.png" alt=""></span>
+            <span class="open" style="--initial:5"><img src="assets/icons/safari.png" alt=""></span>
+            <span class="extra" style="--initial:9"><img src="assets/icons/chrome.png" alt=""></span>
+          </div>
+          <div class="cluster">
+            <span style="--initial:4"><img src="assets/icons/mail.png" alt=""></span>
+            <span class="extra" style="--initial:8"><img src="assets/icons/messages.png" alt=""></span>
+            <span class="open" style="--initial:2"><img src="assets/icons/notes.png" alt=""></span>
+            <span class="extra" style="--initial:12"><img src="assets/icons/slack.png" alt=""></span>
+          </div>
+          <div class="cluster">
+            <span class="open" style="--initial:7"><img src="assets/icons/figma.png" alt=""></span>
+            <span style="--initial:1"><img src="assets/icons/photos.png" alt=""></span>
+            <span class="extra" style="--initial:11"><img src="assets/icons/freeform.png" alt=""></span>
+          </div>
+          <div class="cluster media">
+            <span style="--initial:6"><img src="assets/icons/music.png" alt=""></span>
+            <span class="open" style="--initial:3"><img src="assets/icons/podcasts.png" alt=""></span>
+            <span class="extra" style="--initial:10"><img src="assets/icons/tv.png" alt=""></span>
+          </div>
+          <div class="cluster files">
+            <span class="extra" style="--initial:13"><img src="assets/icons/downloads.png" alt=""></span>
+            <span style="--initial:14"><img src="assets/icons/trash.png" alt=""></span>
+          </div>
+        </div>
+        <fieldset class="modes">
+          <legend class="visually-hidden">Try different Dock layouts</legend>
+          <label><input type="radio" name="layout" value="before" data-says="Dock preview. Apps in the order they were added, before sorting."><span>Before</span></label>
+          <label><input type="radio" name="layout" value="lines" data-says="Dock preview. Apps sorted by category with a thin line between categories."><span>Lines</span></label>
+          <label><input type="radio" name="layout" value="gaps" data-says="Dock preview. Apps sorted by category with a gap between categories."><span>Gaps</span></label>
+          <label><input type="radio" name="layout" value="blocks" data-says="Dock preview. Each category in its own block." checked><span>Blocks</span></label>
+        </fieldset>
+        <p class="visually-hidden" role="status"></p>
+      </div>
+    </section>
+
+    <section id="features" class="wrap features" aria-label="Features">
+      <article class="feature">
+        <h2>Arrange your apps.</h2>
+        <dl>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/></svg>Categories</dt>
+          <dd>Dockit sorts your apps the first time you open it. Drag apps or entire categories to change the order.</dd>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5.5" y="8" width="13" height="13" rx="3"/><path d="M4 6a4 4 0 0 1 3.6-2h8.8A4 4 0 0 1 20 6M12 12v5m-2.5-2.5h5"/></svg>Groups</dt>
+          <dd>Drag one app onto another and hold to make a group. It takes one spot in the Dock and opens when you hover.</dd>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 18V6a2 2 0 0 1 2-2h4c2.5 0 2.5 3 5 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Zm0-8h20"/></svg>Folders</dt>
+          <dd>Keep a whole category in one folder on the right side of the Dock.</dd>
+        </dl>
+        <a class="shot" href="assets/screenshots/arrange.png" aria-label="Enlarge the Arrange screenshot">
+          <img src="assets/screenshots/arrange.png" alt="Dockit’s Arrange window with a Dock preview, five categories and a list of apps you can add." width="1210" height="880">
+          <span><svg aria-hidden="true"><use href="#zoom"/></svg></span>
+        </a>
+      </article>
+
+      <article class="feature">
+        <h2>Preview your Dock.</h2>
+        <dl>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="7" width="6" height="10" rx="2"/><path d="M12 3v18"/><rect x="16" y="7" width="6" height="10" rx="2"/></svg>Separators</dt>
+          <dd>Choose a thin line, a wide line, or one of three gap widths. Use the same setting everywhere or adjust a single divider.</dd>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="1" y="5" width="9" height="14" rx="3"/><rect x="14" y="5" width="9" height="14" rx="3"/><path d="M5.5 12h.01m13 0h.01" stroke-width="3"/></svg>Blocks</dt>
+          <dd>Split the Dock at the gaps so each category sits in its own block.</dd>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2.5 4v5h5m-5 0a9.5 9.5 0 1 1 .6 8M12 7v5l3 2"/></svg>Backups</dt>
+          <dd>Check the preview and click <strong>Apply to Dock</strong>. Dockit backs up your layout before applying changes and always keeps your original Dock.</dd>
+        </dl>
+        <a class="shot" href="assets/screenshots/separators.png" aria-label="Enlarge the Separators screenshot">
+          <img src="assets/screenshots/separators.png" alt="Separator settings with the Dock split into blocks and controls for gap width, padding and corners." width="1210" height="880" loading="lazy">
+          <span><svg aria-hidden="true"><use href="#zoom"/></svg></span>
+        </a>
+      </article>
+    </section>
+
+    <section id="install" class="installation" aria-labelledby="install-title">
+      <div class="wrap install-content">
+        <div>
+          <img class="install-icon" src="assets/icon.png" width="84" height="84" alt="">
+          <h2 id="install-title">Install Dockit.</h2>
+          <p>For macOS 14 or later. Updates automatically.</p>
+          <a class="download" href="https://github.com/chenghsj/Dockit/releases/download/v{{version}}/Dockit-{{version}}.dmg">
+            <svg aria-hidden="true"><use href="#download"/></svg>Download Dockit
+          </a>
+        </div>
+        <ol>
+          <li><strong>Open the disk image.</strong><p>Download Dockit and double-click Dockit-{{version}}.dmg.</p></li>
+          <li><strong>Drag Dockit into Applications.</strong><p>Open Dockit from your Applications folder.</p></li>
+          <li><strong>Allow the first launch.</strong><p>Dockit is not notarized yet, so macOS will block it the first time. Go to <b>System Settings</b> › <b>Privacy &amp; Security</b> and click <b>Open Anyway</b>.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="questions wrap" aria-labelledby="questions-title">
+      <h2 id="questions-title">Good to know.</h2>
+      <div>
+        <details>
+          <summary>Does Dockit need to stay open?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <p>Yes, if you use thin lines, blocks, or pop-up groups. Dockit draws them while it’s running. You can close the window and leave Dockit in the menu bar.</p>
+        </details>
+        <details>
+          <summary>Do I need to allow Accessibility?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <p>It’s optional. Accessibility lets Dockit locate each item and track the Dock as it slides in and out. Without it, Dockit estimates positions from your settings. That only works with the Dock at the bottom, magnification off, and recent apps hidden.</p>
+        </details>
+        <details>
+          <summary>Why does it ask for Screen Recording?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <p>Only blocks need this permission. Dockit displays what’s behind the Dock in the gaps between blocks. It never saves the recording.</p>
+        </details>
+        <details>
+          <summary>Where are my settings and backups?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <p>Dockit keeps both on your Mac in <code>~/Library/Application Support/Dockit</code>.</p>
+        </details>
+        <details>
+          <summary>Which languages does Dockit support?<svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <p>The app is available in English, Traditional Chinese, Simplified Chinese, Japanese, Korean, French, German, and Spanish.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="#top" aria-label="Dockit, back to top"><img src="assets/icon.png" width="38" height="38" alt="">Dockit</a>
+    <p>Free and open source under the <a href="https://github.com/chenghsj/Dockit/blob/main/LICENSE">MIT License</a>.</p>
+    <a class="source" href="https://github.com/chenghsj/Dockit"><svg aria-hidden="true"><use href="#github"/></svg>Source on GitHub</a>
+  </footer>
+
+  <dialog aria-label="Dockit screenshot">
+    <div class="viewer" tabindex="0" role="region" aria-label="Screenshot. Use the arrow keys to pan when zoomed in.">
+      <img alt="" width="1210" height="880">
+    </div>
+    <form method="dialog">
+      <button type="button" class="zoom" aria-label="Zoom in" data-zoom="Zoom in" data-fit="Fit screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#zoom"/></svg></button>
+      <button aria-label="Close screenshot" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </form>
+  </dialog>
+</body>
+</html>
