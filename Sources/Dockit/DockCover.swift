@@ -551,29 +551,57 @@ final class DockCover: NSObject {
     /// None of them is behind the Dock. Nor is anything that is in front of it, whoever has it there:
     /// that is in front of the cover too and seen there itself, so in the cover it would be seen twice.
     /// What a screenshot's selection dims was dimmed once more in the gaps, and stayed so in the screenshot.
-    private var windowsToLeaveOut: Set<CGWindowID> {
-        guard let windows = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else { return [] }
-        let dock = DockWatcher.dockPID
-        let own = ProcessInfo.processInfo.processIdentifier
-        let level = Int(CGWindowLevelForKey(.dockWindow))
-        var isOurs: [pid_t: Bool] = [own: true]
-        var ids = Set(windows.compactMap { window -> CGWindowID? in
+    private func windowsToLeaveOut(near strip: CGRect) -> Set<CGWindowID> {
+        guard let windows = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]],
+              let screen = NSScreen.screens.first?.frame else { return [] }
+        var isOurs: [pid_t: Bool] = [ProcessInfo.processInfo.processIdentifier: true]
+        // The window server counts from the top of the first screen.
+        let listed = CGRect(x: strip.minX, y: screen.maxY - strip.maxY, width: strip.width, height: strip.height)
+        var ids = Self.leftOut(of: windows, near: listed, dock: DockWatcher.dockPID, level: Int(CGWindowLevelForKey(.dockWindow))) { owner in
+            // Another copy of this app may be running, with lines of its own.
+            if isOurs[owner] == nil {
+                isOurs[owner] = NSRunningApplication(processIdentifier: owner)?.bundleIdentifier == Bundle.main.bundleIdentifier
+            }
+            return isOurs[owner] == true
+        }
+        ids.insert(CGWindowID(panel.windowNumber))
+        return ids
+    }
+
+    /// Which of `windows`, as the window server lists them, are left out of a recording of `strip`, which is
+    /// in the window server's coordinates: the Dock's, this app's at the Dock's `level`, and those of others
+    /// that are above the Dock and reach into the strip or close to it.
+    ///
+    /// Not all that are above the Dock, wherever they are: each time the windows to leave out change, the
+    /// system's recorder asks about every process that has one of them, once for each of those processes,
+    /// at some 15 thousandths of a second a question. Every item in the menu bar is such a window. With
+    /// those of twenty processes left out that kept it busy for nine seconds each time, many times
+    /// an hour, and for a third of a second whenever the state of one of those processes changed.
+    /// A window that is nowhere near the strip is not in the recording, left out or not.
+    nonisolated static func leftOut(
+        of windows: [[String: Any]], near strip: CGRect, dock: pid_t?, level: Int, isOurs: (pid_t) -> Bool
+    ) -> Set<CGWindowID> {
+        Set(windows.compactMap { window -> CGWindowID? in
             guard let id = window[kCGWindowNumber as String] as? CGWindowID,
                   let owner = window[kCGWindowOwnerPID as String] as? pid_t else { return nil }
             let layer = window[kCGWindowLayer as String] as? Int ?? 0
             // The wallpaper may be the Dock's too, far below.
             if owner == dock { return layer > 0 ? id : nil }
-            if layer > level + 2 { return id }
-            guard layer >= level - 1 else { return nil }
-            // Another copy of this app may be running, with lines of its own.
-            if isOurs[owner] == nil {
-                isOurs[owner] = NSRunningApplication(processIdentifier: owner)?.bundleIdentifier == Bundle.main.bundleIdentifier
+            guard layer <= level + 2 else {
+                let bounds = (window[kCGWindowBounds as String] as? [String: Any]).flatMap {
+                    CGRect(dictionaryRepresentation: $0 as CFDictionary)
+                }
+                // One whose place is not told may be anywhere.
+                return bounds.map { $0.intersects(strip.insetBy(dx: -nearness, dy: -nearness)) } ?? true ? id : nil
             }
-            return isOurs[owner] == true ? id : nil
+            guard layer >= level - 1 else { return nil }
+            return isOurs(owner) ? id : nil
         })
-        ids.insert(CGWindowID(panel.windowNumber))
-        return ids
     }
+
+    /// How close to the recorded strip a window of another app has to be to be left out. The strip gets
+    /// a little thicker or thinner with the Dock between two looks at the windows.
+    nonisolated static let nearness: CGFloat = 40
 
     private func keepRecording(_ strip: CGRect, on screen: NSScreen, isQuick: Bool) {
         guard !recording.isChanging else { return }
@@ -589,7 +617,7 @@ final class DockCover: NSObject {
         // More often while the Dock is there: what comes in front of it then is to be left out before it is seen.
         if now - checkedAt > (isQuick ? 1 : isDue ? 2 : 15) {
             checkedAt = now
-            ids = windowsToLeaveOut
+            ids = windowsToLeaveOut(near: strip)
         } else if !recording.isOn {
             return
         }
