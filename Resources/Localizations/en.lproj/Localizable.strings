@@ -287,6 +287,9 @@
 "重做下一步（⇧⌘Z）" = "Redo the next step (⇧⌘Z)";
 "語言" = "Language";
 "跟隨系統" = "System Default";
+"外觀" = "Appearance";
+"淺色" = "Light";
+"深色" = "Dark";
 "選單列和系統的對話框要重新打開 %@ 才會換。" = "The menu bar and the system’s dialogs change once %@ is opened again.";
 "重新開啟" = "Reopen";
 "現在畫不出線和區塊" = "Lines and blocks cannot be drawn now";

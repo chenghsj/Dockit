@@ -11,6 +11,7 @@ struct GeneralSettings: View {
     @AppStorage(DockitApp.showsMenuBarIcon) private var showsMenuBarIcon = true
     @AppStorage(DockitApp.hidesDockIcon) private var hidesDockIcon = false
     @AppStorage(AppIcon.backgroundKey) private var iconBackground: String?
+    @AppStorage(AppAppearance.key) private var appearance: AppAppearance?
     @State private var confirmsUninstall = false
     @State private var isUninstalling = false
 
@@ -44,6 +45,12 @@ struct GeneralSettings: View {
                 }
             }
             Section {
+                Picker("外觀", selection: $appearance) {
+                    Text("跟隨系統").tag(AppAppearance?.none)
+                    Divider()
+                    Text("淺色").tag(AppAppearance?.some(.light))
+                    Text("深色").tag(AppAppearance?.some(.dark))
+                }
                 Picker("語言", selection: Binding { AppLanguage.shared.chosen } set: { AppLanguage.shared.chosen = $0 }) {
                     Text("跟隨系統").tag(String?.none)
                     Divider()

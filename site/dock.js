@@ -45,8 +45,10 @@ document.querySelectorAll('.shot').forEach(link => {
   link.addEventListener('click', event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || !dialog.showModal) return;
     event.preventDefault();
-    image.src = link.href;
-    image.alt = link.querySelector('img').alt;
+    const shown = link.querySelector('img');
+    // The light or the dark one, whichever the page shows.
+    image.src = shown.currentSrc || link.href;
+    image.alt = shown.alt;
     dialog.showModal();
     // On a phone the fitted view would be about as small as the thumbnail.
     const narrow = matchMedia('(max-width: 740px)').matches;

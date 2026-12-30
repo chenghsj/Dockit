@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dockit — Organize your Mac’s Dock with categories and separators</title>
   <meta name="description" content="Dockit is a free, open-source Mac app that sorts the apps in your Dock into categories and separates them with lines, gaps, or blocks. For macOS 14 or later.">
-  <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#9acef4">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#9acef4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1a2b45" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://chenghsj.github.io/Dockit/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Dockit — Organize your Mac’s Dock with categories and separators">
@@ -24,8 +25,10 @@
   <link rel="alternate" type="text/plain" href="llms.txt" title="Dockit in plain text">
   <script type="application/ld+json">{{structured_data}}</script>
   <link rel="icon" href="assets/icon.png" type="image/png">
-  <link rel="preload" as="image" href="assets/lake.webp" media="(width > 740px)">
-  <link rel="preload" as="image" href="assets/lake-narrow.webp" media="(width <= 740px)">
+  <link rel="preload" as="image" href="assets/lake.webp" media="(width > 740px) and (prefers-color-scheme: light)">
+  <link rel="preload" as="image" href="assets/lake-narrow.webp" media="(width <= 740px) and (prefers-color-scheme: light)">
+  <link rel="preload" as="image" href="assets/lake-night.webp" media="(width > 740px) and (prefers-color-scheme: dark)">
+  <link rel="preload" as="image" href="assets/lake-narrow-night.webp" media="(width <= 740px) and (prefers-color-scheme: dark)">
   <link rel="stylesheet" href="assets/style.css">
   <script src="assets/dock.js" defer></script>
   <script src="assets/lake.js" defer></script>
@@ -128,7 +131,10 @@
           <dd>Keep a whole category in one folder on the right side of the Dock.</dd>
         </dl>
         <a class="shot" href="assets/screenshots/arrange.png" aria-label="Enlarge the Arrange screenshot">
-          <img src="assets/screenshots/arrange.png" alt="Dockit’s Arrange window with a Dock preview, five categories and a list of apps you can add." width="1210" height="880">
+          <picture>
+            <source srcset="assets/screenshots/arrange-dark.png" media="(prefers-color-scheme: dark)">
+            <img src="assets/screenshots/arrange.png" alt="Dockit’s Arrange window with a Dock preview, five categories and a list of apps you can add." width="1210" height="880">
+          </picture>
           <span><svg aria-hidden="true"><use href="#zoom"/></svg></span>
         </a>
       </article>
@@ -144,7 +150,10 @@
           <dd>Check the preview and click <strong>Apply</strong>. Dockit backs up your layout before applying changes and always keeps your original Dock.</dd>
         </dl>
         <a class="shot" href="assets/screenshots/separators.png" aria-label="Enlarge the Separators screenshot">
-          <img src="assets/screenshots/separators.png" alt="Separator settings with the Dock split into blocks and controls for gap width, padding and corners." width="1210" height="880" loading="lazy">
+          <picture>
+            <source srcset="assets/screenshots/separators-dark.png" media="(prefers-color-scheme: dark)">
+            <img src="assets/screenshots/separators.png" alt="Separator settings with the Dock split into blocks and controls for gap width, padding and corners." width="1210" height="880" loading="lazy">
+          </picture>
           <span><svg aria-hidden="true"><use href="#zoom"/></svg></span>
         </a>
       </article>

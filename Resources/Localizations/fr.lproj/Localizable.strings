@@ -282,7 +282,10 @@
 "結束另一份" = "Quitter l’autre copie";
 "結束這一份" = "Quitter cette copie";
 "語言" = "Langue";
-"跟隨系統" = "Langue du système";
+"跟隨系統" = "Comme le système";
+"外觀" = "Apparence";
+"淺色" = "Clair";
+"深色" = "Sombre";
 "選單列和系統的對話框要重新打開 %@ 才會換。" = "La barre des menus et les zones de dialogue du système changeront à la réouverture de %@.";
 "重新開啟" = "Rouvrir";
 "現在畫不出線和區塊" = "Impossible de dessiner les traits et les blocs pour le moment";

@@ -11,6 +11,7 @@ struct AppGroupBox<Apps: View>: View {
     /// False for the floating copy.
     let isEditable: Bool
     @ViewBuilder let apps: Apps
+    @Environment(\.colorScheme) private var colorScheme
 
     // Computed, since a generic type cannot store them.
     /// Around the title row and the apps, and once more at the ends of the title row.
@@ -54,6 +55,7 @@ struct AppGroupBox<Apps: View>: View {
             .padding(.horizontal, Self.padding)
             apps
         }
+        .environment(\.colorScheme, isWhite ? .light : colorScheme)
         .padding(Self.padding)
         .background(shade.fill.opacity(isTarget ? 1 : 0.6), in: .rect(cornerRadius: 10))
         .overlay {
@@ -65,6 +67,12 @@ struct AppGroupBox<Apps: View>: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("子群組「\(group.name)」")
+    }
+
+    /// White enough for the names on it to be dark, in a dark window as well.
+    private var isWhite: Bool {
+        let shade = GroupShade(group.background)
+        return shade.name == "white" && shade.opacity > 0.5
     }
 
     /// Follows the background chosen for the group's icon in the Dock.

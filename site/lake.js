@@ -9,11 +9,13 @@
   if (!desktop) return;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const narrow = matchMedia('(max-width: 740px)');
+  const dark = matchMedia('(prefers-color-scheme: dark)');
 
-  // What is where on each picture, as fractions of its width and height from the top left.
+  // What is where on each picture, by day and by night alike, as fractions of its width and height from the top left.
   const PICTURES = {
     wide: {
-      file: 'lake.webp',
+      day: 'lake.webp',
+      night: 'lake-night.webp',
       horizon: 0.633,
       sun: 0.5,
       // What is painted on the picture and moves here instead: the boat with its reflection, and three birds.
@@ -34,7 +36,8 @@
       ],
     },
     narrow: {
-      file: 'lake-narrow.webp',
+      day: 'lake-narrow.webp',
+      night: 'lake-narrow-night.webp',
       horizon: 0.7165,
       sun: 0.5,
       painted: [[0.6152, 0.7111, 0.6591, 0.7586]],
@@ -44,7 +47,11 @@
   };
   // The pictures are beside this script.
   const here = document.currentScript ? document.currentScript.src : location.href;
-  for (const which in PICTURES) PICTURES[which].file = new URL(PICTURES[which].file, here).href;
+  for (const about of Object.values(PICTURES)) {
+    for (const hour of ['day', 'night']) about[hour] = new URL(about[hour], here).href;
+  }
+  // The light the water throws back: the sun's, and what is left of it after sunset.
+  const SHINE = {day: [1, .95, .82], night: [.5, .4, .42]};
 
   const RINGS = 12;
   const VERTEX = `
@@ -58,6 +65,7 @@
     precision highp float;
     uniform sampler2D picture;
     uniform float time, horizon, sun, strength, shape;
+    uniform vec3 shine;
     uniform vec4 painted[4];
     // Where the pointer touched the water: across, down, when, and how hard.
     uniform vec4 rings[${RINGS}];
@@ -121,7 +129,7 @@
             (p.x - box.x) / (box.z - box.x));
         }
       }
-      gl_FragColor = vec4(colour + vec3(1., .95, .82) * light, 1.);
+      gl_FragColor = vec4(colour + shine * light, 1.);
     }`;
 
   const BOAT = `
@@ -136,9 +144,17 @@
   const FLIGHT = 46;
   const REST = 14;
   const CROSSING = 110;
+  // The boat's hull is this much of its height long. It makes no more than so many of its lengths a second, which
+  // for one of 8 metres is 7 knots, comes about at so much of a circle a second, and heels over by this much.
+  const HULL = 33 / 48;
+  const TOP_SPEED = 0.45;
+  const TURN = Math.PI / 3;
+  const HEEL = 0.3;
 
   let scene = null;
   let layer = null;
+  // The picture there should be now.
+  let due = '';
   let frame = 0;
   let seen = true;
   let clock = 0;
@@ -159,7 +175,7 @@
     desktop.classList.remove('lake-live');
   };
 
-  const build = (which, image) => {
+  const build = (which, hour, image) => {
     const about = PICTURES[which];
     layer = document.createElement('div');
     layer.className = 'lake';
@@ -199,6 +215,7 @@
     const uniform = name => gl.getUniformLocation(program, name);
     gl.uniform1f(uniform('horizon'), about.horizon);
     gl.uniform1f(uniform('sun'), about.sun);
+    gl.uniform3fv(uniform('shine'), SHINE[hour]);
     const boxes = new Float32Array(16);
     about.painted.forEach((box, index) => boxes.set(box, index * 4));
     gl.uniform4fv(uniform('painted[0]'), boxes);
@@ -222,11 +239,12 @@
       remove();
     });
     scene = {
-      which, about, canvas, gl, boat, birds,
+      picture: about[hour], about, canvas, gl, boat, birds,
       time: uniform('time'), strength: uniform('strength'), shape: uniform('shape'), rings: uniform('rings[0]'),
       touches: new Float32Array(RINGS * 4), next: 0, touched: null,
-      // Where the boat is, how fast it is going, which way it faces, and since when it is on its own course.
-      boatAt: about.sail.from, speed: 0, facing: 1, course: 0,
+      // Where the boat is, how fast it is going, where its bow points (0 is right, half a circle left), the side
+      // it is to go to, and since when it is on its own course.
+      boatAt: about.sail.from, way: 0, bow: Math.PI, side: -1, course: null,
     };
     return true;
   };
@@ -270,32 +288,49 @@
     // The boat sails towards the pointer while it is over the water and has moved lately. Left alone it
     // goes to the far end of its course and back.
     const sail = about.sail;
+    const size = sail.height * height;
+    // Everything about its speed goes by its own length: as fractions of the picture's width, like its place.
+    const long = size * HULL / width;
     const steered = pointer && pointer.y / height > about.horizon && now - pointer.moved < 6000;
     let towards;
     if (steered) {
       towards = Math.min(sail.reach[1], Math.max(sail.reach[0], pointer.x / width));
-      scene.course = -1;
+      scene.course = null;
     } else {
-      // Its own course takes up from where it is.
-      if (scene.course < 0) {
+      // Its own course takes up from where it is, the way it is heading.
+      if (scene.course === null) {
         const along = Math.min(1, Math.max(0, (scene.boatAt - sail.from) / (sail.to - sail.from)));
-        scene.course = clock - Math.acos(1 - 2 * along) / Math.PI * CROSSING;
+        const out = Math.sign(Math.cos(scene.bow)) === Math.sign(sail.to - sail.from) ? 1 : -1;
+        scene.course = clock - out * Math.acos(1 - 2 * along) / Math.PI * CROSSING;
       }
       const along = 0.5 - 0.5 * Math.cos((clock - scene.course) / CROSSING * Math.PI);
       towards = sail.from + (sail.to - sail.from) * along;
     }
-    // It gathers way and loses it slowly, as a boat does, and is slower than the pointer.
-    const wanted = Math.max(-0.032, Math.min(0.032, (towards - scene.boatAt) * (steered ? 0.9 : 4)));
-    scene.speed += (wanted - scene.speed) * Math.min(1, step * (steered ? 1.6 : 6));
-    scene.boatAt += scene.speed * step;
-    if (Math.abs(scene.speed) > 0.0006) scene.facing = scene.speed < 0 ? 1 : -1;
-    const size = sail.height * height;
-    const x = scene.boatAt * width;
-    const y = sail.water * height + Math.sin(clock * 1.3) * size * 0.012;
-    // It heels over a little with its speed.
-    const heel = Math.sin(clock * 0.9) * 1.4 + scene.speed * 110;
+    // It only ever goes where its bow points. To go back it has to come about first, for which it needs
+    // some way on, and which it does not do for less than its own length.
+    const off = towards - scene.boatAt;
+    const top = TOP_SPEED * long;
+    const ahead = off * Math.cos(scene.bow) > 0;
+    if (!ahead && Math.abs(off) > long) scene.side = Math.sign(off);
+    const wantedBow = scene.side > 0 ? 0 : Math.PI;
+    const turning = scene.bow !== wantedBow;
+    scene.bow += Math.max(-step * TURN, Math.min(step * TURN, wantedBow - scene.bow));
+    // It gathers way and loses it slowly, and lets itself run out before it is there.
+    const wantedWay = turning ? top * 0.35 : ahead ? Math.min(top, Math.abs(off) * (steered ? 0.12 : 0.5)) : 0;
+    scene.way += (wantedWay - scene.way) * Math.min(1, step * (steered ? 0.5 : 1));
+    scene.boatAt += scene.way * Math.cos(scene.bow) * step;
+
+    // Drawn heading left. Coming about it is seen from its end, where it is narrow.
+    const across = -Math.cos(scene.bow);
+    const wide = (across < 0 ? -1 : 1) * Math.max(0.12, Math.abs(across));
+    // The wind is from the side, so it heels away from the viewer: from here that only makes it a little lower.
+    const tall = Math.cos(HEEL * Math.min(1, scene.way / top) * Math.abs(across));
+    const pose = `translateY(${Math.sin(clock * 1.3) * size * 0.012}px) scale(${wide}, ${tall}) rotate(${Math.sin(clock * 0.9) * 0.6}deg)`;
     boat.style.height = size + 'px';
-    boat.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%) rotate(${heel}deg) scaleX(${scene.facing})`;
+    boat.style.transform = `translate(${scene.boatAt * width}px, ${sail.water * height}px) translate(-50%, -100%)`;
+    boat.firstElementChild.style.transform = pose;
+    // The water shows the same upside down, so what leans or rises there does so the other way up.
+    boat.lastElementChild.style.transform = 'scaleY(-1) ' + pose;
 
     if (birds.length) {
       const round = FLIGHT + REST;
@@ -341,17 +376,20 @@
 
   const start = () => {
     const which = narrow.matches ? 'narrow' : 'wide';
+    const hour = dark.matches ? 'night' : 'day';
+    const picture = PICTURES[which][hour];
+    due = picture;
     if (calm.matches) return remove();
-    if (scene && scene.which === which) return run();
+    if (scene && scene.picture === picture) return run();
     remove();
     const image = new Image();
     image.onload = () => {
       // The answer may be out of date by the time the picture has loaded.
-      if (scene || calm.matches || (narrow.matches ? 'narrow' : 'wide') !== which) return;
-      if (build(which, image)) run();
+      if (scene || calm.matches || due !== picture) return;
+      if (build(which, hour, image)) run();
       else remove();
     };
-    image.src = PICTURES[which].file;
+    image.src = picture;
   };
 
   const place = event => {
@@ -379,5 +417,6 @@
   document.addEventListener('visibilitychange', () => (document.hidden ? stop() : run()));
   calm.addEventListener('change', start);
   narrow.addEventListener('change', start);
+  dark.addEventListener('change', start);
   start();
 })();
