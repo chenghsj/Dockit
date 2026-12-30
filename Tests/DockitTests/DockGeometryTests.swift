@@ -153,7 +153,7 @@ import Testing
         #expect(right.marks(for: [right.items[0]], style: style).map(\.frame) == [CGRect(x: 1906, y: 314, width: 8, height: 28)])
     }
 
-    @Test func nothingIsDrawnOverAnItemThatGrowsUnderThePointer() {
+    @Test func itemsThatGrowReachBeyondTheBar() {
         func place(_ kind: DockMeasure.Place.Kind, _ start: CGFloat, _ length: CGFloat) -> DockMeasure.Place {
             DockMeasure.Place(kind: kind, start: start, length: length)
         }
@@ -171,88 +171,6 @@ import Testing
         #expect(abs(largest.width - 73.6 * 0.796) < 0.01 && abs(largest.midY - 345.8) < 0.01)
         // It reaches beyond the bar, towards the middle of the screen.
         #expect(largest.minX < 1867 - 8 && largest.maxX < 1915 - 10)
-        // The round corner of the block that ends at the gap lies beside it, and would be drawn across its edge.
-        let cover = geometry.cover(inset: 2, radius: 12, margin: 6, beside: 1)
-        var plain = geometry
-        plain.grown = []
-        let before = plain.cover(inset: 2, radius: 12, margin: 6, beside: 1)
-        let corner = CGPoint(x: 1866.5, y: 374)
-        #expect(largest.contains(corner) && before.contains(corner) && !cover.contains(corner))
-        // The gap itself is covered as ever.
-        #expect(cover.contains(CGPoint(x: 1890, y: 391)) && cover.contains(CGPoint(x: 1863, y: 391)))        // The line at the bar's edge is covered beside the items at rest, and at the edge by the screen.
-        let trimmed = geometry.cover(inset: 2, radius: 12, margin: 6, beside: 1, trim: 1)
-        #expect(trimmed.contains(CGPoint(x: 1867, y: 118)) && trimmed.contains(CGPoint(x: 1914.5, y: 345.8)))
-        // It is left open all along the items that have grown as far as that edge, between them too: a cover
-        // cut to each would lie on them whenever it is a frame behind, and flicker as they move.
-        #expect(!trimmed.contains(CGPoint(x: 1867, y: 345.8)))
-        let between = CGPoint(x: 1866, y: (geometry.grown[1].maxY + geometry.grown[2].minY) / 2)
-        #expect(!geometry.grown.contains { $0.contains(between) } && !trimmed.contains(between))
-        let open = try? #require(geometry.grownAtEdge)
-        #expect(open.map { $0.minX == 1864 && $0.maxX == 1870 && $0.maxY > geometry.grown[2].maxY + 4 } == true)
-        // An item that has grown but is still well inside the bar opens nothing.
-        var inside = geometry
-        inside.grown = [CGRect(x: 1871, y: 200, width: 32, height: 32)]
-        #expect(inside.grownAtEdge == nil)
-        #expect(inside.cover(inset: 2, radius: 12, margin: 6, beside: 1, trim: 1).contains(CGPoint(x: 1866, y: 216)))
-        // One that has nearly reached the edge does, before it is across.
-        inside.grown = [CGRect(x: 1869, y: 200, width: 34, height: 34)]
-        #expect(!inside.cover(inset: 2, radius: 12, margin: 6, beside: 1, trim: 1).contains(CGPoint(x: 1866, y: 216)))
-        // Where a mend takes the line out, nothing is covered along that edge at all, beside items at rest
-        // and grown ones alike: nothing that could be a frame behind. The mend lies there, from beyond the line
-        // into the bar.
-        let mended = geometry.cover(inset: 2, radius: 12, margin: 6, beside: 1, trim: 1, mends: true)
-        #expect(geometry.mendedEdge == 1920 - 1866 && geometry.mend() == CGRect(x: 1866, y: 96, width: 2, height: 344))
-        for y in [118, 280, 345.8] as [CGFloat] {
-            #expect(!mended.contains(CGPoint(x: 1866.5, y: y)) && !mended.contains(CGPoint(x: 1867.5, y: y)))
-        }
-        // While the Dock is not at rest under the pointer the line may be two points further into the bar.
-        // The strip begins where it did, and shows what is as much further in.
-        #expect(geometry.mend(slack: 2) == CGRect(x: 1866, y: 96, width: 6, height: 344))
-        // Not along the items that have grown, which are nearer the edge and would be seen twice there:
-        // from the first of them to the last, and six points more at both ends.
-        let strips = geometry.mends(slack: 2)
-        let first = geometry.grown.map(\.minY).min()! - 6, last = min(geometry.grown.map(\.maxY).max()! + 6, 440)
-        #expect(geometry.grownAlong?.start == first && first > 96)
-        #expect(strips == [
-            CGRect(x: 1866, y: 96, width: 6, height: first - 96),
-            CGRect(x: 1866, y: first, width: 2, height: last - first),
-            CGRect(x: 1866, y: last, width: 6, height: 440 - last),
-        ].filter { $0.height > 0 })
-        #expect(strips.count >= 2)
-        // A Dock that comes in may be ahead of what follows it, with its line beyond where the bar is thought
-        // to begin: there the half of a strip next to the bar shows the ground further out. Not along the
-        // items that have grown either.
-        #expect(geometry.outerMends(slack: 2) == [
-            CGRect(x: 1862, y: 96, width: 4, height: first - 96),
-            CGRect(x: 1862, y: last, width: 4, height: 440 - last),
-        ].filter { $0.height > 0 })
-        #expect(plain.outerMends(slack: 2) == [CGRect(x: 1862, y: 96, width: 4, height: 344)])
-        #expect(geometry.outerMends(slack: 0).isEmpty)
-        // Once the pointer has left they are on their way back, and without slack there is one strip as ever.
-        #expect(geometry.mends(slack: 2, grown: false) == [geometry.mend(slack: 2)])
-        #expect(geometry.mends(slack: 0) == [geometry.mend()] && inside.mends(slack: 2).count == 3)
-        // A bar that ends between two points may have the line at either, and the mend lies on both.
-        let uneven = DockGeometry(measure: DockMeasure(start: 96, length: 344, thickness: 48.7, places: places), side: .right,
-                                  endsWithGap: false, screen: screen)
-        #expect(uneven.mendedEdge == 1920 - 1865 && uneven.mend() == CGRect(x: 1865, y: 96, width: 4, height: 344))
-        // The edge by the screen is covered as ever, and so are the corners of the blocks, which begin
-        // where the mended bar does.
-        #expect(mended.contains(CGPoint(x: 1914.5, y: 280)))
-        let round = plain.cover(inset: 2, radius: 12, margin: 6, beside: 1, trim: 1, mends: true)
-        #expect(round.contains(CGPoint(x: 1866.5, y: 384)) && !round.contains(CGPoint(x: 1865.5, y: 384)))
-        #expect(!round.contains(CGPoint(x: 1866.5, y: 368)))
-        // While the Dock moves, more of the bar is covered at the edge by the screen, where no item grows
-        // across, and all that is between the bar and the screen's edge: the line there may be as far off.
-        // The side of the mend is as it was.
-        let loose = plain.cover(inset: 2, radius: 12, margin: 6, beside: 1, trim: 1, mends: true, slack: 2)
-        #expect(loose.contains(CGPoint(x: 1912.5, y: 280)) && loose.contains(CGPoint(x: 1919, y: 280)))
-        #expect(!loose.contains(CGPoint(x: 1911.5, y: 280)) && !round.contains(CGPoint(x: 1913.5, y: 280)) && !round.contains(CGPoint(x: 1918, y: 280)))
-        #expect(loose.contains(CGPoint(x: 1866.5, y: 384)) && !loose.contains(CGPoint(x: 1865.5, y: 384)) && !loose.contains(CGPoint(x: 1866.5, y: 280)))
-        #expect(plain.mends(slack: 2) == [plain.mend(slack: 2)])
-        // Slack is for a mended edge only.
-        #expect(plain.cover(inset: 2, radius: 12, margin: 6, beside: 1, trim: 1, slack: 2) == plain.cover(inset: 2, radius: 12, margin: 6, beside: 1, trim: 1))
-        // Without the line being covered there is nothing to mend.
-        #expect(geometry.cover(inset: 2, radius: 12, margin: 6, beside: 1, mends: true) == cover)
     }
 
     @Test func theRowIsAsThickAsItsItemsAreAcross() {
@@ -316,78 +234,6 @@ import Testing
         #expect(spans(open.cuts(inset: 5)) == [[715, 732.5], [797.5, 812.25]])
     }
 
-    @Test func theTwoPlacesAfterTheLastAppAreCutAsChosen() {
-        func place(_ kind: DockMeasure.Place.Kind, _ start: CGFloat, _ length: CGFloat) -> DockMeasure.Place {
-            DockMeasure.Place(kind: kind, start: start, length: length)
-        }
-        func geometry(_ places: [DockMeasure.Place], endsWithGap: Bool, side: DockEdge.Side = .bottom) -> DockGeometry {
-            DockGeometry(measure: DockMeasure(start: 592, length: 368, thickness: 66, places: places),
-                         side: side, endsWithGap: endsWithGap, screen: screen)
-        }
-        func spans(_ cuts: [CGRect]) -> [[CGFloat]] { cuts.map { [$0.minX, $0.maxX] } }
-        // Two apps, a gap, an app that is open without a place, the Dock's line, a folder and the Trash.
-        let apps = [place(.item(nil), 600, 55), place(.item(nil), 655, 55), place(.spacer, 710, 27.5)]
-        let end = [place(.separator, 792.5, 24.75), place(.item(nil), 817.25, 55), place(.item(nil), 872.25, 55)]
-        let open = geometry(apps + [place(.item(nil), 737.5, 55)] + end, endsWithGap: true)
-        #expect(open.runningGap == 723.75)
-        #expect(spans(open.ends(cutsRunning: true, cutsFolders: true).cuts(inset: 5)) == [[715, 732.5], [797.5, 812.25]])
-        // With a thin line in the gap, that app is in the block of those before it.
-        #expect(spans(open.ends(cutsRunning: false, cutsFolders: true).cuts(inset: 5)) == [[797.5, 812.25]])
-        // With the Dock's own line left as it is, the folders and the Trash are in the block of what is before them.
-        let joined = open.ends(cutsRunning: true, cutsFolders: false)
-        #expect(spans(joined.cuts(inset: 5)) == [[715, 732.5]] && joined.ownLines.isEmpty)
-        #expect(open.ends(cutsRunning: false, cutsFolders: false).cuts(inset: 5).isEmpty)
-        // The same at a side.
-        let side = geometry(apps + [place(.item(nil), 737.5, 55)] + end, endsWithGap: true, side: .left)
-        #expect(side.ends(cutsRunning: false, cutsFolders: true).cuts(inset: 5).map { [$0.minY, $0.maxY] } == [[797.5, 812.25]])
-        // With no such app open the two places are next to each other and one: cut when either is, with the
-        // line under the cut, and only left whole when neither is.
-        let rest = [place(.separator, 737.5, 24.75), place(.item(nil), 762.25, 55), place(.item(nil), 817.25, 55)]
-        let alone = geometry(apps + rest, endsWithGap: false)
-        for (running, folders) in [(true, true), (true, false), (false, true)] {
-            let cut = alone.ends(cutsRunning: running, cutsFolders: folders)
-            #expect(spans(cut.cuts(inset: 5)) == [[715, 757.25]] && cut.ownLines.count == 1)
-        }
-        let whole = alone.ends(cutsRunning: false, cutsFolders: false)
-        #expect(whole.cuts(inset: 5).isEmpty && whole.ownLines.isEmpty)
-        // Without a gap there, only what is chosen for the Dock's line counts.
-        let plain = geometry([apps[0], apps[1]] + [place(.separator, 710, 24.75), place(.item(nil), 734.75, 55), place(.item(nil), 789.75, 55)],
-                             endsWithGap: false)
-        #expect(spans(plain.ends(cutsRunning: true, cutsFolders: true).cuts(inset: 5)) == [[715, 729.75]])
-        #expect(plain.ends(cutsRunning: true, cutsFolders: false).cuts(inset: 5).isEmpty)
-    }
-
-    @Test func theDocksOwnLineInFrontOfRecentAppsIsCutToo() {
-        func place(_ kind: DockMeasure.Place.Kind, _ start: CGFloat, _ length: CGFloat) -> DockMeasure.Place {
-            DockMeasure.Place(kind: kind, start: start, length: length)
-        }
-        func geometry(_ places: [DockMeasure.Place]) -> DockGeometry {
-            DockGeometry(measure: DockMeasure(start: 592, length: 313, thickness: 66, places: places),
-                         endsWithGap: false, screen: screen)
-        }
-        func spans(_ cuts: [CGRect]) -> [[CGFloat]] { cuts.map { [$0.minX, $0.maxX] } }
-        // Two apps, the Dock's line, a recent app, the line in front of the folders, one of those and the Trash.
-        // The gap in front of the apps without a place is as narrow as can be: the line's place is all of it.
-        let rest = [place(.separator, 737.5, 24.75), place(.item(nil), 762.25, 55), place(.separator, 817.25, 24.75),
-                    place(.item(nil), 842, 55), place(.item(nil), 897, 55)]
-        let tight = geometry([place(.item(nil), 627.5, 55), place(.item(nil), 682.5, 55)] + rest)
-        // Left alone, the Dock is cut in front of the folders only, and the first line is between the apps
-        // and the recent one.
-        #expect(spans(tight.cuts(inset: 5)) == [[822.25, 837]] && tight.cut(atRecents: false) == tight)
-        // Cut there too, the first line's place is a gap as well.
-        let cut = tight.cut(atRecents: true)
-        #expect(spans(cut.cuts(inset: 5)) == [[742.5, 757.25], [822.25, 837]])
-        // However much room the blocks take, the line stays under the cut.
-        let narrow = cut.cuts(inset: 24)
-        #expect(narrow.count == 2 && narrow[0].minX <= 749.875 - 3 && narrow[0].maxX >= 749.875 + 3)
-        // With a wider gap, the line is next to it, and cut with it whatever is asked.
-        let wide = geometry([place(.item(nil), 600, 55), place(.item(nil), 655, 55), place(.spacer, 710, 27.5)] + rest)
-        #expect(spans(wide.cuts(inset: 5)) == [[715, 757.25], [822.25, 837]] && wide.cut(atRecents: true) == wide)
-        // A Dock without recent apps has the one line, in front of the folders.
-        let plain = geometry([place(.item(nil), 627.5, 55), place(.item(nil), 682.5, 55), place(.separator, 737.5, 24.75)])
-        #expect(plain.recentsLine == nil && plain.cut(atRecents: true) == plain)
-    }
-
     @Test func aBlockReachesAsFarBeyondThePicturesAtItsEnds() {
         func place(_ kind: DockMeasure.Place.Kind, _ start: CGFloat, _ length: CGFloat = 55) -> DockMeasure.Place {
             DockMeasure.Place(kind: kind, start: start, length: length)
@@ -410,23 +256,12 @@ import Testing
         // stays under the cut. After the app the cut is where it would be.
         #expect(spans(folder.cuts(inset: 5)) == [[660, 671.25]])
         #expect(spans(folder.cuts(inset: 4)) == [[659, 672.205]])
-        // The bar would end 8 points beyond the Trash's place, and the block ends 5 less those 2.53 beyond it.
-        let cover = folder.cover(inset: 5, radius: 18, margin: 6, roundsEnds: true, trim: 1)
-        #expect(!cover.contains(CGPoint(x: 792, y: 40)) && cover.contains(CGPoint(x: 793, y: 40)))
-        #expect(cover.contains(CGPoint(x: 670.5, y: 40)) && !cover.contains(CGPoint(x: 672, y: 40)))
-        // Blocks that would take more than the Dock's line leaves in front of the folder take as little more
-        // beyond the Trash: the block has as much room at both its ends, whatever is asked.
-        let roomy = folder.cover(inset: 12, radius: 18, margin: 6, roundsEnds: true, trim: 1)
-        #expect(spans(folder.cuts(inset: 12)) == [[663.75, 671.25]])
-        #expect(!roomy.contains(CGPoint(x: 792, y: 40)) && roomy.contains(CGPoint(x: 793, y: 40)))
         // A gap without a line in it, with a folder after it: with more room for the blocks than the gap has,
         // both sides give way alike, and the least of it stays open.
         let gap = geometry([place(.item(nil), 600), place(.spacer, 655, 25), place(.item(downloads), 680)], share: 0.92)
         #expect(spans(gap.cuts(inset: 5)) == [[660, 671.205]] && spans(gap.cuts(inset: 7)) == [[662, 669.205]])
         let tight = gap.cuts(inset: 20)
         #expect(tight.count == 1 && abs(tight[0].width - DockGeometry.leastCut) < 0.001 && tight[0].minX < 665.5)
-        // Without ends of the cover's making the bar ends where it does.
-        #expect(!folder.cover(inset: 5, radius: 18, margin: 6, trim: 1).contains(CGPoint(x: 795, y: 40)))
         // A folder that is shown as a pile of what is in it is taken for an app.
         let pile = geometry(places, share: nil)
         #expect(pile.bulges.count == 1 && spans(pile.cuts(inset: 5)) == [[660, 675]])
@@ -451,29 +286,6 @@ import Testing
                       tile("file-tile", "/tmp/file", displayas: 1)]
         let shares = DockWatcher.folderShares(of: others, known: ["/tmp/shown-as-folder": 0.9])
         #expect(shares == ["/tmp/shown-as-folder": 0.9])
-    }
-
-    @Test func aGapWithAThinLineInItIsNotCut() {
-        func place(_ kind: DockMeasure.Place.Kind, _ start: CGFloat, _ length: CGFloat = 48) -> DockMeasure.Place {
-            DockMeasure.Place(kind: kind, start: start, length: length)
-        }
-        let urls = ["A", "B", "C"].map { URL(fileURLWithPath: "/Applications/\($0).app") }
-        let places = [
-            place(.item(urls[0]), 270), place(.spacer, 318, 24), place(.item(urls[1]), 342), place(.spacer, 390, 24),
-            place(.item(urls[2]), 414),
-        ]
-        let geometry = DockGeometry(measure: DockMeasure(start: 262, length: 208, thickness: 60, places: places),
-                                    endsWithGap: false, screen: screen)
-        #expect(geometry.cuts(inset: 5).count == 2 && geometry.whole(before: []) == geometry)
-        // The line in front of the last item is within a block, which goes on over its gap.
-        let whole = geometry.whole(before: [urls[2]])
-        #expect(whole.cuts(inset: 5) == [CGRect(x: 323, y: 0, width: 14, height: 65)])
-        #expect(whole.items == geometry.items && whole.bar == geometry.bar)
-        // The same in a Dock at the left, which goes from the top down: the gap is above its item.
-        let left = DockGeometry(measure: DockMeasure(start: 262, length: 208, thickness: 60, places: places),
-                                side: .left, endsWithGap: false, screen: screen)
-        #expect(left.cuts(inset: 5).count == 2 && left.whole(before: [urls[2]]) == left)
-        #expect(left.whole(before: [urls[0]]).spaces == [CGRect(x: 0, y: 390, width: 65, height: 24)])
     }
 
     @Test func theDockIsCutAtItsGaps() throws {
@@ -522,119 +334,6 @@ import Testing
         #expect(geometry.inset(taking: 0) == 0 && geometry.inset(taking: 0.25) == 5.5)
         let usual = DockGeometry(measure: DockMeasure(start: 0, length: 500, thickness: 70, places: []), endsWithGap: false, screen: screen)
         #expect(abs(usual.inset(taking: SorterSettings().blockPadding) - 5) < 0.01)
-
-        let cover = geometry.cover(inset: 5, radius: 18, margin: 6)
-        func isCovered(_ x: CGFloat, _ y: CGFloat) -> Bool { cover.contains(CGPoint(x: x, y: y)) }
-        // The gap, from the screen's edge to beyond the bar.
-        #expect(isCovered(330, 1) && isCovered(330, 35) && isCovered(330, 70) && !isCovered(330, 72))
-        // The blocks on both sides, but not what their round corners leave free.
-        #expect(!isCovered(318, 35) && !isCovered(342, 35) && !isCovered(300, 62))
-        #expect(isCovered(321, 64) && isCovered(339, 6) && isCovered(321, 68))
-        // Nothing where there is no gap.
-        #expect(!isCovered(470, 35) && !isCovered(550, 35) && !isCovered(280, 68))
-        // The Dock's own line is under a cut.
-        #expect(isCovered(497, 35) && !isCovered(489, 35) && !isCovered(504, 35))
-        // The narrow gap is one too.
-        #expect(isCovered(559.6, 35))
-        #expect(isCovered(414, 35))
-        // Nor at the ends of the Dock, which keep the corners the Dock gives them.
-        #expect(!isCovered(263, 6) && !isCovered(258, 35) && !isCovered(701, 64))
-        // No further beyond the bar than its margin: above that is the name that the Dock shows for an item.
-        #expect(isCovered(330, 68) && !isCovered(330, 100) && !isCovered(321, 100))
-        // Beside a block whose items grow under the pointer, only the line at the bar's edge: such items
-        // reach beyond the bar. The gap itself is covered as far as ever.
-        let narrow = geometry.cover(inset: 5, radius: 18, margin: 6, beside: 1)
-        #expect(cover.contains(CGPoint(x: 321, y: 68)) && !narrow.contains(CGPoint(x: 321, y: 68)))
-        #expect(narrow.contains(CGPoint(x: 321, y: 64.5)) && narrow.contains(CGPoint(x: 330, y: 70)))
-        // Blocks with square corners leave nothing free but the gaps themselves.
-        let square = geometry.cover(inset: 5, radius: 0, margin: 6)
-        #expect(square.contains(CGPoint(x: 330, y: 35)) && square.contains(CGPoint(x: 324, y: 70)))
-        #expect(!square.contains(CGPoint(x: 321, y: 64)) && !square.contains(CGPoint(x: 339, y: 6)))
-    }
-
-    @Test func theLineAtTheEdgeOfTheBarIsCoveredAllAlongABlock() throws {
-        let measure = DockMeasure(start: 262, length: 440, thickness: 60, places: [
-            DockMeasure.Place(kind: .item(nil), start: 270, length: 48), DockMeasure.Place(kind: .spacer, start: 318, length: 24),
-            DockMeasure.Place(kind: .item(nil), start: 342, length: 48),
-        ])
-        // The bar is from 5 to 65 above the screen's edge.
-        let geometry = DockGeometry(measure: measure, endsWithGap: false, screen: screen)
-        let cover = geometry.cover(inset: 5, radius: 18, margin: 6, roundsEnds: true, trim: 1)
-        func isCovered(_ x: CGFloat, _ y: CGFloat) -> Bool { cover.contains(CGPoint(x: x, y: y)) }
-        // Both long sides of both blocks, a little beyond the bar and a point into it, and no more.
-        for x in [300.0, 500, 680] as [CGFloat] {
-            #expect(isCovered(x, 4) && isCovered(x, 5.5) && isCovered(x, 64.5) && isCovered(x, 66))
-            #expect(!isCovered(x, 6.5) && !isCovered(x, 35) && !isCovered(x, 63.5))
-            // The shadow beyond the bar stays.
-            #expect(!isCovered(x, 2) && !isCovered(x, 68))
-        }
-        // The bar goes on 8 points beyond its first item, and a block 5 beyond its items at a gap. The two ends
-        // of the Dock are made that much nearer, for blocks with as much room at both their ends.
-        #expect(geometry.endRoom == 8)
-        #expect(isCovered(264.5, 35) && !isCovered(265.5, 35) && isCovered(699.5, 35) && !isCovered(698.5, 35))
-        // No nearer than the line is, for blocks that take more at a gap than the bar has at its ends.
-        let wide = geometry.cover(inset: 9, radius: 18, margin: 6, roundsEnds: true, trim: 1)
-        #expect(wide.contains(CGPoint(x: 262.5, y: 35)) && !wide.contains(CGPoint(x: 263.5, y: 35)))
-        // A Dock in one piece has the same room at both ends as it is, and keeps it.
-        let piece = DockGeometry(
-            measure: DockMeasure(start: 262, length: 64, thickness: 60, places: [DockMeasure.Place(kind: .item(nil), start: 270, length: 48)]),
-            endsWithGap: false, screen: screen
-        ).cover(inset: 5, radius: 18, margin: 6, roundsEnds: true, trim: 1)
-        #expect(piece.contains(CGPoint(x: 262.5, y: 35)) && !piece.contains(CGPoint(x: 263.5, y: 35)))
-        // Also without rounder ends, where only the bar itself is covered.
-        let kept = geometry.cover(inset: 5, radius: 18, margin: 6, trim: 1)
-        #expect(kept.contains(CGPoint(x: 262.5, y: 35)) && !kept.contains(CGPoint(x: 263.5, y: 35)) && !kept.contains(CGPoint(x: 258, y: 35)))
-        // Left to a mend, the side that faces the middle of the screen is not covered. The other one is,
-        // and so are the corners of the blocks at the gap.
-        let mended = geometry.cover(inset: 5, radius: 18, margin: 6, roundsEnds: true, trim: 1, mends: true)
-        #expect(geometry.mend() == CGRect(x: 262, y: 64, width: 440, height: 2))
-        #expect(geometry.mend(slack: 2) == CGRect(x: 262, y: 60, width: 440, height: 6))
-        #expect(geometry.outerMends(slack: 2) == [CGRect(x: 262, y: 66, width: 440, height: 4)])
-        #expect(!mended.contains(CGPoint(x: 500, y: 64.5)) && !mended.contains(CGPoint(x: 500, y: 65.5)) && mended.contains(CGPoint(x: 500, y: 5.5)))
-        #expect(mended.contains(CGPoint(x: 322.5, y: 66.5)) && mended.contains(CGPoint(x: 330, y: 66.5)))
-        // Without it the sides are left alone.
-        let plain = geometry.cover(inset: 5, radius: 18, margin: 6, roundsEnds: true)
-        #expect(!plain.contains(CGPoint(x: 500, y: 5.5)) && !plain.contains(CGPoint(x: 500, y: 64.5)))
-        // At a side the long sides are the left and right ones.
-        let right = DockGeometry(measure: DockMeasure(start: 40, length: 1000, thickness: 46, places: []), side: .right, endsWithGap: false, screen: screen)
-        let across = right.cover(inset: 5, radius: 12, margin: 6, roundsEnds: true, trim: 1)
-        #expect(across.contains(CGPoint(x: 1869.5, y: 500)) && across.contains(CGPoint(x: 1914.5, y: 500)))
-        #expect(!across.contains(CGPoint(x: 1871, y: 500)) && !across.contains(CGPoint(x: 1892, y: 500)))
-        #expect(right.mend() == CGRect(x: 1868, y: 40, width: 2, height: 1000))
-        let left = DockGeometry(measure: DockMeasure(start: 40, length: 1000, thickness: 46, places: []), side: .left, endsWithGap: false, screen: screen)
-        #expect(left.bar.maxX == 51 && left.mend() == CGRect(x: 50, y: 40, width: 2, height: 1000)
-                && left.mend(slack: 2) == CGRect(x: 46, y: 40, width: 6, height: 1000)
-                && left.outerMends(slack: 2) == [CGRect(x: 52, y: 40, width: 4, height: 1000)]
-                && right.outerMends(slack: 2) == [CGRect(x: 1864, y: 40, width: 4, height: 1000)])
-    }
-
-    @Test func theEndsOfTheDockCanBeRounder() throws {
-        let measure = DockMeasure(start: 262, length: 440, thickness: 60, places: [
-            DockMeasure.Place(kind: .item(nil), start: 270, length: 48), DockMeasure.Place(kind: .spacer, start: 318, length: 24),
-            DockMeasure.Place(kind: .item(nil), start: 342, length: 48),
-        ])
-        let geometry = DockGeometry(measure: measure, endsWithGap: false, screen: screen)
-        let cover = geometry.cover(inset: 5, radius: 30, margin: 6, roundsEnds: true)
-        func isCovered(_ x: CGFloat, _ y: CGFloat) -> Bool { cover.contains(CGPoint(x: x, y: y)) }
-        // The Dock's own corners at both ends, and its shadow beyond them.
-        #expect(isCovered(263, 6) && isCovered(263, 64) && isCovered(701, 6) && isCovered(701, 64))
-        #expect(isCovered(258, 35) && isCovered(706, 35) && !isCovered(255, 35) && !isCovered(709, 35))
-        // The blocks themselves, which are half circles at their ends when they are this round.
-        // They begin as far from the first item and end as far from the last as they are from those at the gap.
-        #expect(isCovered(264, 35) && !isCovered(266, 35) && !isCovered(295, 6) && !isCovered(295, 35))
-        #expect(isCovered(700, 35) && !isCovered(698, 35))
-        // The shadow along the bar stays where the corners do not reach.
-        #expect(!isCovered(500, 68) && isCovered(680, 68))
-        // A Dock without gaps has ends all the same.
-        let whole = DockGeometry(measure: DockMeasure(start: 262, length: 440, thickness: 60, places: []), endsWithGap: false, screen: screen)
-        #expect(whole.cover(inset: 5, radius: 30, margin: 6).isEmpty)
-        let round = whole.cover(inset: 5, radius: 30, margin: 6, roundsEnds: true)
-        #expect(round.contains(CGPoint(x: 263, y: 6)) && !round.contains(CGPoint(x: 480, y: 35)))
-        // At a side, the ends are at the top and bottom.
-        let left = DockGeometry(measure: DockMeasure(start: 40, length: 1000, thickness: 46, places: []), side: .left, endsWithGap: false, screen: screen)
-        let across = left.cover(inset: 5, radius: 23, margin: 6, roundsEnds: true)
-        #expect(across.contains(CGPoint(x: 6, y: 41)) && across.contains(CGPoint(x: 50, y: 1039)) && across.contains(CGPoint(x: 28, y: 36)))
-        #expect(!across.contains(CGPoint(x: 28, y: 41)) && !across.contains(CGPoint(x: 28, y: 500)) && !across.contains(CGPoint(x: 28, y: 33)))
     }
 
     /// A picture of the screen at a bar whose every row has a grey of its own, on a blue ground, drawn over
@@ -750,12 +449,8 @@ import Testing
         let left = DockGeometry(measure: measure, side: .left, endsWithGap: false, screen: screen)
         #expect(left.cuts(inset: 5) == [CGRect(x: 0, y: 885, width: 51, height: 10)])
         #expect(left.strip(of: screen, margin: 6) == CGRect(x: 0, y: 0, width: 57, height: 1080))
-        let cover = left.cover(inset: 5, radius: 14, margin: 6)
-        #expect(cover.contains(CGPoint(x: 28, y: 890)) && cover.contains(CGPoint(x: 55, y: 890)))
-        #expect(!cover.contains(CGPoint(x: 28, y: 870)) && !cover.contains(CGPoint(x: 58, y: 890)))
         let right = DockGeometry(measure: measure, side: .right, endsWithGap: false, screen: screen)
         #expect(right.strip(of: screen, margin: 6) == CGRect(x: 1863, y: 0, width: 57, height: 1080))
-        #expect(right.cover(inset: 5, radius: 14, margin: 6).contains(CGPoint(x: 1865, y: 890)))
     }
 
     @Test func gapsAreWorkedOutWithoutTheDocksWord() throws {

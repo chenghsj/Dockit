@@ -286,10 +286,21 @@ extension DockGeometry {
         return axes.runsDown ? (place.end, place.start) : (place.start, place.end)
     }
 
+    /// The same Dock with the gaps that it is cut at, for `blocks` that come to `drawn` on it: without those that
+    /// are left whole, and with the Dock's own line in front of the suggested and recent apps where that is cut.
+    ///
+    /// The order matters. Cutting at that line puts all of the gaps in anew, and the other two take some of
+    /// them out: before it, they would have done so for nothing.
+    func cut(for blocks: BlockLook, _ drawn: BlockLook.Drawn) -> DockGeometry {
+        cut(atRecents: drawn.cutsRecents)
+            .ends(cutsRunning: blocks.cutsAtRunning, cutsFolders: blocks.cutsAtFolders)
+            .whole(before: drawn.whole)
+    }
+
     /// The same Dock, cut at its own line in front of the suggested and recent apps as well, for a Dock in
     /// blocks that sets the apps without a place of their own apart: the line would be the first thing in
     /// their block otherwise. Its place counts as a gap. A line with a gap next to it is cut already.
-    func cut(atRecents cuts: Bool) -> DockGeometry {
+    private func cut(atRecents cuts: Bool) -> DockGeometry {
         guard cuts, let recentsLine, !ownLines.contains(recentsLine) else { return self }
         var geometry = self
         geometry.spaces = spacesWithRecents
@@ -304,7 +315,7 @@ extension DockGeometry {
     ///
     /// With no such app open the two are next to each other, and one place: cut when either is, as the Dock's
     /// line would be the first thing in a block otherwise.
-    func ends(cutsRunning: Bool, cutsFolders: Bool) -> DockGeometry {
+    private func ends(cutsRunning: Bool, cutsFolders: Bool) -> DockGeometry {
         var geometry = self
         func isIn(_ rect: CGRect, _ space: CGRect) -> Bool { space.insetBy(dx: -0.5, dy: -0.5).contains(rect) }
         if let place = foldersPlace, let index = spaces.firstIndex(where: { isIn(place, $0) }) {
@@ -325,7 +336,7 @@ extension DockGeometry {
 
     /// The same Dock without the gaps in front of these items, for a Dock in blocks: it is cut at its gaps,
     /// and a gap with a thin line in it is within a block.
-    func whole(before urls: [URL]) -> DockGeometry {
+    private func whole(before urls: [URL]) -> DockGeometry {
         let paths = Set(urls.map(\.standardizedFileURL.path))
         let kept = items.filter { paths.contains($0.url.standardizedFileURL.path) }.compactMap { space(before: $0.frame) }
         guard !kept.isEmpty else { return self }
