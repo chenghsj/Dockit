@@ -273,10 +273,8 @@ final class DockWatcher {
     static func folderShares(of others: [[String: Any]], known: [String: CGFloat] = [:]) -> [String: CGFloat] {
         var shares: [String: CGFloat] = [:]
         for other in others {
-            guard other["tile-type"] as? String == "directory-tile", let data = other["tile-data"] as? [String: Any],
-                  data["displayas"] as? Int == 1,
-                  let string = (data["file-data"] as? [String: Any])?["_CFURLString"] as? String,
-                  let path = URL(string: string)?.standardizedFileURL.path else { continue }
+            let item = DockItem(other)
+            guard item.kind == .folder, let path = item.address?.standardizedFileURL.path else { continue }
             shares[path] = known[path] ?? DockGeometry.pictureShare(of: NSWorkspace.shared.icon(forFile: path))
         }
         return shares

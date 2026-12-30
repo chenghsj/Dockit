@@ -20,20 +20,13 @@ public enum FormerName {
     /// Items for the Dock, with this app's own pointing to where it is after `rename`.
     /// The Dock's bookmark for it is from before the update that replaced the app, and leads nowhere.
     static func updated(_ apps: [[String: Any]]) -> [[String: Any]] {
-        apps.map { item in
-            guard var data = item["tile-data"] as? [String: Any],
-                  data["bundle-identifier"] as? String == bundleIdentifier,
-                  let string = (data["file-data"] as? [String: Any])?["_CFURLString"] as? String,
-                  let url = string.hasPrefix("/") ? URL(fileURLWithPath: string) : URL(string: string),
-                  url.isFileURL, url.lastPathComponent == former,
+        apps.map { raw in
+            let item = DockItem(raw)
+            guard item.identifier == bundleIdentifier,
+                  let url = item.address, url.isFileURL, url.lastPathComponent == former,
                   !FileManager.default.fileExists(atPath: url.path),
-                  FileManager.default.fileExists(atPath: renamed(url).path) else { return item }
-            data["file-data"] = ["_CFURLString": renamed(url).absoluteString, "_CFURLStringType": 15] as [String: Any]
-            data["file-label"] = "Dockit"
-            data["book"] = nil
-            var item = item
-            item["tile-data"] = data
-            return item
+                  FileManager.default.fileExists(atPath: renamed(url).path) else { return raw }
+            return item.moved(to: renamed(url), name: "Dockit").raw
         }
     }
 

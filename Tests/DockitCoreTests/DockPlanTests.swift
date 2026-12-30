@@ -2,14 +2,7 @@ import Foundation
 import Testing
 @testable import DockitCore
 
-private func app(_ id: String) -> [String: Any] {
-    ["tile-type": "file-tile", "tile-data": [
-        "file-label": id, "bundle-identifier": id,
-        "file-data": ["_CFURLString": "file:///Applications/\(id).app/", "_CFURLStringType": 15],
-    ] as [String: Any]]
-}
-
-private func tiles(_ ids: String...) -> [DockTile] { DockTile.tiles(from: ids.map(app)) }
+private func tiles(_ ids: String...) -> [DockTile] { DockTile.tiles(from: ids.map { dockApp($0) }) }
 
 @Suite struct DockPlanTests {
     private let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -68,9 +61,6 @@ private func tiles(_ ids: String...) -> [DockTile] { DockTile.tiles(from: ids.ma
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try PropertyListSerialization.data(fromPropertyList: inside.map(\.raw), format: .binary, options: 0).write(to: url)
         }
-        let downloads: [String: Any] = ["tile-type": "directory-tile", "tile-data": [
-            "file-label": "Downloads", "file-data": ["_CFURLString": "file:///Users/me/Downloads/", "_CFURLStringType": 15],
-        ] as [String: Any]]
         let dock = DockContents(apps: plan.apps, others: plan.folders + [downloads])
         #expect(dock.signature(folders: root) == plan.signature)
         #expect(plan.signature == [

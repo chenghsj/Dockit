@@ -2,12 +2,7 @@ import Foundation
 import Testing
 @testable import DockitCore
 
-private func tile(_ id: String) -> DockTile {
-    DockTile.tiles(from: [["tile-type": "file-tile", "tile-data": [
-        "file-label": id, "bundle-identifier": id,
-        "file-data": ["_CFURLString": "file:///Applications/\(id).app/", "_CFURLStringType": 15],
-    ] as [String: Any]]])[0]
-}
+private func tile(_ id: String) -> DockTile { DockTile.tiles(from: [dockApp(id)])[0] }
 
 private func arrangement(_ places: [(String, String)]) -> Arrangement {
     var settings = SorterSettings()
