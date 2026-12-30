@@ -16,6 +16,9 @@ struct DockPresence {
         var hides: Bool
         /// Whether the pointer or an open group keeps it on the screen.
         var isKept: Bool
+        /// Whether an open group keeps it there, or the pointer has called it at the screen's edge and it has
+        /// not had the time to come yet. A pointer that only rests near the edge has not called it.
+        var isCalled: Bool
         /// Where things are in it, when that is known.
         var geometry: DockGeometry?
         /// The Dock's setting for how long it takes to slide in or out.
@@ -65,6 +68,20 @@ struct DockPresence {
     /// Whether the Dock has said that it is at its place, since it came.
     private var hasSaidItArrived = false
 
+    /// Whether the Dock counted as on the screen at the last look.
+    var isThere: Bool { shownSince != nil }
+
+    /// Whether a Dock that may be away has to be looked for on the screen now. Looking takes a thousandth
+    /// of a second or two each time, with the main thread waiting for the window server, and with the pointer
+    /// near the screen's edge it is asked for some ninety times a second, for as long as the pointer rests there.
+    /// A Dock that is away only comes once the pointer has called it at the very edge, after the wait it is set to.
+    /// So it is looked for every time while it `isAbout`, which is there or called, and otherwise ten times
+    /// a second, which is for a Dock that the keyboard calls.
+    static func looks(now: TimeInterval, isAbout: Bool, unseenAt: TimeInterval?) -> Bool {
+        // A little less than a tenth of a second, for a timer that comes that often and a moment early.
+        isAbout || unseenAt.map { now - $0 > 0.09 } ?? true
+    }
+
     /// Where things are while the Dock is on the screen, and how much of it is still beyond the screen's edge
     /// while it slides in, from 1 to 0, as far as the time since it came tells. Nil while it is away.
     private mutating func shown(_ dock: Sight) -> (geometry: DockGeometry, away: Double)? {
@@ -78,6 +95,9 @@ struct DockPresence {
         // asked as often: the pointer leaving is what sends it away, and that is seen above.
         let hasArrived = shownSince.map { now - $0 > dock.slideTime } ?? false
         let wasJustSeen = hasArrived && now - seenAt < 0.1
+        // Also for a Dock that does not hide: where an app fills the screen it is away, and called like one that does.
+        let isAbout = shownSince != nil || dock.isCalled
+        guard wasJustSeen || Self.looks(now: now, isAbout: isAbout, unseenAt: unseenAt) else { return nil }
         var isShown = true
         if !wasJustSeen { (isShown, now) = dock.isOnScreen() }
         if isShown {
