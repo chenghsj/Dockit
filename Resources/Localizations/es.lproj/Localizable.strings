@@ -283,6 +283,9 @@
 "結束這一份" = "Salir de esta copia";
 "語言" = "Idioma";
 "跟隨系統" = "Igual que el sistema";
+"外觀" = "Apariencia";
+"淺色" = "Claro";
+"深色" = "Oscuro";
 "選單列和系統的對話框要重新打開 %@ 才會換。" = "La barra de menús y los cuadros de diálogo del sistema cambiarán cuando vuelvas a abrir %@.";
 "重新開啟" = "Volver a abrir";
 "現在畫不出線和區塊" = "Ahora no se pueden dibujar líneas ni bloques";

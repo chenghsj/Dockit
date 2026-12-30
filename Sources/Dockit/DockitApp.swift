@@ -12,6 +12,7 @@ struct DockitApp: App {
     @State private var updater = Updater()
     @State private var state = WindowState()
     @AppStorage(showsMenuBarIcon) private var showsMenuBarIcon = true
+    @AppStorage(AppAppearance.key) private var appearance: AppAppearance?
 
     init() {
         let model = DockModel()
@@ -28,6 +29,7 @@ struct DockitApp: App {
             ContentView(model: model, hover: hover, updater: updater, state: state)
                 .environment(\.locale, AppLanguage.shared.locale)
                 .frame(minWidth: 820, minHeight: 480)
+                .preferredColorScheme(appearance?.colorScheme)
                 .background(WindowFinder { delegate.track($0) })
         }
         .defaultSize(width: 1200, height: 720)

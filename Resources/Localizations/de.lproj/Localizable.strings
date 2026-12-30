@@ -283,6 +283,9 @@
 "結束這一份" = "Diese Kopie beenden";
 "語言" = "Sprache";
 "跟隨系統" = "Systemstandard";
+"外觀" = "Erscheinungsbild";
+"淺色" = "Hell";
+"深色" = "Dunkel";
 "選單列和系統的對話框要重新打開 %@ 才會換。" = "Die Menüleiste und die Dialoge des Systems ändern sich erst, wenn %@ erneut geöffnet wird.";
 "重新開啟" = "Erneut öffnen";
 "現在畫不出線和區塊" = "Linien und Blöcke können gerade nicht gezeichnet werden";

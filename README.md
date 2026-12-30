@@ -38,6 +38,7 @@ The app is not notarized yet. The first time, macOS refuses to open it: allow it
 - **Accessibility** (optional) tells the app where each item of the Dock is, and where the Dock is while it slides in or out. Without it the places are worked out from the Dock's settings, which only works for a Dock at the bottom without magnification or recent apps.
 - **Screen Recording** is only needed for blocks. The gaps are covered with what is behind the Dock; the recording is shown and never saved.
 - Settings and backups are in `~/Library/Application Support/Dockit`.
+- The window is light or dark like the system, or always one of the two: Settings › General › Appearance. What the app shows at the Dock follows the system, as the Dock does.
 - The interface is in English, Traditional Chinese, Simplified Chinese, Japanese, Korean, French, German and Spanish.
 
 ## Build
