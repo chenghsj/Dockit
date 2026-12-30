@@ -40,6 +40,8 @@ final class DockModel {
     /// Whether the Dock has been made plain for the time between quitting and starting, and is still to be
     /// arranged again. It counts as arranged until then, or what waits would be measured against a plain one.
     var isPlainForNow: Bool
+    /// What the Dock was really made of when it was last read, plain or not. It is only written to while it still is.
+    private(set) var foundDock: [String] = []
     /// Lets some time pass, for the Dock to start.
     let wait: DockWriter.Wait
     private let appFolders: [URL]
@@ -211,7 +213,8 @@ final class DockModel {
     }
 
     func tile(_ id: String) -> DockTile? {
-        arrangement.tile(id) ?? pool.first { $0.id == id }
+        // The Dock's own entry for an app that was taken out here comes back as it was, wherever else the app is.
+        arrangement.tile(id) ?? applied.arrangement.tile(id) ?? pool.first { $0.id == id }
     }
 
     // MARK: The Dock
@@ -226,6 +229,7 @@ final class DockModel {
 
     private func readDock() throws -> DockContents {
         let current = try preferences.read()
+        foundDock = current.signature(folders: storage.folderDirectory)
         guard isPlainForNow, var arranged = writer.arranged(current) else { return current }
         arranged.timing = current.timing
         return arranged

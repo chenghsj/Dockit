@@ -30,7 +30,12 @@ public struct AppliedDock {
         let look = storage.loadDrawn()
         isKnown = applied != nil
         var settings = applied ?? look ?? chosen
-        if let look { settings.look = look.look }
+        if let look {
+            settings.look = look.look
+        } else {
+            // Versions without that file drew what was chosen at once, but only the gaps that were applied are there.
+            settings.look = chosen.look.keepingSeparators(of: settings.look)
+        }
         arrangement = Arrangement(settings: settings)
         drawing = arrangement.drawing(on: DockSite(storage: storage, side: nil, showsRecents: false))
         // Kept from the start, or a choice that still waits when the app quits would count as applied.
@@ -39,7 +44,7 @@ public struct AppliedDock {
 
     public var settings: SorterSettings { arrangement.settings }
 
-    /// What "apply" would do for an arrangement that is chosen for this Dock.
+    /// What an arrangement goes by that is made for this Dock, at `side` of the screen.
     public func site(side: DockSide?) -> DockSite {
         DockSite(storage: storage, side: side, showsRecents: showsRecents)
     }
@@ -126,11 +131,13 @@ public struct AppliedDock {
         let root = storage.folderDirectory
         let signature = contents.signature(folders: root)
         let isOther = signature != self.signature
+        // Only a Dock that was as arranged here says with its gaps where the categories are.
+        let wasArranged = isOther && !isOwn && arrangement.plan(on: site(side: timing.side)).signature == self.signature
         timing = contents.timing ?? timing
         showsRecents = contents.showsRecents
         var settings = settings
         var moves: [Arrangement.Move] = []
-        if isOther, !isOwn {
+        if wasArranged {
             moves = arrangement.moves(to: contents.sections(folders: root))
             arrangement.adopt(moves)
             settings = arrangement.settings

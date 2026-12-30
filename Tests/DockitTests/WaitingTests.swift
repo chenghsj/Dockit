@@ -293,4 +293,66 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         while undo.canUndo, model.dockTint != nil { undo.undo() }
         #expect(model.dockTint == nil && model.placement["com.apple.mail"] == "browser", "The step before it stays")
     }
+
+    @Test func aDockThatWasNeverArrangedSaysNothingAboutCategories() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        // A gap that its user put there, which makes as many parts as there are categories.
+        let gap: [String: Any] = ["tile-type": "small-spacer-tile", "tile-data": [String: Any]()]
+        func write(_ apps: [[String: Any]]) throws {
+            try fixture.preferences.write(DockContents(apps: apps, others: [Fixture.downloads]))
+        }
+        let (mail, safari, chrome) = (Fixture.tile("com.apple.mail", "Mail"), Fixture.tile("com.apple.Safari", "Safari"),
+                                      Fixture.tile("com.google.Chrome", "Chrome"))
+        try write([mail, safari, gap, chrome])
+        let model = start(fixture)
+        try write([mail, safari, gap, chrome, Fixture.tile("com.apple.TV", "TV")])
+        model.reload()
+        #expect(model.settings.assignments.isEmpty && model.placement["com.apple.mail"] == "communication")
+        #expect(model.placement["com.google.Chrome"] == "browser" && model.placement["com.apple.TV"] == "entertainment")
+    }
+
+    @Test func whatAnEarlierVersionDrewIsStillDrawn() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        await model.apply()
+        // Chosen in 0.3.3, which drew the colour at once and kept no record of what is drawn.
+        model.setSpacer(.regular)
+        model.setDockTint(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 0.4))
+        try FileManager.default.removeItem(at: fixture.directory.appending(path: "applied-look.json"))
+        let again = start(fixture)
+        #expect(again.applied.drawing.look.tint == model.dockTint)
+        #expect(again.applied.settings.spacer == .line && again.applied.drawing.lines.count == 2 && again.changeCount > 0)
+        again.discardChanges()
+        #expect(again.settings.spacer == .line && again.dockTint != nil)
+    }
+
+    @Test func applyingWorksWhileTheDockIsStillPlain() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        fixture.model.setSpacer(.small)
+        await fixture.model.apply()
+        fixture.model.setSpacer(.regular)
+        await fixture.model.makeDockPlain()
+        let again = start(fixture)
+        #expect(await again.apply())
+        let applied = try fixture.dock
+        #expect(applied.contains("spacer:spacer-tile") && !again.hasChanges)
+        await again.arrangeDockAgain()
+        #expect(try fixture.dock == applied, "What was applied since is not taken back")
+    }
+
+    @Test func anAppPutBackIsTheOneThatWasThere() async throws {
+        // Installed somewhere else than where the Dock has it.
+        let fixture = try Fixture(apps, installed: [("com.apple.TV", "TV")])
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        await model.apply()
+        model.remove(tileID: "com.apple.TV")
+        model.reload()
+        await model.loadInstalledApps()
+        model.add(tileID: "com.apple.TV")
+        #expect(!model.hasChanges && model.applied.drawing.lines.last?.url?.path == "/Missing/TV.app")
+    }
 }

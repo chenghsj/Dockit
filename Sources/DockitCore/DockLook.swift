@@ -71,6 +71,15 @@ public struct DockLook: Equatable, Sendable {
         return look
     }
 
+    /// This look with the separators of `other`, for what is in the Dock itself.
+    func keepingSeparators(of other: DockLook) -> DockLook {
+        var look = self
+        (look.spacer, look.separators) = (other.spacer, other.separators)
+        (look.blockSpacer, look.blockSeparators) = (other.blockSpacer, other.blockSeparators)
+        look.separatesRunning = other.separatesRunning
+        return look
+    }
+
     // MARK: Settings
 
     /// All there is to know about each setting. Never changes, so it can be read from anywhere.

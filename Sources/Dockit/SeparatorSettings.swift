@@ -8,7 +8,7 @@ struct SeparatorSettings: View {
     let model: DockModel
     private var maySplit: Bool { Permissions.shared.mayRecordScreen }
     /// Whether the Dock's places are not to be had, so that neither lines nor blocks can be drawn.
-    private var lacksPlaces: Bool { DockWatcher.lacksPermission }
+    @State private var lacksPlaces = DockWatcher.lacksPermission
 
     private var style: DividerStyle { model.settings.dividerStyle }
     /// Each has a place in front of it. For the first one that is the place after the Finder.
@@ -93,7 +93,14 @@ struct SeparatorSettings: View {
             if model.settings.splitsDock { blocks }
         }
         .settingsPage()
-        .task { await Permissions.shared.watch(.readingDock) }
+        // The permission counts as soon as it is given, in the system's settings and so while this page is open.
+        // It is no longer needed once the Dock is made a plain one there, either.
+        .task {
+            repeat {
+                lacksPlaces = DockWatcher.lacksPermission
+                try? await Task.sleep(for: .seconds(1))
+            } while lacksPlaces && !Task.isCancelled
+        }
     }
 
     private var lines: some View {

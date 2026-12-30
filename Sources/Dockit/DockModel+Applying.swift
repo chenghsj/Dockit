@@ -115,7 +115,7 @@ extension DockModel {
         }
         return await write(arrangement.settings, message: localized("已套用到 Dock。")) {
             await writer.apply(
-                plan, timing: timing, over: applied.signature, settings: applied.isKnown ? applied.settings : nil, backsUp: backsUp
+                plan, timing: timing, over: foundDock, settings: applied.isKnown ? applied.settings : nil, backsUp: backsUp
             )
         }
     }
@@ -148,7 +148,7 @@ extension DockModel {
         guard settings.leavesDockPlain || always, !isApplying else { return }
         reload()
         isApplying = true
-        let outcome = await writer.makePlain(over: applied.signature)
+        let outcome = await writer.makePlain(over: foundDock)
         isApplying = false
         guard let outcome else { return }
         // What waits here is for the Dock that will be arranged again, and has to outlast quitting.
@@ -160,12 +160,14 @@ extension DockModel {
     /// Puts back what `makeDockPlain` took out: the same Dock, or what was last applied with whatever the Dock got
     /// since. What was chosen and not applied still waits. What cannot be put back is tried again at the next start.
     func arrangeDockAgain() async {
-        guard let before = writer.beforePlain else { return }
+        guard writer.beforePlain != nil else { return }
         var isDone = false
         // The Dock may be starting, as at login.
         for attempt in 0..<2 where !isDone {
             if attempt > 0 { await wait(.seconds(3)) }
             reload()
+            // Nothing is left to do when something else was applied or put back meanwhile.
+            guard let before = writer.beforePlain else { return }
             guard let current = try? preferences.read() else { continue }
             let root = storage.folderDirectory
             if current.hasHelpers(folders: root) {
@@ -198,7 +200,7 @@ extension DockModel {
     func returnMarks() async {
         guard applied.settings.indicator.isOwn, !isApplying else { return }
         reload()
-        await write(message: "") { await writer.setIndicators(true, over: applied.signature) }
+        await write(message: "") { await writer.setIndicators(true, over: foundDock) }
     }
 
     func restore(_ backup: DockBackup) async {
@@ -210,7 +212,7 @@ extension DockModel {
             let kept = contents.settings
             let outcome = await write(kept?.keepingPreferences(of: applied.settings), message: localized("已還原 Dock。")) {
                 await writer.restore(
-                    apps: contents.apps, others: contents.others, timing: contents.timing, over: applied.signature,
+                    apps: contents.apps, others: contents.others, timing: contents.timing, over: foundDock,
                     settings: applied.isKnown ? applied.settings : nil
                 )
             }
