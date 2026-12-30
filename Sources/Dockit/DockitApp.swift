@@ -122,14 +122,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static weak var model: DockModel?
     private static weak var shownWindow: NSWindow?
     private weak var window: NSWindow?
+    /// Until when the app comes back by itself if the system puts it behind the others.
+    private static var staysInFrontUntil: Date?
 
     /// With a window open the app is in the Dock, unless its icon is to stay out of it.
     static func showWindowed() {
         let hides = UserDefaults.standard.bool(forKey: DockitApp.hidesDockIcon)
         let policy: NSApplication.ActivationPolicy = hides ? .accessory : .regular
         guard NSApp.activationPolicy() != policy else { return comeForward() }
+        // Leaving the Dock takes the window off the screen and puts the app behind the others. That arrives
+        // a moment later, up to 0.13 s and sometimes twice, and until then the app still counts as active,
+        // so that asking to come forward does nothing. `didResignActive` asks again when it happens.
+        staysInFrontUntil = hides ? Date(timeIntervalSinceNow: 0.5) : nil
         NSApp.setActivationPolicy(policy)
-        // Leaving the Dock takes the window off the screen and puts the app behind the others.
         DispatchQueue.main.async {
             shownWindow?.makeKeyAndOrderFront(nil)
             comeForward()
@@ -140,6 +145,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// while the app has no window yet: with the main window or the settings open behind another app,
     /// the other one opened from the menu bar stayed behind as well.
     static func comeForward() { NSApp.activate(ignoringOtherApps: true) }
+
+    func applicationDidResignActive(_ notification: Notification) {
+        guard let until = Self.staysInFrontUntil, until > .now else { return }
+        Self.comeForward()
+    }
 
     /// Opening the app again brings back its window. Out of the Dock, that does not happen by itself.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -163,6 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func willClose() {
+        Self.staysInFrontUntil = nil
         if showsMenuBarIcon { NSApp.setActivationPolicy(.accessory) }
     }
 
