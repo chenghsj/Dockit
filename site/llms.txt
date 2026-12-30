@@ -1,0 +1,41 @@
+# Dockit
+
+> Dockit is a free, open-source Mac app that sorts the apps in the macOS Dock into categories and separates the categories with lines, gaps, or blocks. It arranges the Dock that comes with macOS and does not replace it.
+
+- Website: https://chenghsj.github.io/Dockit/
+- Download (version {{version}}): https://github.com/chenghsj/Dockit/releases/download/v{{version}}/Dockit-{{version}}.dmg
+- Requires: macOS 14 or later
+- Price: free
+- License: MIT
+- Source code: https://github.com/chenghsj/Dockit
+
+## What it does
+
+- Categories: Dockit sorts the apps in the Dock into categories the first time it opens. Apps and whole categories can be dragged to change the order.
+- Separators: a thin line, a wide line, or a gap in one of three widths between categories, for the whole Dock or for one place at a time.
+- Blocks: the Dock is split at its gaps, so each category sits in a block of its own.
+- Groups: several apps share one place in the Dock and pop up under the pointer.
+- Folders: a whole category can be kept in one folder on the right side of the Dock.
+- Backups: Dockit backs up the Dock's layout each time before it applies changes, and always keeps the Dock as it was before Dockit was used.
+
+## Install
+
+1. Download Dockit and open the disk image.
+2. Drag Dockit into the Applications folder and open it.
+3. Dockit is not notarized yet, so macOS blocks it the first time. Allow it in System Settings, under Privacy & Security, with Open Anyway.
+
+Dockit updates itself afterwards.
+
+## Good to know
+
+- Thin lines, blocks, and pop-up groups are drawn by Dockit while it runs, so it has to stay open for those. Its window can be closed; it stays in the menu bar.
+- Accessibility is optional. It lets Dockit locate each item of the Dock and follow the Dock as it slides in and out. Without it, Dockit works the places out from the Dock's settings, which only works for a Dock at the bottom with magnification off and recent apps hidden.
+- Screen Recording is only needed for blocks. Dockit shows what is behind the Dock in the gaps between blocks, and never saves the recording.
+- Settings and backups are kept on the Mac in ~/Library/Application Support/Dockit.
+
+## Links
+
+- [Website](https://chenghsj.github.io/Dockit/): what Dockit does, with a Dock to try the layouts on
+- [README](https://github.com/chenghsj/Dockit/blob/main/README.md): features, installation, permissions, and how to build it
+- [Releases](https://github.com/chenghsj/Dockit/releases): every version and its notes
+- [License](https://github.com/chenghsj/Dockit/blob/main/LICENSE): MIT

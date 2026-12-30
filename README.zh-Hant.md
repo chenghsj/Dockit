@@ -6,6 +6,8 @@
 
 [![需要 macOS 14 以上](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)](https://github.com/chenghsj/Dockit/releases/latest)
 
+**[chenghsj.github.io/Dockit](https://chenghsj.github.io/Dockit/)**
+
 </div>
 
 把 macOS Dock 上的 app 依類別排好，類別之間加上分隔線或間隔。

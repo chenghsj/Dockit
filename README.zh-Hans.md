@@ -6,6 +6,8 @@
 
 [![需要 macOS 14 或更高版本](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)](https://github.com/chenghsj/Dockit/releases/latest)
 
+**[chenghsj.github.io/Dockit](https://chenghsj.github.io/Dockit/)**
+
 </div>
 
 把 macOS 程序坞上的 App 按类别排好，类别之间加上分隔线或间隔。
