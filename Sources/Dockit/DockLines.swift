@@ -37,6 +37,8 @@ final class DockLines {
     private var looks: (since: TimeInterval, moved: Int) = (0, 0)
     /// Until when the Dock's items may still be moving to new places, after an app has come or gone.
     private var settlesUntil = -Double.infinity
+    /// When this last looked.
+    private var lookedAt = -Double.infinity
     private var monitor: Any?
     private var timer: Timer?
     private var images: [String: NSImage] = [:]
@@ -72,10 +74,19 @@ final class DockLines {
     }
 
     private func watchPointer() {
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
+            // Where the pointer was, and not where it is by now: it may only touch the edge between two looks.
+            let place = event.window == nil ? event.locationInWindow : NSEvent.mouseLocation
             MainActor.assumeIsolated {
-                guard let self, !self.isFast, self.watcher.isPointerAtDock else { return }
-                self.schedule(after: 0, isFast: true)
+                guard let self else { return }
+                // Followed closely already, or about to look.
+                guard !self.isFast else { return self.watcher.notePointer(at: place) }
+                guard self.watcher.isPointerAtDock else { return }
+                self.watcher.notePointer(at: place)
+                // Right away, but no more often than the screen is drawn however often the pointer is heard of:
+                // near a Dock that is away, every move comes here.
+                let wait = self.lookedAt + 1 / 60 - ProcessInfo.processInfo.systemUptime
+                self.schedule(after: max(wait, 0), isFast: true)
             }
         }
     }
@@ -142,8 +153,11 @@ final class DockLines {
         let wantsMarks = model.drawsMarks
         let isNeeded = !drawn.isEmpty || tint != nil || wantsBlocks || wantsMarks
         let now = ProcessInfo.processInfo.systemUptime
+        lookedAt = now
         // A cover that is not where the gaps are would lie on the items.
         let isSettling = wantsBlocks && now < settlesUntil
+        // Before anything asks whether the Dock is about: that depends on whether the pointer has called it.
+        if isNeeded { watcher.notePointer() }
         // Items that grow under the pointer are somewhere else with every move of it.
         let isGrowing = isNeeded && watcher.isGrowing
         if isNeeded { watcher.refresh(maxAge: isDragging || isSettling ? 0.05 : 1) }
@@ -186,14 +200,18 @@ final class DockLines {
         // Keep up while the Dock is about to come or go, and save energy otherwise.
         // As often as the screen is drawn: a start seen late shows as lines that lag behind the Dock.
         let isNear = isNeeded && watcher.isHiding && (watcher.isPointerAtDock || watcher.isHeld)
+        // With the pointer only resting near a Dock that is away, nothing happens until the pointer moves,
+        // which is heard of as it does, unless this app is in front. The Dock is looked for ten times a second then,
+        // for one that the keyboard calls.
+        let isAwaited = isNear && (watcher.isAbout || NSApp.isActive)
         // The monitor does not hear of the pointer while this app is in front, so the pointer is looked at instead.
         // A colour being picked is followed as well.
         let isWatching = isNeeded && (watcher.isHiding || tint != nil) && NSApp.isActive
         let isFollowing = isWatching || (covers && (dock.isLeaving || isSettling))
         // While items grow, see `growth`.
         schedule(
-            after: isGrowing ? 1 / 120 : dock.isSliding || isNear ? 1 / 60 : isFollowing ? 1 / 30 : 1,
-            isFast: isNear || dock.isSliding || isGrowing
+            after: isGrowing ? 1 / 120 : dock.isSliding || isAwaited ? 1 / 60 : isFollowing ? 1 / 30 : isNear ? 1 / 10 : 1,
+            isFast: isAwaited || dock.isSliding || isGrowing
         )
         // Sent to the screen now, and not when the app next comes to rest: every moment counts.
         if isGrowing { CATransaction.flush() }

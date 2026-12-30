@@ -10,6 +10,8 @@ private final class LookedAt {
     var hides = true
     /// Whether the pointer or an open group keeps the Dock on the screen.
     var isKept = true
+    /// Whether an open group keeps it there or the pointer has called it at the screen's edge.
+    var isCalled = true
     var isOnScreen = true
     var geometry: DockGeometry?
     /// How often the window list was looked at, and how long it takes to answer.
@@ -25,7 +27,9 @@ private final class LookedAt {
     }
 
     private func sight(at time: TimeInterval) -> DockPresence.Sight {
-        DockPresence.Sight(time: time, hides: hides, isKept: isKept, geometry: geometry, slideTime: slideTime) { [self] in
+        DockPresence.Sight(
+            time: time, hides: hides, isKept: isKept, isCalled: isCalled, geometry: geometry, slideTime: slideTime
+        ) { [self] in
             asks += 1
             return (isOnScreen, time + answersAfter)
         }
@@ -125,6 +129,26 @@ private func isClose(_ one: Double, _ other: Double) -> Bool { abs(one - other) 
         dock.isKept = false
         dock.look(at: 10.9)
         #expect(dock.asks == 6)
+    }
+
+    @Test func aDockThatIsAwayIsLookedForOnlyNowAndThenUntilItIsCalled() {
+        #expect(DockPresence.looks(now: 10, isAbout: false, unseenAt: nil), "Never looked for yet")
+        #expect(!DockPresence.looks(now: 10.05, isAbout: false, unseenAt: 10), "The pointer rests near the edge without calling it")
+        #expect(DockPresence.looks(now: 10.1, isAbout: false, unseenAt: 10), "A Dock that the keyboard calls is still found soon")
+        #expect(DockPresence.looks(now: 10.01, isAbout: true, unseenAt: 10), "Called at the edge, on the screen, or kept there")
+        // The pointer rests near the edge for a second with the Dock away, looked at sixty times.
+        let dock = LookedAt()
+        (dock.isOnScreen, dock.isCalled) = (false, false)
+        for step in 0..<60 { #expect(dock.look(at: 10 + Double(step) / 60).shown == nil) }
+        #expect(dock.asks == 10)
+        // Called at the edge, it is looked for with every look.
+        dock.isCalled = true
+        for step in 0..<6 { dock.look(at: 11 + Double(step) / 60) }
+        #expect(dock.asks == 16)
+        // The keyboard brings it up while the pointer only rests there. Once found it is looked for with every look.
+        (dock.isOnScreen, dock.isCalled) = (true, false)
+        #expect(dock.look(at: 12).shown == dock.geometry && dock.asks == 17)
+        #expect(dock.look(at: 12.02).shown == dock.geometry && dock.asks == 18)
     }
 
     @Test func theDockIsStillThereWhileDesktopsAreSwitched() {

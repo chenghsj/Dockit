@@ -16,6 +16,10 @@ final class DockWatcher {
     private var lacksPlaces = false
     /// Whether the Dock is on the screen, going by what was seen of it so far.
     private var presence = DockPresence()
+    /// The Dock's setting for how long the pointer waits at the screen's edge before the Dock comes.
+    private var callTime = DockTiming.systemDelay
+    /// When the pointer was last found at the edge of a screen where it calls the Dock.
+    private var calledAt = -Double.infinity
     /// Set while the Dock is kept on the screen with the pointer elsewhere, for an open group.
     var isHeld = false
     /// Whether items grow under the pointer, so that their places change as it moves.
@@ -108,7 +112,16 @@ final class DockWatcher {
     }
 
     /// How old the places may be: they change with every move of the pointer over a Dock that magnifies.
-    var followingAge: TimeInterval { isMagnified && isPointerNearDock ? 0.04 : 1 }
+    /// Not while it is away: nothing grows under a pointer that only rests near the screen's edge.
+    var followingAge: TimeInterval { isMagnified && isPointerNearDock && isAbout ? 0.04 : 1 }
+
+    /// Whether the Dock is on the screen or may be coming: it does not hide, it is there or kept there,
+    /// or the pointer has called it at the screen's edge and it has not had the time to come yet.
+    var isAbout: Bool { !hides || presence.isThere || isCalled }
+
+    /// Whether an open group keeps the Dock on the screen, or the pointer has called it at the screen's edge
+    /// and it has not had the time to come yet.
+    private var isCalled: Bool { isHeld || now - calledAt < callTime + 1 }
 
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
@@ -131,12 +144,24 @@ final class DockWatcher {
     /// Whether the pointer is at the very edge of the screen that the Dock comes from, which is what calls it.
     var isPointerAtEdge: Bool {
         guard let screen = NSScreen.screens.first?.frame else { return false }
-        let pointer = NSEvent.mouseLocation
-        return switch edge.side {
+        return isAtEdge(NSEvent.mouseLocation, of: screen)
+    }
+
+    private func isAtEdge(_ pointer: CGPoint, of screen: CGRect) -> Bool {
+        switch edge.side {
         case .bottom: pointer.y <= screen.minY + 2
         case .left: pointer.x <= screen.minX + 2
         case .right: pointer.x >= screen.maxX - 2
         }
+    }
+
+    /// Takes note of a pointer that is at the edge where it calls the Dock, on any screen: the Dock goes
+    /// to the screen it is called on. To be told of every place the pointer is found at while it is near the Dock.
+    func notePointer(at pointer: CGPoint = NSEvent.mouseLocation) {
+        let isCalling = NSScreen.screens.contains {
+            $0.frame.insetBy(dx: -1, dy: -1).contains(pointer) && isAtEdge(pointer, of: $0.frame)
+        }
+        if isCalling { calledAt = now }
     }
 
     /// Has the Dock followed for the next moments, to be asked for as long as it may be about to slide or is sliding.
@@ -155,7 +180,8 @@ final class DockWatcher {
     }
 
     /// Whether items are growing under the pointer now, and the places of all of them change as it moves.
-    var isGrowing: Bool { isMagnified && isPointerNearDock }
+    /// Not while the Dock is away: nothing grows under a pointer that only rests near the screen's edge.
+    var isGrowing: Bool { isMagnified && isPointerNearDock && isAbout }
 
     /// Whether the Dock has moved the item under the pointer since its places were last read.
     var hasGrowthMoved: Bool {
@@ -191,6 +217,7 @@ final class DockWatcher {
         showsRecents = contents.showsRecents
         hides = contents.timing?.hides ?? false
         slideTime = contents.timing?.duration ?? DockTiming.systemDuration
+        callTime = contents.timing?.delay ?? DockTiming.systemDelay
         isMagnified = value("magnification") as? Bool == true
         // A Dock that is away needs no places.
         guard !hides || isPointerAtDock || isHeld else {
@@ -241,10 +268,14 @@ final class DockWatcher {
         }
     }
 
-    /// What is known of the Dock now, for `presence`.
-    private var sight: DockPresence.Sight {
+    /// What is known of the Dock now, for `presence`. Takes note of the pointer first, as whether the Dock
+    /// has been called is part of it.
+    private func sight() -> DockPresence.Sight {
+        notePointer()
         let isKept = isPointerAtDock || isHeld
-        return DockPresence.Sight(time: now, hides: hides, isKept: isKept, geometry: geometry, slideTime: slideTime) { [self] in
+        return DockPresence.Sight(
+            time: now, hides: hides, isKept: isKept, isCalled: isCalled, geometry: geometry, slideTime: slideTime
+        ) { [self] in
             (isShown, now)
         }
     }
@@ -253,7 +284,7 @@ final class DockWatcher {
     /// While nothing is drawn at it, `isNeeded` is false, and the Dock is not asked.
     func look(at start: TimeInterval, isNeeded: Bool) -> DockPresence.Look {
         presence.look(
-            at: start, sight,
+            at: start, sight(),
             // What is drawn here is seen a little later than the Dock at the place it gives.
             followed: { followedAway(ahead: 0.015) },
             pointer: NSEvent.mouseLocation, isPointerAtEdge: isPointerAtEdge, isNeeded: isNeeded
@@ -262,7 +293,7 @@ final class DockWatcher {
 
     /// Where things are, once the Dock has finished sliding in. Nil while it is away or moving.
     func settledGeometry() -> DockGeometry? {
-        presence.settled(sight)
+        presence.settled(sight())
     }
 
     var isHiding: Bool { hides }
