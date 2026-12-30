@@ -139,7 +139,7 @@ extension DockGeometry {
         spaces.map(axes.atDock).compactMap { space -> (cut: DockRect, lackBefore: CGFloat, lackAfter: CGFloat)? in
             let room = space.length - Self.leastCut
             guard room >= 0 else { return nil }
-            let wanted = (before: inset + pictureBulge(at: space.start), after: inset + pictureBulge(at: space.end))
+            let wanted = (before: inset + bulge(at: space.start), after: inset + bulge(at: space.end))
             var (before, after) = wanted
             if before + after > room {
                 // Both give way, by as large a share of what they would take.
@@ -158,6 +158,19 @@ extension DockGeometry {
 }
 
 private extension DockGeometry {
+    /// The bar goes on for about half a point beyond the place the Dock gives for its row of items. A pixel
+    /// of its edge may lie there whole.
+    static let edgeReach: CGFloat = 1.5
+
+    /// How much further a block reaches beyond the place of the item that ends or begins at `edge` along the
+    /// Dock, for that item's picture: see `bulges`.
+    func bulge(at edge: CGFloat, within reach: CGFloat = 0.5) -> CGFloat {
+        bulges.first { bulge in
+            let place = axes.atDock(bulge.frame)
+            return abs(place.start - edge) < reach || abs(place.end - edge) < reach
+        }?.amount ?? 0
+    }
+
     /// Where the bar is taken to end at the side that faces the middle of the screen, while the line at that
     /// edge is taken out by an `EdgeMend`: where the line begins, which is the whole point next to the bar.
     /// In from the screen's edge, which is at a whole point itself.
@@ -237,8 +250,8 @@ private extension DockGeometry {
         // By the pictures of the first and the last item, as at a cut: the Trash is narrow, see `bulges`.
         // And less by what the block could not take at its cut, for as much room at both its ends.
         let makesEnds = shape.roundsEnds && !cuts.isEmpty
-        let head = shape.inset + pictureBulge(at: bar.start + endRoom, within: 1.5) - (parts.first?.lackBefore ?? 0)
-        let tail = shape.inset + pictureBulge(at: bar.end - endRoom, within: 1.5) - (parts.last?.lackAfter ?? 0)
+        let head = shape.inset + bulge(at: bar.start + endRoom, within: 1.5) - (parts.first?.lackBefore ?? 0)
+        let tail = shape.inset + bulge(at: bar.end - endRoom, within: 1.5) - (parts.last?.lackAfter ?? 0)
         let more = makesEnds ? max(endRoom - head - trim, 0) : 0
         let moreAtTail = makesEnds ? max(endRoom - tail - trim, 0) : 0
         let blocks = (0..<ends.count / 2).map { index -> CGPath in
@@ -283,9 +296,9 @@ private extension DockGeometry {
             var edges: CGPath = CGMutablePath()
             for (index, block) in blocks.enumerated() {
                 // The line is where the bar ends, which is a little beyond where the Dock says its items are.
-                let (start, end) = reach(of: index, by: -Self.barEdgeReach, -Self.barEdgeReach)
+                let (start, end) = reach(of: index, by: -Self.edgeReach, -Self.edgeReach)
                 let whole = DockRect(
-                    from: start, to: end, near: slack > 0 ? 0 : bar.near - Self.barEdgeReach, far: mended ?? bar.far + Self.barEdgeReach
+                    from: start, to: end, near: slack > 0 ? 0 : bar.near - Self.edgeReach, far: mended ?? bar.far + Self.edgeReach
                 )
                 edges = edges.union(path(whole).subtracting(block))
             }

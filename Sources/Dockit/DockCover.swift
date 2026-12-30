@@ -3,10 +3,6 @@ import DockPopup
 import os
 
 extension DockGeometry {
-    /// The bar goes on for about half a point beyond the place the Dock gives for its row of items. A pixel
-    /// of its edge may lie there whole.
-    private static let edgeReach: CGFloat = 1.5
-
     /// How far a block reaches beyond its items, when that is `share` of a small gap.
     /// The same at every gap and whatever its width, so that all blocks have as much room at their ends.
     func inset(taking share: CGFloat) -> CGFloat {
@@ -17,19 +13,6 @@ extension DockGeometry {
     /// No less than this is left open of a gap, however much room the blocks on both sides want:
     /// with less, they would look like one.
     static let leastCut: CGFloat = BlockRoom.leastOpen
-
-    /// How much further a block reaches beyond the place of the item that ends or begins at `edge` along the
-    /// Dock, for that item's picture: see `bulges`.
-    private func bulge(at edge: CGFloat, within reach: CGFloat = 0.5) -> CGFloat {
-        bulges.first { bulge in
-            let place = axes.atDock(bulge.frame)
-            return abs(place.start - edge) < reach || abs(place.end - edge) < reach
-        }?.amount ?? 0
-    }
-
-    /// `edgeReach` and `bulge(at:within:)` for `BlockCover`, which is in a file of its own.
-    static var barEdgeReach: CGFloat { edgeReach }
-    func pictureBulge(at edge: CGFloat, within reach: CGFloat = 0.5) -> CGFloat { bulge(at: edge, within: reach) }
 
     /// The part of `screen` that the Dock is in when it has come up, across the whole screen and `margin` beyond the bar.
     func strip(of screen: CGRect, margin: CGFloat) -> CGRect {
