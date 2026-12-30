@@ -14,17 +14,10 @@ public struct DockEdge: Equatable, Sendable {
 
     /// Reads the Dock's settings, because the visible frame of the screen leaves out a Dock that hides itself.
     public static var current: DockEdge {
-        CFPreferencesAppSynchronize("com.apple.dock" as CFString)
-        func value(_ key: String) -> Any? { CFPreferencesCopyAppValue(key as CFString, "com.apple.dock" as CFString) }
-        let size = value("tilesize") as? Double ?? 64
-        let isMagnified = value("magnification") as? Bool ?? false
-        let largest = isMagnified ? max(size, value("largesize") as? Double ?? size) : size
-        let side: Side = switch value("orientation") as? String {
-        case "left": .left
-        case "right": .right
-        default: .bottom
-        }
-        return DockEdge(side: side, thickness: largest + 25)
+        DockSetting.synchronize()
+        let size = DockSetting.tileSize
+        let largest = DockSetting.isMagnified ? max(size, DockSetting.largestSize ?? size) : size
+        return DockEdge(side: DockSetting.side, thickness: largest + 25)
     }
 
     /// The part of the screen under the Dock.
