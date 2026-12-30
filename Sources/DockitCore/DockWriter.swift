@@ -38,10 +38,15 @@ public struct DockWriter {
 
     /// Writes what a backup has. Without `others`, as in early backups, keeps what is on the right side now,
     /// except for folders made by this app.
+    ///
+    /// `isArrangement` for a backup of a Dock that this app had arranged, which is then its arrangement
+    /// again: made plain at quitting, gaps included. Not for the Dock from before this app was first used,
+    /// whose gaps are its user's.
     public func restore(
-        apps: [[String: Any]], others: [[String: Any]]?, timing: DockTiming?, over known: [String], settings: SorterSettings?
+        apps: [[String: Any]], others: [[String: Any]]?, timing: DockTiming?, over known: [String], settings: SorterSettings?,
+        isArrangement: Bool = false
     ) async -> Outcome {
-        await write(over: known, backup: .with(settings)) { current in
+        await write(over: known, backup: .with(settings), isArrangement: isArrangement) { current in
             DockContents(apps: apps, others: others ?? current.foreignOthers(folders: root), timing: timing)
         }
     }

@@ -146,6 +146,25 @@ private final class DockStandIn: DockStore {
         dock.contents.others = [downloads]
         #expect(await writer.restore(apps: [dockApp("a")], others: nil, timing: nil, over: ["app:b"], settings: nil) == .success)
         #expect(signature == ["app:a"] && dock.contents.others.count == 1)
+        #expect(try applied == earlier)
+    }
+
+    @Test func restoringAnArrangementMakesItThisAppsAgain() async throws {
+        // Gaps only, so nothing in the Dock says whose they are.
+        let apps = [dockApp("b"), DockItem.gaps(halves: 1)[0].raw, dockApp("a")]
+        let outcome = await writer.restore(apps: apps, others: [], timing: nil, over: known, settings: nil, isArrangement: true)
+        #expect(outcome == .success)
+        #expect(try applied == signature)
+        #expect(await writer.makePlain(over: signature) == .success)
+        #expect(signature == ["app:b", "app:a"])
+    }
+
+    @Test func aRestoredDockThatWasNeverArrangedIsNotMadePlain() async throws {
+        let apps = [dockApp("b"), DockItem.gaps(halves: 1)[0].raw, dockApp("a")]
+        #expect(await writer.restore(apps: apps, others: [], timing: nil, over: known, settings: nil) == .success)
+        let restored = signature
+        #expect(await writer.makePlain(over: restored) == nil)
+        #expect(signature == restored && plain == nil)
     }
 
     // MARK: Plain, and arranged again

@@ -349,6 +349,47 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(try fixture.dock == before)
     }
 
+    @Test func anArrangementBroughtBackFromABackupIsMadePlainAtQuitting() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        model.setSpacer(.small)
+        await model.apply()
+        let arranged = try fixture.dock
+        model.setSpacer(.regular)
+        await model.apply()
+        // The Dock from before the second "apply": gaps only, so nothing in it says whose they are.
+        await model.restore(try #require(model.backups.first))
+        #expect(try fixture.dock == arranged && arranged.contains("spacer:small-spacer-tile"))
+        await model.makeDockPlain()
+        #expect(try !fixture.dock.contains { $0.hasPrefix("spacer:") })
+
+        let again = DockModel(
+            preferences: fixture.preferences, storage: Storage(directory: fixture.directory), appFolders: [], wait: Fixture.noWait
+        )
+        await again.arrangeDockAgain()
+        #expect(try fixture.dock == arranged)
+    }
+
+    @Test func theDockFromBeforeFirstUseKeepsItsGapsAtQuitting() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        // A gap that its user put there.
+        var contents = try fixture.preferences.read()
+        contents.apps.insert(DockItem.gaps(halves: 1)[0].raw, at: 1)
+        try fixture.preferences.write(DockContents(apps: contents.apps, others: contents.others))
+        model.reload()
+        let before = try fixture.dock
+        model.setSpacer(.regular)
+        await model.apply()
+        #expect(try fixture.dock != before)
+        await model.restore(try #require(model.originalBackup))
+        #expect(try fixture.dock == before)
+        await model.makeDockPlain()
+        #expect(try fixture.dock == before)
+    }
+
     @Test func gapsOfAnAppliedArrangementGoAndComeBackWithoutPendingChanges() async throws {
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }

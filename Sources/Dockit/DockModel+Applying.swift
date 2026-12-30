@@ -200,7 +200,7 @@ extension DockModel {
             let outcome = await write(kept?.keepingPreferences(of: applied.settings), message: localized("已還原 Dock。")) {
                 await writer.restore(
                     apps: contents.apps, others: contents.others, timing: contents.timing, over: foundDock,
-                    settings: applied.isKnown ? applied.settings : nil
+                    settings: applied.isKnown ? applied.settings : nil, isArrangement: kept != nil
                 )
             }
             guard outcome else { return }
