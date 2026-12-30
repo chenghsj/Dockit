@@ -9,7 +9,7 @@ extension DockModel {
     /// Without `groupID` it ends up outside any group.
     func move(tileID: String, to categoryID: String, group groupID: String? = nil, before target: String? = nil) {
         guard tileID != target, let tile = tile(tileID) else { return }
-        recordUndo(tiles.contains { $0.id == tileID } ? String(localized: "移動「\(tile.label)」") : String(localized: "加入「\(tile.label)」"))
+        recordUndo(tiles.contains { $0.id == tileID } ? String(localized: "移動「\(tile.label)」", bundle: .shown) : String(localized: "加入「\(tile.label)」", bundle: .shown))
         if placement[tileID] != categoryID { settings.assignments[tile.key] = categoryID }
         place(tile, in: categoryID, group: groupID, before: target)
         save()
@@ -57,7 +57,7 @@ extension DockModel {
 
     func remove(tileID: String) {
         guard let tile = tiles.first(where: { $0.id == tileID }) else { return }
-        recordUndo(String(localized: "移除「\(tile.label)」"))
+        recordUndo(String(localized: "移除「\(tile.label)」", bundle: .shown))
         previewRemoval(tileID: tileID)
         save()
         status = nil
@@ -90,22 +90,27 @@ extension DockModel {
         recordUndo(localized("調整分隔線"))
     }
 
-    func setSpacer(_ spacer: SpacerStyle) {
+    /// Pass false for `recordsUndo` while a slider moves, so that the whole movement is one step to undo.
+    func setSpacer(_ spacer: Separator, recordsUndo: Bool = true) {
         guard spacer != settings.currentSpacer else { return }
-        recordUndo(localized("變更分隔方式"))
+        if recordsUndo { recordSeparatorChange() }
         settings.currentSpacer = spacer
         save()
     }
 
     /// Nil follows the setting for all categories. In front of the first one, after the Finder, nil is nothing.
-    func setSeparator(_ separator: SpacerStyle?, before categoryID: String) {
+    func setSeparator(_ separator: Separator?, before categoryID: String, recordsUndo: Bool = true) {
         let isFirst = categoryID == expandedCategories.first?.id
         let key = isFirst ? SorterSettings.afterFinder : categoryID
-        let separator = isFirst && separator == SpacerStyle.none ? nil : separator
+        let separator = isFirst && separator == Separator.none ? nil : separator
         guard separator != settings.currentSeparators[key] else { return }
-        recordUndo(localized("變更分隔方式"))
+        if recordsUndo { recordSeparatorChange() }
         settings.currentSeparators[key] = separator
         save()
+    }
+
+    func recordSeparatorChange() {
+        recordUndo(localized("變更分隔方式"))
     }
 
     func setSeparatesRunning(_ separates: Bool) {
@@ -121,9 +126,14 @@ extension DockModel {
         save()
     }
 
-    /// The colour to put behind the Dock, with its opacity.
+    /// The colour chosen to put behind the Dock, with its opacity.
     var dockTint: NSColor? {
         settings.dockColor.flatMap { NSColor(hex: $0) }?.withAlphaComponent(settings.dockOpacity)
+    }
+
+    /// The colour that is behind the Dock now.
+    var drawnTint: NSColor? {
+        drawn.dockColor.flatMap { NSColor(hex: $0) }?.withAlphaComponent(drawn.dockOpacity)
     }
 
     func setDockTint(_ color: NSColor?) {
@@ -135,6 +145,7 @@ extension DockModel {
 
     func setSplitsDock(_ splits: Bool) {
         guard splits != settings.splitsDock else { return }
+        recordSeparatorChange()
         settings.splitsDock = splits
         save()
     }
@@ -185,6 +196,48 @@ extension DockModel {
         status = nil
     }
 
+    /// How open apps are marked in the Dock: not at all, with the Dock's own dots, or by this app.
+    enum Marks { case none, system, own }
+
+    var marks: Marks { settings.indicator.isOwn ? .own : timing.showsIndicators ?? true ? .system : .none }
+
+    /// Whether this app marks open apps now. Not next to the Dock's own dots, should those have been
+    /// turned on again elsewhere.
+    var drawsMarks: Bool { appliedIndicators && dockTiming.showsIndicators != true }
+
+    /// The colour of the category each app is in, by where the app is, for marks in those colours.
+    var categoryColors: [String: NSColor] {
+        let colors = Dictionary(settings.categories.map { ($0.id, NSColor($0.color.color)) }) { first, _ in first }
+        return Dictionary(tiles.compactMap { tile in
+            guard let path = tile.url?.standardizedFileURL.path, let color = placement[tile.id].flatMap({ colors[$0] })
+            else { return nil }
+            return (path, color)
+        }) { first, _ in first }
+    }
+
+    /// The Dock's own dots are off while this app marks open apps, so this waits for "apply" either way.
+    func setMarks(_ marks: Marks) {
+        guard marks != self.marks else { return }
+        recordUndo(localized("調整指示燈"))
+        timing.showsIndicators = marks == .system
+        settings.indicator.isOwn = marks == .own
+        status = nil
+        save()
+    }
+
+    /// What the marks of this app look like, which shows at once.
+    func setIndicator(_ style: IndicatorStyle, recordsUndo: Bool = true) {
+        let style = settings.indicator.keepingLook(of: style)
+        guard style != settings.indicator else { return }
+        if recordsUndo { recordIndicatorChange() }
+        settings.indicator = style
+        save()
+    }
+
+    func recordIndicatorChange() {
+        recordUndo(localized("調整指示燈"))
+    }
+
     func recordTimingChange() {
         recordUndo(localized("調整 Dock 出現方式"))
     }
@@ -205,7 +258,7 @@ extension DockModel {
         var name = localized("子群組")
         var number = 2
         while names.contains(name) {
-            name = String(localized: "子群組 \(number)")
+            name = String(localized: "子群組 \(number)", bundle: .shown)
             number += 1
         }
         let group = AppGroup(name: name, category: categoryID)

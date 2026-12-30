@@ -20,7 +20,17 @@ struct DockGeometry: Equatable {
     /// A wide gap is several side by side, and counts as one.
     let runningGap: CGFloat?
     /// The Dock's gaps between items, as far in from the screen's edge as the items. Gaps side by side are one.
-    let spaces: [CGRect]
+    var spaces: [CGRect]
+    /// Where the pictures of items that are growing under the pointer are, to within about a point: these
+    /// reach beyond the bar, where nothing may be drawn over them. See `DockGeometry.init(measure:)`.
+    var grown: [CGRect] = []
+    /// The Dock's own line in front of the apps it suggests and those that were open lately, when it has
+    /// that part: the middle of the line's place. And the gaps with that place among them.
+    var recentsLine: CGRect?
+    var spacesWithRecents: [CGRect] = []
+    /// Lines of the Dock's own that are in a gap where it is cut, and so under the cover whatever room
+    /// the blocks on both sides take. See `cut(atRecents:)`.
+    var ownLines: [CGRect] = []
 
     /// `extras` counts running apps without a place of their own, which come after the others.
     /// Nil when the row is too long, because the Dock then shrinks by an amount only it knows.

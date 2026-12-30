@@ -17,7 +17,7 @@ It arranges the Dock that comes with macOS and does not replace it.
 
 ## What it does
 
-- **Categories**: apps are sorted when you first open it. Drag apps and categories around, look at the preview, then press **Apply to Dock**.
+- **Categories**: apps are sorted when you first open it. Drag apps and categories around, look at the preview, then press **Apply**.
 - **Separators**: a thin line, a wide line or a gap in three widths, for the whole Dock or one place at a time.
 - **Blocks**: the Dock breaks at its gaps, so each category is a block of its own.
 - **Groups**: several apps in one place of the Dock, which pop up under the pointer.
@@ -38,7 +38,7 @@ The app is not notarized yet. The first time, macOS refuses to open it: allow it
 - **Accessibility** (optional) tells the app where each item of the Dock is, and where the Dock is while it slides in or out. Without it the places are worked out from the Dock's settings, which only works for a Dock at the bottom without magnification or recent apps.
 - **Screen Recording** is only needed for blocks. The gaps are covered with what is behind the Dock; the recording is shown and never saved.
 - Settings and backups are in `~/Library/Application Support/Dockit`.
-- The interface is in English, Traditional Chinese, Simplified Chinese and Japanese.
+- The interface is in English, Traditional Chinese, Simplified Chinese, Japanese, Korean, French, German and Spanish.
 
 ## Build
 

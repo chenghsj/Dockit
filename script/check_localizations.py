@@ -17,8 +17,8 @@ VALUE = re.compile(r'%(?:\d\$)?(?:lld|@)')
 NUMBERS = {'unused.urls.count', 'failed', 'symbols.count', 'number', 'count'}
 # Texts the pattern above cannot read, because a value in them holds a quotation mark.
 EXTRA = ['移出「%@」']
-# The app shows these to nobody: words to sort and search by, and the popup's own small table.
-SKIPPED = ('Categorizer.swift', 'PopupView.swift')
+# Not for translating: words to sort and search by, the popup's own small table, and the languages' own names.
+SKIPPED = ('Categorizer.swift', 'PopupView.swift', 'AppLanguage.swift')
 
 
 def key(text):
@@ -67,7 +67,7 @@ def table(language):
 
 problems = []
 wanted = keys()
-for language in ('en', 'zh-Hans', 'ja'):
+for language in ('en', 'zh-Hans', 'ja', 'ko', 'fr', 'de', 'es'):
     have = table(language)
     problems += [f'{language}: no translation of {k!r}' for k in sorted(wanted - have.keys())]
     problems += [f'{language}: {k!r} is not in the code any more' for k in sorted(have.keys() - wanted)]

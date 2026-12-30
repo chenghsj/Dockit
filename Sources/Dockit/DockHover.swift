@@ -50,8 +50,12 @@ final class DockHover {
         // Puts the app in the list. The system's own request often does not show, so the list is opened as well.
         let prompt = "AXTrustedCheckOptionPrompt" as CFString
         mayKeepDock = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary) || CGRequestPostEventAccess()
-        guard !mayKeepDock,
-              let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else { return }
+        if !mayKeepDock { Self.openAccessibilitySettings() }
+    }
+
+    /// The list under Accessibility, where the app is put by hand when the system's own request does not show.
+    static func openAccessibilitySettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else { return }
         // Brought to the front, or it opens unseen on another desktop.
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true

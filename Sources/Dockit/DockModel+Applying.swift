@@ -5,12 +5,15 @@ import DockitCore
 extension DockModel {
     private var sections: [DockSection] {
         expandedCategories.enumerated().map { index, category in
-            let style = separator(before: category.id, isFirst: index == 0)
-            let gap: DockSection.Gap = switch style {
+            let separator = separator(before: category.id, isFirst: index == 0)
+            let gap: DockSection.Gap = switch separator.kind {
             case .none: .none
-            case .small, .line, .regular, .large: .blank(halves: style.halves)
+            case .gap, .line: .blank(halves: separator.halves)
             case .divider:
-                .divider(DockDivider(index: index, style: settings.dividerStyle, before: category, in: storage.dividerDirectory))
+                .divider(DockDivider(
+                    index: index, style: settings.dividerStyle, before: category, isAcross: (timing.side ?? .bottom) != .bottom,
+                    in: storage.dividerDirectory
+                ))
             }
             return DockSection(gap: gap, items: items(in: category.id).compactMap { item in
                 switch item {
@@ -29,15 +32,25 @@ extension DockModel {
     /// and as wide as the gaps between the other blocks in a Dock in blocks.
     var runningGapHalves: Int {
         let between = settings.currentSpacer
-        return settings.splitsDock && between.isGap ? between.halves : SpacerStyle.line.halves
+        return settings.splitsDock && between.kind == .gap ? between.halves : Separator.line.halves
+    }
+
+    /// The gap that is put after the last app for that. A Dock that shows suggested and recent apps has a line
+    /// of its own there, in a place about half an item wide. In one piece that line is the separator, and no
+    /// gap is added. In blocks the line's place is cut as well, see `DockGeometry.cut(atRecents:)`, so the gap
+    /// is that much narrower.
+    var trailingGapHalves: Int {
+        guard settings.separatesRunning else { return 0 }
+        guard dockShowsRecents else { return runningGapHalves }
+        return settings.splitsDock ? max(runningGapHalves - 1, 0) : 0
     }
 
     /// Whether the Dock is in blocks, which it only is with the permission to record the screen.
     var isInBlocks: Bool { settings.splitsDock && DockCover.isAllowed }
 
-    /// What there is to choose from for between two categories. A Dock in blocks has no thin line.
-    var separatorChoices: [SpacerStyle] {
-        settings.splitsDock ? [.small, .regular, .large, .divider, .none] : [.line, .divider, .small, .regular, .large, .none]
+    /// What there is to choose from for between two categories. A Dock in blocks has what cuts it first.
+    var separatorKinds: [Separator.Kind] {
+        settings.splitsDock ? [.gap, .line, .divider, .none] : [.line, .divider, .gap, .none]
     }
 
     /// A line to draw in the Dock, in front of the item with this URL.
@@ -46,34 +59,39 @@ extension DockModel {
         let url: URL?
         let category: DockCategory
         let style: DividerStyle
+        /// Where it is in its gap, from 0 at the items in front of it to 1 at those after it.
+        var position = 0.5
     }
 
     var lines: [Line] {
         guard dragOrigin == nil else { return drawnLines }
+        // For the Dock as it is: with the separators and the style it was last arranged with.
+        let shown = drawn
         drawnLines = zip(expandedCategories, sections).enumerated().compactMap { index, pair in
             let (category, section) = pair
-            guard separator(before: category.id, isFirst: index == 0) == .line,
-                  let url = section.items.first?.url else { return nil }
-            return Line(url: url, category: category, style: settings.dividerStyle)
+            let separator = Self.separator(before: category.id, isFirst: index == 0, in: shown)
+            guard separator.kind == .line, let url = section.items.first?.url else { return nil }
+            return Line(url: url, category: category, style: shown.dividerStyle, position: separator.position)
         }
-        if settings.separatesRunning, !drawnLines.isEmpty || !expandedCategories.isEmpty {
-            drawnLines.append(Line(url: nil, category: .other, style: settings.dividerStyle))
+        if shown.separatesRunning, !drawnLines.isEmpty || !expandedCategories.isEmpty {
+            drawnLines.append(Line(url: nil, category: .other, style: shown.dividerStyle))
         }
         return drawnLines
     }
 
     /// The categories that are in one block together when the Dock is in blocks. A new block begins wherever
-    /// the Dock has a gap in front of a category: a divider that is an app, and no divider at all, are no gap.
+    /// the Dock has a gap in front of a category. A gap with a thin line in it is left whole, and a divider
+    /// that is an app, and no divider at all, are no gap.
     var blocks: [[DockCategory]] {
         expandedCategories.reduce(into: [[]]) { blocks, category in
             let isFirst = blocks[0].isEmpty
-            if !isFirst, separator(before: category.id, isFirst: false).isGap { blocks.append([]) }
+            if !isFirst, separator(before: category.id, isFirst: false).kind == .gap { blocks.append([]) }
             blocks[blocks.count - 1].append(category)
         }
     }
 
     private var arrangedApps: [[String: Any]] {
-        DockLayout.compose(sections, leads: true, trailingGap: settings.separatesRunning ? runningGapHalves : 0)
+        DockLayout.compose(sections, leads: true, trailingGap: trailingGapHalves)
     }
 
     private var folders: [DockFolder] { collapsedCategories.map(folder) }
@@ -90,13 +108,32 @@ extension DockModel {
     /// What the Dock would be made of, to compare with what it is made of now.
     private var arrangedSignature: [String] { DockLayout.signature(arrangedApps) + folders.map { "folder:\($0.id)" } }
 
-    var hasChanges: Bool { arrangedSignature != dockSignature || timing != dockTiming }
+    /// What the Dock itself would have to be changed for.
+    var changesDock: Bool { arrangedSignature != dockSignature || timing != dockTiming }
+    /// What is drawn on top of the Dock and waits for "apply" all the same.
+    private var changesDrawn: Bool { settings.look != drawn.look }
+    var hasChanges: Bool { changesDock || changesDrawn }
     var canApply: Bool { hasChanges && !isApplying && !tiles.isEmpty && dragOrigin == nil }
 
     /// How many places in the Dock would look different: an app, group, gap or folder that is added,
     /// taken out or moved counts once.
     var changeCount: Int {
-        Self.differences(dockSignature, arrangedSignature) + (timing != dockTiming ? 1 : 0)
+        let (chosen, shown) = (settings.look, drawn.look)
+        var marks = chosen.indicator != shown.indicator
+        // With the Dock's own dots turned on or off for it, that is the one change.
+        if chosen.indicator.isOwn != shown.indicator.isOwn, timing.showsIndicators != dockTiming.showsIndicators { marks = false }
+        let separators = [chosen.spacer != shown.spacer || chosen.separators != shown.separators,
+                          chosen.blockSpacer != shown.blockSpacer || chosen.blockSeparators != shown.blockSeparators,
+                          chosen.separatesRunning != shown.separatesRunning]
+        let drawn = [
+            chosen.splitsDock != shown.splitsDock,
+            chosen.blockPadding != shown.blockPadding || chosen.blockCorner != shown.blockCorner,
+            chosen.dockColor != shown.dockColor || chosen.dockOpacity != shown.dockOpacity,
+            marks, chosen.dividerStyle != shown.dividerStyle,
+            // Separators that put other gaps in the Dock are counted with those.
+            separators.contains(true) && dockSignature == arrangedSignature,
+        ]
+        return Self.differences(dockSignature, arrangedSignature) + (timing != dockTiming ? 1 : 0) + drawn.filter { $0 }.count
     }
 
     /// The items that are not part of the longest run both lists have in common, in the longer list.
@@ -122,25 +159,17 @@ extension DockModel {
         guard canDiscard, let applied = appliedSettings, let contents = try? preferences.read() else { return }
         endRenaming()
         recordUndo(localized("放棄變更"))
-        let splits = settings.splitsDock
         settings = applied.keepingPreferences(of: settings)
+        // As the Dock looks now.
+        settings.look = drawn.look
         timing = dockTiming
         tiles = contents.tiles(folders: storage.folderDirectory)
         gatherGroups()
         classify()
-        keepSplitting(splits)
         rebuildPool()
         selection = []
         save()
         status = nil
-    }
-
-    /// Whether the Dock is in blocks does not wait for "apply" either, and stays as it was chosen
-    /// wherever the Dock's gaps are the same both ways.
-    private func keepSplitting(_ splits: Bool) {
-        guard splits != settings.splitsDock, !hasChanges else { return }
-        settings.splitsDock = splits
-        if hasChanges { settings.splitsDock = !splits }
     }
 
     func icon(for tile: DockTile) -> NSImage {
@@ -178,9 +207,18 @@ extension DockModel {
 
     func apply(backsUp: Bool = true) async {
         guard canApply else { return }
+        // Only what is drawn on top of the Dock, which stays as it is.
+        guard changesDock else {
+            noteDrawnApplied()
+            revertible = nil
+            save()
+            status = .success(localized("已套用到 Dock。"))
+            return
+        }
         let folders = folders
         do {
-            for case .divider(let divider) in sections.dropFirst().map(\.gap) { try HelperApps.create(divider) }
+            // The first one too: after the Finder there is nothing unless chosen, and a wide line can be.
+            for case .divider(let divider) in sections.map(\.gap) { try HelperApps.create(divider) }
             for (category, section) in zip(expandedCategories, sections) {
                 for group in section.groups {
                     try HelperApps.create(group, icon: HelperApps.folderIcon(
@@ -194,7 +232,7 @@ extension DockModel {
                 }
             }
         } catch {
-            status = .failure(String(localized: "無法建立分隔線或資料夾，Dock 沒有變更：\(error.localizedDescription)"))
+            status = .failure(String(localized: "無法建立分隔線或資料夾，Dock 沒有變更：\(error.localizedDescription)", bundle: .shown))
             return
         }
         await write(arrangedApps, folders: folders, timing: timing == dockTiming ? nil : timing, backsUp: backsUp,
@@ -202,6 +240,8 @@ extension DockModel {
         if case .success = status {
             try? PropertyListEncoder().encode(dockSignature).write(to: appliedRecord, options: .atomic)
             if backsUp { revertible = backups.first }
+            noteDrawnApplied()
+            noteChanges()
         }
     }
 
@@ -225,8 +265,9 @@ extension DockModel {
 
     /// Takes dividers, groups and folders out of the Dock. Its apps stay, in their order.
     /// What was there is kept for `arrangeDockAgain`, so no backup is made.
-    func makeDockPlain() async {
-        guard settings.leavesDockPlain, !isApplying else { return }
+    /// Only where the settings say so, or `always`, as when the app is taken off the Mac.
+    func makeDockPlain(always: Bool = false) async {
+        guard settings.leavesDockPlain || always, !isApplying else { return }
         reload()
         guard let current = try? preferences.read() else { return }
         let root = storage.folderDirectory
@@ -289,11 +330,11 @@ extension DockModel {
             guard case .success = status else { return }
             if let kept = contents.settings {
                 // The arrangement that went with that Dock, so that nothing here waits to be applied again.
-                let splits = settings.splitsDock
                 settings = kept.keepingPreferences(of: settings)
                 gatherGroups()
                 classify()
-                keepSplitting(splits)
+                // In blocks or in one piece, as that Dock was.
+                noteDrawnApplied()
                 save()
             } else if hasChanges {
                 // An earlier backup, without the arrangement that went with it. The Dock is now one that no settings
@@ -304,7 +345,7 @@ extension DockModel {
             recordUndo(localized("還原 Dock"), from: before)
             if hasChanges { status = .success(localized("已還原 Dock。你的排列還留在這裡，尚未套用。")) }
         } catch {
-            status = .failure(String(localized: "無法讀取備份：\(error.localizedDescription)"))
+            status = .failure(String(localized: "無法讀取備份：\(error.localizedDescription)", bundle: .shown))
         }
     }
 
@@ -359,7 +400,7 @@ extension DockModel {
         let failed = storage.remove(unused)
         let size = ByteCountFormatter.string(fromByteCount: Int64(unused.size), countStyle: .file)
         status = failed == 0
-            ? .success(String(localized: "已清除 \(unused.urls.count) 個舊檔，釋出 \(size)。"))
-            : .failure(String(localized: "有 \(failed) 個舊檔無法清除。"))
+            ? .success(String(localized: "已清除 \(unused.urls.count) 個舊檔，釋出 \(size)。", bundle: .shown))
+            : .failure(String(localized: "有 \(failed) 個舊檔無法清除。", bundle: .shown))
     }
 }

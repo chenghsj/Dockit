@@ -5,7 +5,7 @@ public struct SorterSettings: Codable, Equatable {
     /// Choices made by hand, from tile key to category ID. They win over automatic rules.
     public var assignments: [String: String] = [:]
     /// What goes between the categories of a Dock in one piece.
-    public var spacer: SpacerStyle = .line
+    public var spacer: Separator = .line
     public var dividerStyle = DividerStyle()
     /// Categories shown as a folder.
     public var collapsed: Set<String> = []
@@ -14,14 +14,14 @@ public struct SorterSettings: Codable, Equatable {
     public var grouped: [String: String] = [:]
     /// What goes in front of a category, by its ID, where that differs from `spacer`.
     /// Under `afterFinder` it is what goes in front of the first one, which is nothing unless chosen.
-    public var separators: [String: SpacerStyle] = [:]
+    public var separators: [String: Separator] = [:]
     /// The place between the Finder and the first app. Not a category's own, so that it stays there
     /// when the categories change places.
     public static let afterFinder = "@finder"
     /// The same two for a Dock in blocks, which has its own: a gap is where it is cut, so how wide the gaps
     /// are is how far the blocks are apart. It has no thin lines, which would be under the cover.
-    public var blockSpacer: SpacerStyle = .small
-    public var blockSeparators: [String: SpacerStyle] = [:]
+    public var blockSpacer: Separator = .small
+    public var blockSeparators: [String: Separator] = [:]
     /// Whether a line goes after the last app, in front of the running apps that have no place of their own.
     public var separatesRunning = false
     /// Whether quitting takes dividers, groups and folders out of the Dock again.
@@ -33,40 +33,60 @@ public struct SorterSettings: Codable, Equatable {
     public var splitsDock = false
     /// How far a block reaches beyond its items where the Dock is cut, as a share of a small gap.
     /// It is the same whatever the distance between the blocks.
+    /// Up to all of a small gap, which a wider gap has room for. Of a gap that is narrower than what the
+    /// blocks on both sides want, a little is always left open: see `DockGeometry.cuts`.
     public var blockPadding = 0.185
-    public static let blockPaddings = 0.0...0.375
+    public static let blockPaddings = 0.0...1.0
     /// How round the corners of the blocks are, as a share of the Dock's thickness: from square
     /// to ends that are half circles. To begin with they are as round as the Dock's own.
     public var blockCorner = SorterSettings.dockCorner
+    /// How open apps are marked, when the Dock's own dots are not what marks them.
+    public var indicator = IndicatorStyle()
     public static let blockCorners = 0.0...0.5
     /// The Dock's own corners are about this round: 18 points on a bar that is 70 thick.
     public static let dockCorner = 0.26
 
     public init() {}
 
+    /// The separators are kept twice: as they are, and under the names that earlier versions read, as the
+    /// closest of what those know. See `Separator.earlierName`.
+    private enum CodingKeys: String, CodingKey {
+        case categories, assignments, spacer, dividerStyle, collapsed, groups, grouped, separators, blockSpacer
+        case blockSeparators, separatesRunning, leavesDockPlain, dockColor, dockOpacity, splitsDock, blockPadding, blockCorner
+        case spacerNow, separatorsNow, blockSpacerNow, blockSeparatorsNow, indicator
+    }
+
     // Files from earlier versions lack newer settings.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         categories = try values.decodeIfPresent([DockCategory].self, forKey: .categories) ?? categories
         assignments = try values.decodeIfPresent([String: String].self, forKey: .assignments) ?? assignments
-        spacer = try values.decodeIfPresent(SpacerStyle.self, forKey: .spacer) ?? spacer
+        // As they are where that was written, and else as an earlier version left them.
+        func one(_ now: CodingKeys, _ earlier: CodingKeys) throws -> Separator? {
+            try values.decodeIfPresent(Separator.self, forKey: now) ?? values.decodeIfPresent(Separator.self, forKey: earlier)
+        }
+        func each(_ now: CodingKeys, _ earlier: CodingKeys) throws -> [String: Separator]? {
+            try values.decodeIfPresent([String: Separator].self, forKey: now)
+                ?? values.decodeIfPresent([String: Separator].self, forKey: earlier)
+        }
+        spacer = try one(.spacerNow, .spacer) ?? spacer
         dividerStyle = try values.decodeIfPresent(DividerStyle.self, forKey: .dividerStyle) ?? dividerStyle
         collapsed = try values.decodeIfPresent(Set<String>.self, forKey: .collapsed) ?? collapsed
         groups = try values.decodeIfPresent([AppGroup].self, forKey: .groups) ?? groups
         grouped = try values.decodeIfPresent([String: String].self, forKey: .grouped) ?? grouped
-        separators = try values.decodeIfPresent([String: SpacerStyle].self, forKey: .separators) ?? separators
+        separators = try each(.separatorsNow, .separators) ?? separators
         separatesRunning = try values.decodeIfPresent(Bool.self, forKey: .separatesRunning) ?? separatesRunning
         leavesDockPlain = try values.decodeIfPresent(Bool.self, forKey: .leavesDockPlain) ?? leavesDockPlain
         dockColor = try values.decodeIfPresent(String.self, forKey: .dockColor)
         dockOpacity = try values.decodeIfPresent(Double.self, forKey: .dockOpacity) ?? dockOpacity
         splitsDock = try values.decodeIfPresent(Bool.self, forKey: .splitsDock) ?? splitsDock
-        blockSpacer = try values.decodeIfPresent(SpacerStyle.self, forKey: .blockSpacer) ?? blockSpacer
-        blockSeparators = try values.decodeIfPresent([String: SpacerStyle].self, forKey: .blockSeparators) ?? blockSeparators
+        blockSpacer = try one(.blockSpacerNow, .blockSpacer) ?? blockSpacer
+        blockSeparators = try each(.blockSeparatorsNow, .blockSeparators) ?? blockSeparators
         if !values.contains(.blockSpacer) {
             // A Dock in blocks used to have the separators of a Dock in one piece, with every gap as wide
             // as one more setting said. It looks the same with these.
             let earlier = try decoder.container(keyedBy: EarlierKeys.self)
-            let gap: SpacerStyle = switch try earlier.decodeIfPresent(String.self, forKey: .blockDistance) {
+            let gap: Separator = switch try earlier.decodeIfPresent(String.self, forKey: .blockDistance) {
             case "medium": .regular
             case "large": .large
             default: .small
@@ -76,6 +96,35 @@ public struct SorterSettings: Codable, Equatable {
         }
         blockPadding = try values.decodeIfPresent(Double.self, forKey: .blockPadding) ?? blockPadding
         blockCorner = try values.decodeIfPresent(Double.self, forKey: .blockCorner) ?? blockCorner
+        indicator = try values.decodeIfPresent(IndicatorStyle.self, forKey: .indicator) ?? indicator
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(categories, forKey: .categories)
+        try values.encode(assignments, forKey: .assignments)
+        try values.encode(dividerStyle, forKey: .dividerStyle)
+        try values.encode(collapsed, forKey: .collapsed)
+        try values.encode(groups, forKey: .groups)
+        try values.encode(grouped, forKey: .grouped)
+        try values.encode(separatesRunning, forKey: .separatesRunning)
+        try values.encode(leavesDockPlain, forKey: .leavesDockPlain)
+        try values.encodeIfPresent(dockColor, forKey: .dockColor)
+        try values.encode(dockOpacity, forKey: .dockOpacity)
+        try values.encode(splitsDock, forKey: .splitsDock)
+        try values.encode(blockPadding, forKey: .blockPadding)
+        try values.encode(blockCorner, forKey: .blockCorner)
+        try values.encode(indicator, forKey: .indicator)
+        for (now, earlier, one) in [(CodingKeys.spacerNow, CodingKeys.spacer, spacer), (.blockSpacerNow, .blockSpacer, blockSpacer)] {
+            try values.encode(one, forKey: now)
+            try values.encode(one.earlierName, forKey: earlier)
+        }
+        for (now, earlier, each) in [
+            (CodingKeys.separatorsNow, CodingKeys.separators, separators), (.blockSeparatorsNow, .blockSeparators, blockSeparators),
+        ] {
+            try values.encode(each, forKey: now)
+            try values.encode(each.mapValues(\.earlierName), forKey: earlier)
+        }
     }
 
     private enum EarlierKeys: String, CodingKey {
@@ -83,19 +132,58 @@ public struct SorterSettings: Codable, Equatable {
     }
 
     /// The separators for the Dock as it is, in one piece or in blocks.
-    public var currentSpacer: SpacerStyle {
+    public var currentSpacer: Separator {
         get { splitsDock ? blockSpacer : spacer }
         set { if splitsDock { blockSpacer = newValue } else { spacer = newValue } }
     }
 
-    public var currentSeparators: [String: SpacerStyle] {
+    public var currentSeparators: [String: Separator] {
         get { splitsDock ? blockSeparators : separators }
         set { if splitsDock { blockSeparators = newValue } else { separators = newValue } }
     }
 
-    /// These settings, with what does not wait for "apply" taken from `current`:
-    /// going back to an earlier arrangement leaves such choices alone.
-    /// Whether the Dock is in blocks is not among them, as its gaps depend on that.
+    /// What of these settings shows on the Dock: what is in it, and what this app draws on top of it.
+    /// All of it waits for "apply".
+    public struct Look: Equatable, Sendable {
+        public var splitsDock: Bool
+        public var blockPadding, blockCorner: Double
+        public var dockColor: String?
+        public var dockOpacity: Double
+        public var indicator: IndicatorStyle
+        public var dividerStyle: DividerStyle
+        public var spacer, blockSpacer: Separator
+        public var separators, blockSeparators: [String: Separator]
+        public var separatesRunning: Bool
+    }
+
+    public var look: Look {
+        get {
+            Look(
+                splitsDock: splitsDock, blockPadding: blockPadding, blockCorner: blockCorner, dockColor: dockColor,
+                dockOpacity: dockOpacity, indicator: indicator, dividerStyle: dividerStyle, spacer: spacer,
+                blockSpacer: blockSpacer, separators: separators, blockSeparators: blockSeparators,
+                separatesRunning: separatesRunning
+            )
+        }
+        set {
+            splitsDock = newValue.splitsDock
+            blockPadding = newValue.blockPadding
+            blockCorner = newValue.blockCorner
+            dockColor = newValue.dockColor
+            dockOpacity = newValue.dockOpacity
+            indicator = newValue.indicator
+            dividerStyle = newValue.dividerStyle
+            spacer = newValue.spacer
+            blockSpacer = newValue.blockSpacer
+            separators = newValue.separators
+            blockSeparators = newValue.blockSeparators
+            separatesRunning = newValue.separatesRunning
+        }
+    }
+
+    /// These settings, with the choices that are not part of an arrangement taken from `current`:
+    /// going back to an earlier arrangement leaves the colour behind the Dock, the shape of its blocks
+    /// and the look of the marks alone. Whether the Dock is in blocks is not among them, as its gaps depend on that.
     public func keepingPreferences(of current: SorterSettings) -> SorterSettings {
         var settings = self
         settings.leavesDockPlain = current.leavesDockPlain
@@ -103,6 +191,8 @@ public struct SorterSettings: Codable, Equatable {
         settings.dockOpacity = current.dockOpacity
         settings.blockPadding = current.blockPadding
         settings.blockCorner = current.blockCorner
+        // What the marks look like, but not whether this app makes them: the Dock's own dots depend on that.
+        settings.indicator = indicator.keepingLook(of: current.indicator)
         return settings
     }
 
@@ -155,6 +245,19 @@ public struct Storage {
     public func save(_ settings: SorterSettings) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try JSONEncoder().encode(settings).write(to: settingsURL, options: .atomic)
+    }
+
+    private var drawnURL: URL { directory.appending(path: "applied-look.json") }
+
+    /// The settings the Dock was last arranged with, for what this app draws on top of it: that is nowhere
+    /// in the Dock itself, and changes only with "apply". Nil before it was ever kept.
+    public func loadDrawn() -> SorterSettings? {
+        (try? Data(contentsOf: drawnURL)).flatMap { try? JSONDecoder().decode(SorterSettings.self, from: $0) }
+    }
+
+    public func saveDrawn(_ settings: SorterSettings) {
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(settings).write(to: drawnURL, options: .atomic)
     }
 
     public func loadApplied() -> SorterSettings? {

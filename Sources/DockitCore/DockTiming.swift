@@ -1,6 +1,12 @@
 import Foundation
 
-/// How the Dock hides and comes back, and whether it marks open apps. Nil values leave the choice to macOS.
+/// The side of the screen the Dock is at, by the names the Dock itself has for them.
+public enum DockSide: String, Codable, Sendable, CaseIterable {
+    case left, bottom, right
+}
+
+/// Where the Dock is, how it hides and comes back, and whether it marks open apps.
+/// Nil values leave the choice to macOS.
 public struct DockTiming: Codable, Equatable, Sendable {
     public static let systemDelay = 0.2
     public static let systemDuration = 0.5
@@ -12,8 +18,14 @@ public struct DockTiming: Codable, Equatable, Sendable {
     public var duration: Double?
     /// The dots under open apps. Nil in backups from before this was kept.
     public var showsIndicators: Bool?
+    /// Nil in backups from before this was kept, which leave the Dock where it is.
+    public var side: DockSide?
 
-    public init(hides: Bool = false, delay: Double? = nil, duration: Double? = nil, showsIndicators: Bool? = nil) {
+    public init(
+        hides: Bool = false, delay: Double? = nil, duration: Double? = nil, showsIndicators: Bool? = nil,
+        side: DockSide? = nil
+    ) {
+        self.side = side
         self.showsIndicators = showsIndicators
         self.hides = hides
         self.delay = delay

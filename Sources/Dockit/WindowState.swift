@@ -1,5 +1,6 @@
 import DockitCore
 import Observation
+import SwiftUI
 
 /// What the window shows under the preview of the Dock: the arrangement, or the settings by what they are
 /// about. Everything is in the one window, so that each change shows in the preview above it.
@@ -16,6 +17,18 @@ enum WindowPage: CaseIterable {
         case .dock: "Dock"
         case .groups: localized("子群組")
         case .general: localized("一般")
+        }
+    }
+
+    /// In the menu bar, which keeps the language the app was opened in: the system's own menus there do,
+    /// and one language is better than two.
+    var menuName: LocalizedStringKey {
+        switch self {
+        case .arrange: "排列"
+        case .separators: "分隔"
+        case .dock: "Dock"
+        case .groups: "子群組"
+        case .general: "一般"
         }
     }
 }
@@ -63,6 +76,9 @@ final class WindowState {
         } else {
             awaited = id
             page = .arrange
+            // The board has kept its scroll view while the settings were in its place, and will not say that
+            // it has one again. Not while the views are being updated.
+            Task { showAwaited() }
         }
     }
 
