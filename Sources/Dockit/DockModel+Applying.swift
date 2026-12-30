@@ -45,9 +45,6 @@ extension DockModel {
         return settings.splitsDock ? max(runningGapHalves - 1, 0) : 0
     }
 
-    /// Whether the Dock is in blocks, which it only is with the permission to record the screen.
-    var isInBlocks: Bool { settings.splitsDock && DockCover.isAllowed }
-
     /// What there is to choose from for between two categories. A Dock in blocks has what cuts it first.
     var separatorKinds: [Separator.Kind] {
         settings.splitsDock ? [.gap, .line, .divider, .none] : [.line, .divider, .gap, .none]
@@ -90,11 +87,10 @@ extension DockModel {
         }
     }
 
-    private var arrangedApps: [[String: Any]] {
-        DockLayout.compose(sections, leads: true, trailingGap: trailingGapHalves)
+    /// What the Dock would be made of.
+    private var plan: DockPlan {
+        DockPlan(sections: sections, folders: collapsedCategories.map(folder), trailingGap: trailingGapHalves)
     }
-
-    private var folders: [DockFolder] { collapsedCategories.map(folder) }
 
     private func folder(for category: DockCategory) -> DockFolder {
         DockFolder(
@@ -105,8 +101,8 @@ extension DockModel {
         )
     }
 
-    /// What the Dock would be made of, to compare with what it is made of now.
-    private var arrangedSignature: [String] { DockLayout.signature(arrangedApps) + folders.map { "folder:\($0.id)" } }
+    /// To compare with what the Dock is made of now.
+    private var arrangedSignature: [String] { plan.signature }
 
     /// What the Dock itself would have to be changed for.
     var changesDock: Bool { arrangedSignature != dockSignature || timing != dockTiming }
@@ -179,12 +175,13 @@ extension DockModel {
         return icon
     }
 
-    func folderIcon(for category: DockCategory) -> NSImage {
-        let folder = folder(for: category)
+    func folderIcon(for category: DockCategory) -> NSImage { folderIcon(for: folder(for: category)) }
+
+    private func folderIcon(for folder: DockFolder) -> NSImage {
         let id = folder.id
         if let icon = icons[id] { return icon }
         let icon = HelperApps.folderIcon(
-            folder.tiles.map(icon) + folder.groups.map { groupIcon($0, color: category.color) }, color: category.color
+            folder.tiles.map(icon) + folder.groups.map { groupIcon($0, color: folder.color) }, color: folder.color
         )
         icons[id] = icon
         return icon
@@ -205,43 +202,47 @@ extension DockModel {
 
     // MARK: Writing
 
-    func apply(backsUp: Bool = true) async {
-        guard canApply else { return }
+    /// Returns whether the Dock is now as arranged here.
+    @discardableResult
+    func apply(backsUp: Bool = true) async -> Bool {
+        guard canApply else { return false }
         // Only what is drawn on top of the Dock, which stays as it is.
         guard changesDock else {
             noteDrawnApplied()
             revertible = nil
             save()
             status = .success(localized("已套用到 Dock。"))
-            return
+            return true
         }
-        let folders = folders
+        let plan = plan
         do {
-            // The first one too: after the Finder there is nothing unless chosen, and a wide line can be.
-            for case .divider(let divider) in sections.map(\.gap) { try HelperApps.create(divider) }
-            for (category, section) in zip(expandedCategories, sections) {
-                for group in section.groups {
-                    try HelperApps.create(group, icon: HelperApps.folderIcon(
-                        group.tiles.map(icon), color: category.color, background: group.background
-                    ))
-                }
-            }
-            for (category, folder) in zip(collapsedCategories, folders) {
-                try HelperApps.create(folder, icon: folderIcon(for: category), appIcon: icon) {
-                    groupIcon($0, color: category.color)
-                }
-            }
+            for helper in plan.helpers { try create(helper) }
         } catch {
             status = .failure(String(localized: "無法建立分隔線或資料夾，Dock 沒有變更：\(error.localizedDescription)", bundle: .shown))
-            return
+            return false
         }
-        await write(arrangedApps, folders: folders, timing: timing == dockTiming ? nil : timing, backsUp: backsUp,
-                    message: localized("已套用到 Dock。"))
-        if case .success = status {
-            try? PropertyListEncoder().encode(dockSignature).write(to: appliedRecord, options: .atomic)
-            if backsUp { revertible = backups.first }
-            noteDrawnApplied()
-            noteChanges()
+        let timing = timing == dockTiming ? nil : timing
+        let outcome = await write(message: localized("已套用到 Dock。")) {
+            await writer.apply(plan, timing: timing, over: dockSignature, settings: appliedSettings, backsUp: backsUp)
+        }
+        guard outcome == .success else { return false }
+        if backsUp { revertible = backups.first }
+        noteDrawnApplied()
+        noteChanges()
+        return true
+    }
+
+    private func create(_ helper: DockPlan.Helper) throws {
+        switch helper {
+        case .divider(let divider): try HelperApps.create(divider)
+        case .group(let group):
+            try HelperApps.create(group, icon: HelperApps.folderIcon(
+                group.tiles.map(icon), color: group.color, background: group.background
+            ))
+        case .folder(let folder):
+            try HelperApps.create(folder, icon: folderIcon(for: folder), appIcon: icon) {
+                groupIcon($0, color: folder.color)
+            }
         }
     }
 
@@ -253,70 +254,42 @@ extension DockModel {
 
     // MARK: Quitting
 
-    /// The Dock as it was before `makeDockPlain`, and the plain one written in its place.
-    private var plainRecord: URL { storage.directory.appending(path: "plain-dock.plist") }
-    /// How the Dock was arranged by the last "apply". A Dock that still is like this is ours to make plain,
-    /// gaps included.
-    private var appliedRecord: URL { storage.directory.appending(path: "applied.plist") }
-
-    private func isAsApplied(_ signature: [String]) -> Bool {
-        (try? PropertyListDecoder().decode([String].self, from: Data(contentsOf: appliedRecord))) == signature
-    }
-
     /// Takes dividers, groups and folders out of the Dock. Its apps stay, in their order.
-    /// What was there is kept for `arrangeDockAgain`, so no backup is made.
     /// Only where the settings say so, or `always`, as when the app is taken off the Mac.
     func makeDockPlain(always: Bool = false) async {
         guard settings.leavesDockPlain || always, !isApplying else { return }
         reload()
-        guard let current = try? preferences.read() else { return }
-        let root = storage.folderDirectory
-        let signature = current.signature(folders: root)
-        // A Dock that this app never arranged is left as it is, with any gaps its user put there.
-        guard current.hasHelpers(folders: root) || isAsApplied(signature) else { return }
-        let plain = current.tiles(folders: root).map(\.raw)
-        guard DockLayout.signature(plain) != signature else { return }
-        let record: [String: Any] = ["apps": current.apps, "others": current.others, "plain": DockLayout.signature(plain)]
-        guard let data = try? PropertyListSerialization.data(fromPropertyList: record, format: .binary, options: 0),
-              (try? data.write(to: plainRecord, options: .atomic)) != nil else { return }
-        await write(plain, others: current.foreignOthers(folders: root), backsUp: false, checks: false, message: "")
-        if case .failure = status { try? FileManager.default.removeItem(at: plainRecord) }
+        isApplying = true
+        let outcome = await writer.makePlain(over: dockSignature)
+        isApplying = false
+        guard let outcome else { return }
+        revertible = nil
+        show(outcome, message: "")
     }
 
     /// Puts back what `makeDockPlain` took out: the same Dock, or the arrangement with whatever the Dock got since.
     /// What it could not put back is tried again at the next start.
     func arrangeDockAgain() async {
-        guard let data = try? Data(contentsOf: plainRecord),
-              let record = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let apps = record["apps"] as? [[String: Any]], let others = record["others"] as? [[String: Any]]
-        else { return }
+        guard let before = writer.beforePlain else { return }
         var isDone = false
         // The Dock may be starting, as at login.
         for attempt in 0..<2 where !isDone {
-            if attempt > 0 { try? await Task.sleep(for: .seconds(3)) }
+            if attempt > 0 { await wait(.seconds(3)) }
             reload()
             guard let current = try? preferences.read() else { continue }
             let root = storage.folderDirectory
             if current.hasHelpers(folders: root) {
                 isDone = true
-                continue
-            }
-            if current.signature(folders: root) == record["plain"] as? [String] {
-                await write(apps, others: others, backsUp: false, message: localized("已套用到 Dock。"))
-                if case .success = status, let signature = try? preferences.read().signature(folders: root) {
-                    try? PropertyListEncoder().encode(signature).write(to: appliedRecord, options: .atomic)
-                }
+            } else if current.signature(folders: root) == before.plain {
+                isDone = await write(message: localized("已套用到 Dock。")) {
+                    await writer.arrangeAgain(before, over: dockSignature)
+                } == .success
             } else {
                 // Nothing to arrange is as good as done.
-                guard canApply else {
-                    isDone = true
-                    continue
-                }
-                await apply(backsUp: false)
+                isDone = canApply ? await apply(backsUp: false) : true
             }
-            if case .success = status { isDone = true }
         }
-        if isDone { try? FileManager.default.removeItem(at: plainRecord) }
+        if isDone { writer.forgetPlain() }
     }
 
     func restore(_ backup: DockBackup) async {
@@ -326,8 +299,13 @@ extension DockModel {
             let before = snapshot
             // Like pending moves, a pending change to the timing gives way to the backup.
             timing = dockTiming
-            await write(contents.apps, others: contents.others, timing: contents.timing, message: localized("已還原 Dock。"))
-            guard case .success = status else { return }
+            let outcome = await write(message: localized("已還原 Dock。")) {
+                await writer.restore(
+                    apps: contents.apps, others: contents.others, timing: contents.timing, over: dockSignature,
+                    settings: appliedSettings
+                )
+            }
+            guard outcome == .success else { return }
             if let kept = contents.settings {
                 // The arrangement that went with that Dock, so that nothing here waits to be applied again.
                 settings = kept.keepingPreferences(of: settings)
@@ -349,39 +327,25 @@ extension DockModel {
         }
     }
 
-    /// Without `others`, keeps what is on the right side now, next to our `folders`.
-    private func write(
-        _ apps: [[String: Any]], folders: [DockFolder] = [], others: [[String: Any]]? = nil,
-        timing: DockTiming? = nil, backsUp: Bool = true, checks: Bool = true, message: String
-    ) async {
-        let root = storage.folderDirectory
+    /// Nothing else here reads or changes the Dock while `carryOut` writes to it.
+    private func write(message: String, _ carryOut: () async -> DockWriter.Outcome) async -> DockWriter.Outcome {
         isApplying = true
         status = nil
         revertible = nil
-        var failure: Error?
-        do {
-            let current = try preferences.read()
-            // The Dock may have changed since it was loaded. Writing now would undo that change.
-            guard current.signature(folders: root) == dockSignature else { throw DockError.changedMeanwhile }
-            if backsUp { try storage.backUp(current, settings: appliedSettings) }
-            let contents = DockContents(
-                apps: apps, others: others ?? folders.map(\.raw) + current.foreignOthers(folders: root),
-                timing: timing
-            )
-            try preferences.write(contents)
-            try preferences.restartDock()
-            // Skipped when quitting, which should not wait for the Dock.
-            if checks { try? await Task.sleep(for: .seconds(1.5)) }
-            guard try !checks || (preferences.read().signature(folders: root) == contents.signature(folders: root)) else {
-                throw DockError.notKept
-            }
-        } catch {
-            failure = error
-        }
+        let outcome = await carryOut()
         isApplying = false
+        show(outcome, message: message)
+        return outcome
+    }
+
+    /// Loads the Dock as it is after a write, and tells how that went.
+    private func show(_ outcome: DockWriter.Outcome, message: String) {
         loadBackups()
         reload(isOwnChange: true)
-        status = failure.map { .failure($0.localizedDescription) } ?? .success(message)
+        status = switch outcome {
+        case .success: .success(message)
+        case .failure(let error): .failure(error.localizedDescription)
+        }
     }
 
     // MARK: Old files
@@ -390,7 +354,7 @@ extension DockModel {
     /// None while the Dock cannot be read.
     var unusedFiles: UnusedFiles {
         // A Dock made plain still needs its dividers and groups, to be arranged again.
-        guard !FileManager.default.fileExists(atPath: plainRecord.path), let dock = try? preferences.read() else { return .none }
+        guard !writer.hasPlainRecord, let dock = try? preferences.read() else { return .none }
         return storage.unusedFiles(dock: dock)
     }
 

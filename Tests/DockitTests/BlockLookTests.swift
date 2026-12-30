@@ -1,0 +1,99 @@
+import DockitCore
+import Foundation
+import Testing
+@testable import Dockit
+
+@MainActor @Suite struct BlockLookTests {
+    private let mail = URL(fileURLWithPath: "/Applications/Mail.app")
+    private let gaps = ["app:a", "spacer:small-spacer-tile", "app:b"]
+
+    private func look(
+        splits: Bool = true, isAllowed: Bool = true, corner: Double = SorterSettings.dockCorner, separatesRunning: Bool = false
+    ) -> BlockLook {
+        var settings = SorterSettings()
+        settings.splitsDock = splits
+        settings.blockCorner = corner
+        settings.separatesRunning = separatesRunning
+        return BlockLook(settings, isAllowed: isAllowed)
+    }
+
+    /// A line in front of an app, and the one in front of the running apps.
+    private var lines: [DockModel.Line] {
+        [DockModel.Line(url: mail, category: .other, style: DividerStyle()),
+         DockModel.Line(url: nil, category: .other, style: DividerStyle())]
+    }
+
+    @Test func theDockIsOnlyInBlocksWithThePermissionToRecordTheScreen() {
+        #expect(look().isOn)
+        #expect(!look(isAllowed: false).isOn)
+        #expect(!look(splits: false).isOn)
+    }
+
+    @Test func withoutBlocksNothingIsCoveredAndEveryLineIsDrawn() {
+        for look in [look(splits: false, separatesRunning: true), look(isAllowed: false, corner: 0, separatesRunning: true)] {
+            let drawn = look.drawn(lines, showsRecents: true, arrangement: gaps)
+            #expect(!drawn.covers && !drawn.splits && !drawn.cutsRecents)
+            #expect(drawn.lines.count == 2 && drawn.whole.isEmpty)
+            #expect(!look.trimsEdge && !look.roundsEnds && !look.squaresEnds)
+            #expect(look.drawsRunningLine && !look.cutsAtRunning)
+        }
+    }
+
+    @Test func aDockInBlocksIsCutAtTheRunningAppsAndHasNoLineThere() {
+        let look = look(separatesRunning: true)
+        #expect(look.cutsAtRunning && !look.drawsRunningLine)
+        let drawn = look.drawn(lines, showsRecents: false, arrangement: gaps)
+        #expect(drawn.splits && drawn.lines.map(\.url) == [mail])
+        // Not set apart, the running apps have neither a cut nor a line.
+        #expect(!self.look().cutsAtRunning && !self.look().drawsRunningLine)
+    }
+
+    @Test func aGapWithAThinLineInItIsLeftWhole() {
+        let drawn = look().drawn(lines, showsRecents: false, arrangement: gaps)
+        #expect(drawn.whole == [mail])
+    }
+
+    @Test func onlyADockWithGapsIsInPieces() {
+        // A divider that is an app is no gap.
+        let dividers = ["app:a", "spacer:local.docksorter.divider.thin.0", "group:local.docksorter.group.x", "app:b"]
+        let drawn = look(separatesRunning: true).drawn(lines, showsRecents: false, arrangement: dividers)
+        #expect(!drawn.splits && !drawn.cutsRecents)
+        // In one piece every line is drawn, and none has a gap to be left whole in.
+        #expect(drawn.lines.count == 2 && drawn.whole.isEmpty)
+        // Its edge is covered all the same.
+        #expect(drawn.covers)
+        #expect(look().drawn([], showsRecents: false, arrangement: ["app:a", "spacer:spacer-tile"]).splits)
+    }
+
+    @Test func theDocksOwnLineAtTheRecentAppsIsCutWhenTheRunningAppsAreSetApart() {
+        let apart = look(separatesRunning: true).drawn(lines, showsRecents: true, arrangement: ["app:a"])
+        // That line is a place to cut at, so the Dock is in pieces without a gap of its own.
+        #expect(apart.cutsRecents && apart.splits && apart.lines.map(\.url) == [mail])
+        let together = look().drawn(lines, showsRecents: true, arrangement: ["app:a"])
+        #expect(!together.cutsRecents && !together.splits)
+        #expect(!look(separatesRunning: true).drawn(lines, showsRecents: false, arrangement: ["app:a"]).cutsRecents)
+    }
+
+    @Test func cornersAsRoundAsTheDocksOwnOrRounderAreMadeAtItsEnds() {
+        let own = SorterSettings.dockCorner
+        #expect(look(corner: own).roundsEnds && !look(corner: own).squaresEnds)
+        #expect(look(corner: 0.5).roundsEnds && !look(corner: 0.5).squaresEnds)
+    }
+
+    @Test func cornersLessRoundThanTheDocksOwnTakeMoreOfItsBarAtTheEnds() {
+        #expect(look(corner: 0.25).squaresEnds && !look(corner: 0.25).roundsEnds)
+        #expect(look(corner: 0).squaresEnds && !look(corner: 0).roundsEnds)
+        // The edge is covered whatever the corners are.
+        #expect(look(corner: 0).trimsEdge && look(corner: 0).drawn([], showsRecents: false, arrangement: []).covers)
+    }
+
+    @Test func theShapeOfTheBlocksIsAsInTheSettings() {
+        var settings = SorterSettings()
+        settings.blockPadding = 0.4
+        settings.blockCorner = 0.1
+        let look = BlockLook(settings, isAllowed: true)
+        #expect(look.padding == 0.4 && look.corner == 0.1)
+        // Also while the Dock is in one piece: the preview asks what they would be.
+        #expect(!look.isOn)
+    }
+}

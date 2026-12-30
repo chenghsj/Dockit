@@ -209,6 +209,14 @@ public struct DockBackup: Identifiable {
     public var id: URL { url }
 }
 
+/// The Dock as it was before this app took its dividers, groups and folders out of it.
+public struct PlainDock {
+    public let apps: [[String: Any]]
+    public let others: [[String: Any]]
+    /// The signature of the plain Dock that was written in its place.
+    public let plain: [String]
+}
+
 /// Settings and Dock backups, kept in one folder.
 public struct Storage {
     private static let backupLimit = 20
@@ -292,6 +300,38 @@ public struct Storage {
               let values = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               let apps = values["apps"] as? [[String: Any]], let dock = values["dock"] as? [String] else { return nil }
         return (apps, dock)
+    }
+
+    // The two records of `DockWriter`, which is the only one to use them.
+
+    private var plainURL: URL { directory.appending(path: "plain-dock.plist") }
+    /// The signature of the Dock as the last "apply" left it.
+    private var arrangedURL: URL { directory.appending(path: "applied.plist") }
+
+    var hasPlain: Bool { FileManager.default.fileExists(atPath: plainURL.path) }
+
+    func savePlain(_ dock: PlainDock) throws {
+        let values: [String: Any] = ["apps": dock.apps, "others": dock.others, "plain": dock.plain]
+        try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
+            .write(to: plainURL, options: .atomic)
+    }
+
+    func loadPlain() -> PlainDock? {
+        guard let data = try? Data(contentsOf: plainURL),
+              let values = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let apps = values["apps"] as? [[String: Any]], let others = values["others"] as? [[String: Any]]
+        else { return nil }
+        return PlainDock(apps: apps, others: others, plain: values["plain"] as? [String] ?? [])
+    }
+
+    func removePlain() { try? FileManager.default.removeItem(at: plainURL) }
+
+    func saveArranged(_ signature: [String]) {
+        try? PropertyListEncoder().encode(signature).write(to: arrangedURL, options: .atomic)
+    }
+
+    func loadArranged() -> [String]? {
+        try? PropertyListDecoder().decode([String].self, from: Data(contentsOf: arrangedURL))
     }
 
     /// `settings` are those the Dock was arranged with, so that restoring brings back both.

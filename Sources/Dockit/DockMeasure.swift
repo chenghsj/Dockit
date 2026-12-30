@@ -151,22 +151,22 @@ extension DockGeometry {
             }
         }
         self.side = side
-        bar = rect(measure.start, measure.length, from: 5, depth: thickness)
+        bar = rect(measure.start, measure.length, from: Self.barMargin, depth: thickness)
         items = measure.places.compactMap { place in
             guard case .item(let url?) = place.kind else { return nil }
-            return Item(url: url, frame: rect(place.start, place.length, from: 0, depth: thickness + 5))
+            return Item(url: url, frame: rect(place.start, place.length, from: 0, depth: measure.barReach))
         }
         spaces = Self.joined(measure.places.filter { $0.kind == .spacer }.map {
-            rect($0.start, $0.length, from: 0, depth: thickness + 5)
+            rect($0.start, $0.length, from: 0, depth: measure.barReach)
         })
         // With suggested and recent apps the Dock has two lines of its own, the first in front of those.
         let separators = measure.places.indices.filter { measure.places[$0].kind == .separator }
         if separators.count > 1, let first = separators.first {
             let place = measure.places[first]
             let reach = max(3, place.length * 0.15)
-            recentsLine = rect(place.start + place.length / 2 - reach, 2 * reach, from: 0, depth: thickness + 5)
+            recentsLine = rect(place.start + place.length / 2 - reach, 2 * reach, from: 0, depth: measure.barReach)
             spacesWithRecents = Self.joined(measure.places.enumerated().filter { $1.kind == .spacer || $0 == first }.map {
-                rect($1.start, $1.length, from: 0, depth: thickness + 5)
+                rect($1.start, $1.length, from: 0, depth: measure.barReach)
             })
         }
         // The last gap among the apps, which are in front of the Dock's own line.
@@ -183,7 +183,7 @@ extension DockGeometry {
             guard case .item = place.kind, place.length > least + 0.5 else { return nil }
             let shown = place.length * Self.shownShare(grownBy: place.length / least)
             let near = (thickness - least * Self.shownShare(grownBy: 1)) / 2 + 0.4 + (place.length - least) * 0.1
-            return rect(place.start + (place.length - shown) / 2, shown, from: 5 + near, depth: shown)
+            return rect(place.start + (place.length - shown) / 2, shown, from: Self.barMargin + near, depth: shown)
         }
     }
 
@@ -191,7 +191,6 @@ extension DockGeometry {
     /// the item's picture and the edge of the bar that is at the screen's edge, as the Dock's own dots are.
     /// On whole points, or a small mark would be a blur.
     func marks(for items: [Item], style: IndicatorStyle) -> [(url: URL, frame: CGRect)] {
-        let thickness = side == .bottom ? bar.height : bar.width
         return items.map { item in
             let (start, length) = side == .bottom ? (item.frame.minX, item.frame.width) : (item.frame.minY, item.frame.height)
             let along = (style.shape == .dot ? style.size : max(style.length * length, style.size)).rounded()

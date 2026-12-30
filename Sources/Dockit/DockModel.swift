@@ -54,6 +54,9 @@ final class DockModel {
     private(set) var others: [DockTile] = []
     let preferences: DockPreferences
     let storage: Storage
+    let writer: DockWriter
+    /// Lets some time pass, for the Dock to start.
+    let wait: DockWriter.Wait
     private let appFolders: [URL]
     @ObservationIgnored var icons: [String: NSImage] = [:]
 
@@ -70,10 +73,15 @@ final class DockModel {
         )
     }
 
-    init(preferences: DockPreferences, storage: Storage, appFolders: [URL] = InstalledApps.folders) {
+    init(
+        preferences: DockPreferences, storage: Storage, appFolders: [URL] = InstalledApps.folders,
+        wait: @escaping DockWriter.Wait = { try? await Task.sleep(for: $0) }
+    ) {
         self.appFolders = appFolders
         self.preferences = preferences
         self.storage = storage
+        self.wait = wait
+        writer = DockWriter(store: preferences, storage: storage, wait: wait)
         settings = storage.loadSettings()
         appliedSettings = storage.loadApplied()
         // Kept from the start, or a choice that still waits when the app quits would count as applied.

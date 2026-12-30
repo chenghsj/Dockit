@@ -16,7 +16,7 @@ struct SeparatorSettings: View {
     /// Thin lines are not drawn in a Dock in blocks, so there is nothing to choose for them.
     private var showsLines: Bool {
         // In a Dock in blocks the gap in front of the running apps is where it is cut, and has no line.
-        usesWideLines || model.settings.separatesRunning && !(model.settings.splitsDock && maySplit)
+        usesWideLines || BlockLook(model.settings, isAllowed: maySplit).drawsRunningLine
             || model.settings.currentSpacer.kind == .line || separated.contains { model.separator(before: $0.id).kind == .line }
     }
     private var usesWideLines: Bool {

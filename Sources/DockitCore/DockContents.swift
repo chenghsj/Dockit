@@ -38,6 +38,7 @@ public struct DockFolder {
     }
 
     public let name: String
+    public let color: CategoryColor
     /// The apps directly inside, not those in groups.
     public let tiles: [DockTile]
     public let groups: [Group]
@@ -51,6 +52,7 @@ public struct DockFolder {
 
     public init(category: DockCategory, tiles: [DockTile], groups: [Group] = [], in root: URL) {
         name = category.name
+        color = category.color
         self.tiles = tiles
         self.groups = groups
         func describe(_ tiles: [DockTile]) -> [String] { tiles.flatMap { [$0.key, $0.label, $0.url?.path ?? ""] } }
@@ -59,6 +61,9 @@ public struct DockFolder {
         id = Self.hash(parts)
         url = root.appending(path: id).appending(path: Self.fileName(category.name), directoryHint: .isDirectory)
     }
+
+    /// What stands for a folder in the signature of a Dock.
+    static func signature(id: String) -> String { "folder:\(id)" }
 
     static func hash(_ parts: [String]) -> String {
         SHA256.hash(data: Data(parts.joined(separator: "\n").utf8)).prefix(8)
@@ -106,6 +111,7 @@ public struct DockFolder {
 public struct DockGroup {
     static let identifierPrefix = "local.docksorter.group."
     public let name: String
+    public let color: CategoryColor
     public let tiles: [DockTile]
     /// The app the Dock shows.
     public let url: URL
@@ -121,6 +127,7 @@ public struct DockGroup {
         name: String, color: CategoryColor, background: String? = nil, tiles: [DockTile], version: Int = 3, in root: URL
     ) {
         self.name = name
+        self.color = color
         self.tiles = tiles
         self.background = background
         let id = DockFolder.hash(["group \(version)", name, color.rawValue] + (background.map { [$0] } ?? [])
@@ -213,6 +220,6 @@ extension DockContents {
 
     /// Identifies the arrangement. Ignores details the Dock rewrites, and items that are not ours.
     public func signature(folders root: URL) -> [String] {
-        DockLayout.signature(apps) + others.compactMap { DockFolder.parse($0, in: root).map { "folder:\($0.id)" } }
+        DockLayout.signature(apps) + others.compactMap { DockFolder.parse($0, in: root).map { DockFolder.signature(id: $0.id) } }
     }
 }

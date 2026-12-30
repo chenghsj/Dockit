@@ -49,13 +49,13 @@ struct DockGeometry: Equatable {
         let row = pitch * CGFloat(extras + contents.others.count + 2) + separator + entries.map(width).reduce(0, +)
         guard row + 4 * padding < screen.width else { return nil }
         let height = tileSize + 20
-        bar = CGRect(x: screen.midX - row / 2 - padding, y: screen.minY + 5, width: row + 2 * padding, height: height)
+        bar = CGRect(x: screen.midX - row / 2 - padding, y: screen.minY + Self.barMargin, width: row + 2 * padding, height: height)
         var x = screen.midX - row / 2 + pitch
         var items: [Item] = []
         var spaces: [CGRect] = []
         for entry in entries {
             let width = width(entry)
-            let frame = CGRect(x: x, y: screen.minY, width: width, height: height + 5)
+            let frame = CGRect(x: x, y: screen.minY, width: width, height: height + Self.barMargin)
             switch entry {
             case .item(let url?): items.append(Item(url: url, frame: frame))
             case .item(nil): break

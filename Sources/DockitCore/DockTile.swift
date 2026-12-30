@@ -230,7 +230,10 @@ public enum DockLayout {
     /// With `leads`, the gap of the first of them is put in as well, after the Finder.
     /// With `trailingGap`, a gap of so many halves of an item follows the last app.
     /// Running apps without a place of their own come after it.
-    public static func compose(_ sections: [DockSection], leads: Bool = false, trailingGap: Int = 0) -> [[String: Any]] {
+    /// `needs` is told of each divider and group that is put in, as those have to be on disk as well.
+    public static func compose(
+        _ sections: [DockSection], leads: Bool = false, trailingGap: Int = 0, needs: (DockPlan.Helper) -> Void = { _ in }
+    ) -> [[String: Any]] {
         var result: [[String: Any]] = []
         var hasApps = false
         for section in sections where !section.items.isEmpty {
@@ -238,10 +241,13 @@ public enum DockLayout {
                 switch section.gap {
                 case .none: break
                 case .blank(let halves): result += blanks(halves: halves)
-                case .divider(let divider): result.append(divider.tile)
+                case .divider(let divider):
+                    result.append(divider.tile)
+                    needs(.divider(divider))
                 }
             }
             result += section.items.map(\.raw)
+            section.groups.forEach { needs(.group($0)) }
             hasApps = true
         }
         if hasApps { result += blanks(halves: trailingGap) }

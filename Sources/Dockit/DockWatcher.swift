@@ -14,11 +14,8 @@ final class DockWatcher {
     private var readAt: TimeInterval = -1
     /// Whether the places were left out when the settings were last read, as the Dock was away.
     private var lacksPlaces = false
-    private var shownSince: TimeInterval?
-    /// When the Dock was last looked for with the pointer at it, and was not on the screen.
-    private var unseenAt: TimeInterval?
-    /// Since when the Dock has not been counted as on the screen.
-    private var goneSince: TimeInterval?
+    /// Whether the Dock is on the screen, going by what was seen of it so far.
+    private var presence = DockPresence()
     /// Set while the Dock is kept on the screen with the pointer elsewhere, for an open group.
     var isHeld = false
     /// Whether items grow under the pointer, so that their places change as it moves.
@@ -30,8 +27,6 @@ final class DockWatcher {
 
     /// What is in the Dock and in which order, as last read. Changes when its user moves something in it.
     private(set) var arrangement: [String] = []
-    /// When the Dock was last seen on the screen, for `shownGeometry`.
-    private var seenAt: TimeInterval = -1
     /// Running apps that have no place of their own in the Dock. Asking about every running app takes long,
     /// so the answer is kept until apps come or go.
     private var extras: (count: Int, kept: [String], at: TimeInterval)?
@@ -149,7 +144,7 @@ final class DockWatcher {
     func follow() {
         guard hides, let reach, let dock = Self.dockPID, let screen = NSScreen.screens.first?.frame else { return }
         follower.attend(DockFollower.Way(
-            dock: dock, side: edge.side, thickness: reach - 5, screen: screen.size, isMagnified: isMagnified
+            dock: dock, side: edge.side, thickness: reach - DockGeometry.barMargin, screen: screen.size, isMagnified: isMagnified
         ))
     }
 
@@ -175,7 +170,7 @@ final class DockWatcher {
     func remeasure() {
         guard geometry != nil, let screen = NSScreen.screens.first?.frame,
               let measure = DockMeasure.read(side: edge.side, screen: screen) else { return }
-        reach = measure.thickness + 5
+        reach = measure.barReach
         geometry = DockGeometry(measure: measure, side: edge.side, endsWithGap: endsWithGap, screen: screen)
     }
 
@@ -205,8 +200,7 @@ final class DockWatcher {
         // The Dock's own word is right at any size and on any side, also while items grow under the pointer.
         endsWithGap = contents.entries.last?.isGap == true && extras(contents) > 0
         if let measure = DockMeasure.read(side: edge.side, screen: screen) {
-            // The row is this far from the screen's edge.
-            reach = measure.thickness + 5
+            reach = measure.barReach
             geometry = DockGeometry(measure: measure, side: edge.side, endsWithGap: endsWithGap, screen: screen)
             return
         }
@@ -247,44 +241,28 @@ final class DockWatcher {
         }
     }
 
-    /// Where things are while the Dock is on the screen, and how much of it is still beyond the screen's edge
-    /// while it slides in, from 1 to 0, as far as the time since it came tells. Nil while it is away.
-    func shownGeometry() -> (geometry: DockGeometry, away: Double)? {
-        // It slides away as soon as the pointer leaves, and gives no sign of that.
-        if hides, !isPointerAtDock, !isHeld {
-            (shownSince, goneSince) = (nil, nil)
-            return nil
+    /// What is known of the Dock now, for `presence`.
+    private var sight: DockPresence.Sight {
+        let isKept = isPointerAtDock || isHeld
+        return DockPresence.Sight(time: now, hides: hides, isKept: isKept, geometry: geometry, slideTime: slideTime) { [self] in
+            (isShown, now)
         }
-        // Asking takes a while, and this is asked many times a second. Once the Dock has arrived it is not
-        // asked as often: the pointer leaving is what sends it away, and that is seen above.
-        let hasArrived = shownSince.map { now - $0 > slideTime } ?? false
-        let wasJustSeen = hasArrived && now - seenAt < 0.1
-        if wasJustSeen || isShown {
-            if !wasJustSeen { seenAt = now }
-            goneSince = nil
-            // It came between the last look and this one. Halfway is the closest guess, also when this app
-            // was busy in between and only looks late.
-            if shownSince == nil { shownSince = unseenAt.map { now - $0 < 0.3 ? ($0 + now) / 2 : now } ?? now }
-        } else {
-            unseenAt = now
-            // While desktops are switched the Dock stays where it is, but is not counted as on the screen
-            // for a moment or two. Only being away for longer is taken as gone.
-            if goneSince == nil { goneSince = now }
-            if shownSince == nil || now - (goneSince ?? now) > 1.2 {
-                shownSince = nil
-                return nil
-            }
-        }
-        guard let geometry, let shownSince else { return nil }
-        guard hides else { return (geometry, 0) }
-        // For what is drawn now, which is seen a moment later.
-        let time = now - shownSince + DockSlide.drawingTime
-        return (geometry, DockSlide.away(arrivingFor: time, duration: slideTime))
+    }
+
+    /// One look at the Dock, which began at `start`: whether it is on the screen, and how much of it.
+    /// While nothing is drawn at it, `isNeeded` is false, and the Dock is not asked.
+    func look(at start: TimeInterval, isNeeded: Bool) -> DockPresence.Look {
+        presence.look(
+            at: start, sight,
+            // What is drawn here is seen a little later than the Dock at the place it gives.
+            followed: { followedAway(ahead: 0.015) },
+            pointer: NSEvent.mouseLocation, isPointerAtEdge: isPointerAtEdge, isNeeded: isNeeded
+        )
     }
 
     /// Where things are, once the Dock has finished sliding in. Nil while it is away or moving.
     func settledGeometry() -> DockGeometry? {
-        shownGeometry().flatMap { $0.away <= 0 ? $0.geometry : nil }
+        presence.settled(sight)
     }
 
     var isHiding: Bool { hides }

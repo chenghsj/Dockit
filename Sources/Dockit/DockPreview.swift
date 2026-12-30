@@ -13,8 +13,9 @@ struct DockPreview: View {
 
     @Environment(\.displayScale) private var displayScale
 
-    /// Whether the Dock is in blocks, which it only is with the permission to record the screen.
-    private var isSplit: Bool { model.isInBlocks }
+    /// How the blocks will look, with what is chosen.
+    private var look: BlockLook { model.blockLook }
+    private var isSplit: Bool { look.isOn }
     /// The category whose separator is being chosen. Kept here and not with the place between the categories,
     /// which is another view once a choice puts the category in the block before it, or takes it out.
     @State private var openGap: String?
@@ -98,7 +99,7 @@ struct DockPreview: View {
     private func strip(size: CGFloat) -> some View {
         let blocks = isSplit ? model.blocks : [model.expandedCategories]
         // The gap in front of the running apps sets them apart, with all that follows them.
-        let endsApart = isSplit && model.settings.separatesRunning
+        let endsApart = look.cutsAtRunning
         // A gap right after the Finder leaves it a block of its own.
         let first = model.expandedCategories.first
         let finderIsApart = first.map(isBetweenBlocks) ?? false
@@ -147,14 +148,14 @@ struct DockPreview: View {
     /// The room a block has beyond its items where the Dock is cut, at a gap of so many halves of an item:
     /// more of it leaves less of the gap open. As in the Dock, a little of a narrow gap always stays open.
     private func blockEnd(at halves: Int, size: CGFloat) -> CGFloat {
-        min(3 + 16 * model.settings.blockPadding, (blank(halves, size: size) + 12 - 4) / 2)
+        min(3 + 16 * look.padding, (blank(halves, size: size) + 12 - 4) / 2)
     }
 
     /// How round the corners of a bar that is `height` high are: as in a Dock in one piece, or for blocks
     /// from square to half circles.
     private func corner(height: CGFloat) -> CGFloat {
         let own = SorterSettings.dockCorner
-        let corner = isSplit ? model.settings.blockCorner : own
+        let corner = isSplit ? look.corner : own
         guard corner > own else { return 18 * corner / own }
         return 18 + max(height / 2 - 18, 0) * (corner - own) / (SorterSettings.blockCorners.upperBound - own)
     }
