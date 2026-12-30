@@ -1,6 +1,6 @@
 // The lake behind the first screen, moving: the water ripples and glints, the sailboat crosses it and birds fly
-// past. The pointer takes part: it leaves rings on the water where it goes, the boat sails towards it, and the
-// birds keep away from it.
+// past. The pointer takes part: it leaves rings on the water where it goes, which rock the boat as they pass it,
+// and the birds keep away from it.
 // The picture is still the wallpaper's own. The boat and the birds painted on it are covered with the sky and
 // water beside them, and drawn again as things that can move.
 // Without WebGL, or for someone who asked for less motion, none of this starts and the still picture stays.
@@ -26,9 +26,8 @@
         [0.1941, 0.2808, 0.2042, 0.2917],
         [0.149, 0.3244, 0.1601, 0.3365],
       ],
-      // The boat that sails: its height, the line it floats on, the two ends of its course, and how far to
-      // either side there is water for it.
-      sail: {height: 0.0353, water: 0.6559, from: 0.6393, to: 0.455, reach: [0.385, 0.652]},
+      // The boat that sails: its height, the line it floats on, and the two ends of its course.
+      sail: {height: 0.0353, water: 0.6559, from: 0.6393, to: 0.455},
       flights: [
         // Through the place of the painted birds, which is where the first flight is when the page opens.
         {from: [-0.03, 0.40], to: [0.26, 0.2587], start: 0.714},
@@ -41,7 +40,7 @@
       horizon: 0.7165,
       sun: 0.5,
       painted: [[0.6152, 0.7111, 0.6591, 0.7586]],
-      sail: {height: 0.0252, water: 0.7389, from: 0.637, to: 0.37, reach: [0.28, 0.655]},
+      sail: {height: 0.0252, water: 0.7389, from: 0.637, to: 0.37},
       flights: [],
     },
   };
@@ -144,12 +143,11 @@
   const FLIGHT = 46;
   const REST = 14;
   const CROSSING = 110;
-  // The boat's hull is this much of its height long. It makes no more than so many of its lengths a second, which
-  // for one of 8 metres is 7 knots, comes about at so much of a circle a second, and heels over by this much.
-  const HULL = 33 / 48;
-  const TOP_SPEED = 0.45;
-  const TURN = Math.PI / 3;
-  const HEEL = 0.3;
+  // How long the boat takes to come about at an end of its course.
+  const COMING_ABOUT = 3;
+  // How quickly it rocks, once in 1.6 seconds, and how soon it is still again.
+  const ROCKING = 2 * Math.PI / 1.6;
+  const CALMING = 0.12;
 
   let scene = null;
   let layer = null;
@@ -159,7 +157,7 @@
   let seen = true;
   let clock = 0;
   let last = 0;
-  // Where the pointer is over the first screen, in pixels from its top left, and when it last moved.
+  // Where the pointer is over the first screen, in pixels from its top left.
   let pointer = null;
 
   const stop = () => {
@@ -242,9 +240,9 @@
       picture: about[hour], about, canvas, gl, boat, birds,
       time: uniform('time'), strength: uniform('strength'), shape: uniform('shape'), rings: uniform('rings[0]'),
       touches: new Float32Array(RINGS * 4), next: 0, touched: null,
-      // Where the boat is, how fast it is going, where its bow points (0 is right, half a circle left), the side
-      // it is to go to, and since when it is on its own course.
-      boatAt: about.sail.from, way: 0, bow: Math.PI, side: -1, course: null,
+      // How far the rings have the boat tilted, in degrees, and lifted, in parts of its height, and how fast
+      // each of the two is changing.
+      tilt: 0, tilting: 0, lift: 0, lifting: 0,
     };
     return true;
   };
@@ -285,49 +283,46 @@
     gl.uniform1f(scene.strength, Math.min(1, clock / 2.5));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-    // The boat sails towards the pointer while it is over the water and has moved lately. Left alone it
-    // goes to the far end of its course and back.
+    // The boat goes to the far end of its course and back, slowest at the ends, where it comes about.
     const sail = about.sail;
     const size = sail.height * height;
-    // Everything about its speed goes by its own length: as fractions of the picture's width, like its place.
-    const long = size * HULL / width;
-    const steered = pointer && pointer.y / height > about.horizon && now - pointer.moved < 6000;
-    let towards;
-    if (steered) {
-      towards = Math.min(sail.reach[1], Math.max(sail.reach[0], pointer.x / width));
-      scene.course = null;
-    } else {
-      // Its own course takes up from where it is, the way it is heading.
-      if (scene.course === null) {
-        const along = Math.min(1, Math.max(0, (scene.boatAt - sail.from) / (sail.to - sail.from)));
-        const out = Math.sign(Math.cos(scene.bow)) === Math.sign(sail.to - sail.from) ? 1 : -1;
-        scene.course = clock - out * Math.acos(1 - 2 * along) / Math.PI * CROSSING;
-      }
-      const along = 0.5 - 0.5 * Math.cos((clock - scene.course) / CROSSING * Math.PI);
-      towards = sail.from + (sail.to - sail.from) * along;
-    }
-    // It only ever goes where its bow points. To go back it has to come about first, for which it needs
-    // some way on, and which it does not do for less than its own length.
-    const off = towards - scene.boatAt;
-    const top = TOP_SPEED * long;
-    const ahead = off * Math.cos(scene.bow) > 0;
-    if (!ahead && Math.abs(off) > long) scene.side = Math.sign(off);
-    const wantedBow = scene.side > 0 ? 0 : Math.PI;
-    const turning = scene.bow !== wantedBow;
-    scene.bow += Math.max(-step * TURN, Math.min(step * TURN, wantedBow - scene.bow));
-    // It gathers way and loses it slowly, and lets itself run out before it is there.
-    const wantedWay = turning ? top * 0.35 : ahead ? Math.min(top, Math.abs(off) * (steered ? 0.12 : 0.5)) : 0;
-    scene.way += (wantedWay - scene.way) * Math.min(1, step * (steered ? 0.5 : 1));
-    scene.boatAt += scene.way * Math.cos(scene.bow) * step;
-
+    const boatAt = sail.from + (sail.to - sail.from) * (0.5 - 0.5 * Math.cos(clock / CROSSING * Math.PI));
+    const end = Math.round(clock / CROSSING);
+    const since = clock - end * CROSSING;
+    const come = end ? Math.min(1, Math.max(0, since / COMING_ABOUT + 0.5)) : 1;
+    const heading = (end % 2 ? 1 : -1) * Math.cos(come * Math.PI) * Math.sign(sail.to - sail.from);
     // Drawn heading left. Coming about it is seen from its end, where it is narrow.
-    const across = -Math.cos(scene.bow);
-    const wide = (across < 0 ? -1 : 1) * Math.max(0.12, Math.abs(across));
-    // The wind is from the side, so it heels away from the viewer: from here that only makes it a little lower.
-    const tall = Math.cos(HEEL * Math.min(1, scene.way / top) * Math.abs(across));
-    const pose = `translateY(${Math.sin(clock * 1.3) * size * 0.012}px) scale(${wide}, ${tall}) rotate(${Math.sin(clock * 0.9) * 0.6}deg)`;
+    const wide = (heading > 0 ? -1 : 1) * Math.max(0.12, Math.abs(heading));
+
+    // A ring gives it a push as it passes, just when it is seen to reach the boat: these are the sums of the
+    // shader. One from the side tilts it away, and any lifts it. Then it rocks on by itself until it is still.
+    let tilts = 0;
+    let lifts = 0;
+    for (let index = 0; index < RINGS; index++) {
+      const [across, down, began, hard] = scene.touches.subarray(index * 4, index * 4 + 4);
+      const age = clock - began;
+      if (!hard || age <= 0 || age >= 4.5) continue;
+      const large = 0.45 + 1.4 * (down - about.horizon) / (1 - about.horizon);
+      const dx = (boatAt - across) * width / height / large;
+      const dy = (sail.water - down) * 3.2 / large;
+      const apart = Math.hypot(dx, dy);
+      const off = apart - age * 0.16;
+      const push = hard * Math.exp(-off * off * 190) * Math.exp(-age * 0.9);
+      tilts += push * dx / (apart + 0.0001);
+      lifts += push;
+    }
+    // Many at once, from a quick stroke, do not throw it over.
+    const spring = (at, speed, push) => speed + (push - at * ROCKING * ROCKING - 2 * CALMING * ROCKING * speed) * step;
+    scene.tilting = spring(scene.tilt, scene.tilting, 80 * Math.tanh(tilts * 3));
+    scene.tilt += scene.tilting * step;
+    scene.lifting = spring(scene.lift, scene.lifting, 0.7 * Math.tanh(lifts * 1.5));
+    scene.lift += scene.lifting * step;
+
+    const up = (Math.sin(clock * 1.3) * 0.012 - scene.lift) * size;
+    const lean = Math.sin(clock * 0.9) * 0.6 + scene.tilt;
+    const pose = `translateY(${up}px) rotate(${lean}deg) scaleX(${wide})`;
     boat.style.height = size + 'px';
-    boat.style.transform = `translate(${scene.boatAt * width}px, ${sail.water * height}px) translate(-50%, -100%)`;
+    boat.style.transform = `translate(${boatAt * width}px, ${sail.water * height}px) translate(-50%, -100%)`;
     boat.firstElementChild.style.transform = pose;
     // The water shows the same upside down, so what leans or rises there does so the other way up.
     boat.lastElementChild.style.transform = 'scaleY(-1) ' + pose;
@@ -398,7 +393,7 @@
   };
   desktop.addEventListener('pointermove', event => {
     const [x, y] = place(event);
-    pointer = {x, y, moved: performance.now()};
+    pointer = {x, y};
     // A ring for every stretch the pointer has gone over the water, so a quick stroke leaves a trail.
     const from = scene && scene.touched;
     if (!from || Math.hypot(x - from[0], y - from[1]) > 46) touch(x, y, 0.6);
