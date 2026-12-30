@@ -29,7 +29,7 @@ struct DockitApp: App {
             ContentView(model: model, hover: hover, updater: updater, state: state)
                 .environment(\.locale, AppLanguage.shared.locale)
                 .frame(minWidth: 820, minHeight: 480)
-                .preferredColorScheme(appearance?.colorScheme)
+                .preferredColorScheme(appearance?.colorScheme ?? SystemAppearance.shared.colorScheme)
                 .background(WindowFinder { delegate.track($0) })
         }
         .defaultSize(width: 1200, height: 720)
