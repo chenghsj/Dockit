@@ -14,8 +14,8 @@ import Testing
     private func scene(_ change: (inout DockScene) -> Void = { _ in }) -> DockScene {
         var scene = DockScene(
             time: 0, edge: DockEdge(side: .bottom, thickness: 70),
-            slide: DockPresence.Look(shown: nil, leaving: nil, away: 0, isToFollow: false), hides: true, isMagnified: false,
-            isGrowing: false, showsRecents: false, arrangement: [], isKept: false, isAbout: false
+            slide: DockPresence.Look(shown: nil, leaving: nil, away: 0, isToFollow: false, isKept: false), hides: true,
+            isMagnified: false, isGrowing: false, showsRecents: false, arrangement: [], isAbout: false
         )
         change(&scene)
         return scene
@@ -31,17 +31,17 @@ import Testing
     @Test func aDockLeftAloneIsSeldomLookedAt() {
         let seldom = DockPace(wait: 1, isFast: false)
         #expect(pace() == seldom)
-        #expect(pace { $0.hides = false; $0.isKept = true } == seldom, "A Dock that stays, with the pointer on it")
+        #expect(pace { $0.hides = false; $0.slide.isKept = true } == seldom, "A Dock that stays, with the pointer on it")
         // With nothing drawn, whatever the pointer does.
-        #expect(pace(DockNeeds(), isAppActive: true) { $0.isKept = true; $0.isAbout = true } == seldom)
+        #expect(pace(DockNeeds(), isAppActive: true) { $0.slide.isKept = true; $0.isAbout = true } == seldom)
     }
 
     @Test func aDockThatMayComeIsLookedAtAsOftenAsTheScreenIsDrawn() {
         let always = DockPace(wait: 1 / 60, isFast: true)
-        #expect(pace { $0.isKept = true; $0.isAbout = true } == always)
+        #expect(pace { $0.slide.isKept = true; $0.isAbout = true } == always)
         // A pointer that only rests near the edge is heard of when it moves, but not while this app is in front.
-        #expect(pace { $0.isKept = true } == DockPace(wait: 1 / 10, isFast: false))
-        #expect(pace(isAppActive: true) { $0.isKept = true } == always)
+        #expect(pace { $0.slide.isKept = true } == DockPace(wait: 1 / 10, isFast: false))
+        #expect(pace(isAppActive: true) { $0.slide.isKept = true } == always)
         #expect(pace(isAppActive: true) == DockPace(wait: 1 / 30, isFast: false))
     }
 
@@ -49,11 +49,31 @@ import Testing
         let always = DockPace(wait: 1 / 60, isFast: true)
         #expect(pace { $0.slide.shown = Self.geometry; $0.slide.away = 0.4 } == always)
         #expect(pace { $0.slide.leaving = Self.geometry } == always)
-        #expect(pace { $0.slide.shown = Self.geometry }.wait == 1)
+        #expect(pace { $0.slide.shown = Self.geometry; $0.hides = false }.wait == 1)
+    }
+
+    /// The pointer may leave at any moment, also while the Dock is being looked at. As long as the Dock is drawn at,
+    /// the next look has to come soon, or the colour behind it stays when it has gone.
+    @Test func aDockThatIsStillDrawnAtIsLookedAtAgainSoon() {
+        var presence = DockPresence()
+        func look(at time: TimeInterval, isKept: Bool) -> DockPresence.Look {
+            let sight = DockPresence.Sight(
+                time: time, hides: true, isKept: isKept, isCalled: isKept, geometry: Self.geometry, slideTime: 0.2
+            ) { (true, time) }
+            return presence.look(at: time, sight, followed: { nil }, pointer: .zero, isPointerAtEdge: false, isNeeded: true)
+        }
+        for time in [10, 10.5, 11] { _ = look(at: time, isKept: true) }
+        // The last look that finds the pointer at the Dock, which is at rest.
+        let last = look(at: 11.1, isKept: true)
+        #expect(last.shown != nil && !last.isSliding)
+        #expect(pace(DockNeeds(hasTint: true)) { $0.slide = last; $0.isAbout = true } == DockPace(wait: 1 / 60, isFast: true))
+        // The next one finds it gone, and the Dock on its way.
+        let next = look(at: 11.12, isKept: false)
+        #expect(next.shown == nil && next.isLeaving && !next.isKept)
     }
 
     @Test func itemsThatGrowAreAskedForTwiceAsOften() {
-        #expect(pace { $0.isGrowing = true; $0.isKept = true } == DockPace(wait: 1 / 120, isFast: true))
+        #expect(pace { $0.isGrowing = true; $0.slide.isKept = true } == DockPace(wait: 1 / 120, isFast: true))
     }
 
     @Test func aCoverFollowsItemsThatMoveByThemselves() {
