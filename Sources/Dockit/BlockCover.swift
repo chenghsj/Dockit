@@ -76,8 +76,8 @@ struct BlockCover {
 
     init(canMend: Bool) { self.canMend = canMend }
 
-    /// What covers the Dock of this `scene`, or nil when nothing does, as when it is away. `cut` is what `blocks`
-    /// come to on it. To be asked only when the cover can be shown.
+    /// What covers the Dock of this `scene`, or nil when nothing does, as when it is away or is not to be cut.
+    /// `cut` is what `blocks` come to on it.
     ///
     /// `followed` is how far the Dock is from its place, in points, by its own word, and nil while it is not
     /// followed. That and the time are only asked for where they matter. The time is that of the look at the
@@ -85,7 +85,7 @@ struct BlockCover {
     mutating func look(
         at time: () -> TimeInterval, _ scene: DockScene, _ blocks: BlockLook, _ cut: BlockLook.Drawn, followed: () -> CGFloat?
     ) -> Look? {
-        guard let geometry = scene.slide.places?.cut(for: blocks, cut) else { return nil }
+        guard cut.covers, let geometry = scene.slide.places?.cut(for: blocks, cut) else { return nil }
         // Whether the Dock is there, and not leaving.
         let stays = scene.slide.shown != nil
         // How far from its place it is now, as far as the time tells: that is what this goes by while the Dock

@@ -101,6 +101,20 @@ import Testing
         #expect(cuts(try look(dock, all, showsRecents: true), dock) == [[660, 677.5], [742.5, 760], [825, 839.75], [904.75, 919.5]])
     }
 
+    @Test func aDockThatIsNotInBlocksHasNoCover() {
+        // Two apps with a gap between them, which is a cut for a Dock in blocks.
+        let dock = dock([place(.item(nil), 600, 55), place(.spacer, 655, 27.5), place(.item(nil), 682.5, 55)], from: 592, length: 153.5, thickness: 66)
+        let scene = scene(dock)
+        var cover = BlockCover(canMend: true)
+        let whole = BlockLook(SorterSettings().look, isAllowed: true)
+        #expect(cover.look(at: { 100 }, scene, whole, drawn(whole, scene), followed: { 0 }) == nil)
+        // Nor one that would be, without the permission to record the screen.
+        var settings = SorterSettings()
+        settings.splitsDock = true
+        let heldBack = BlockLook(settings.look, isAllowed: false)
+        #expect(cover.look(at: { 100 }, scene, heldBack, drawn(heldBack, scene), followed: { 0 }) == nil)
+    }
+
     @Test func theTwoPlacesAfterTheLastAppAreCutAsChosen() throws {
         // Two apps, a gap, an app that is open without a place, the Dock's line, a folder and the Trash.
         let apps = [place(.item(nil), 600, 55), place(.item(nil), 655, 55), place(.spacer, 710, 27.5)]

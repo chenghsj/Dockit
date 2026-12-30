@@ -52,6 +52,9 @@ import Testing
         #expect(pictures.count == 1 && pictures[0] === first[0] && window.frame.width == 10)
         lay(frames)
         #expect(pictures.count == 3 && pictures.map(\.name) == ["0", "1", "2"])
+        // With nothing to show, the window stays where it was.
+        lay([])
+        #expect(window.frame == frame && !sheet.isVisible)
     }
 
     @Test func picturesSlideAsFarAsTheDockWhileItIsNotFollowed() {

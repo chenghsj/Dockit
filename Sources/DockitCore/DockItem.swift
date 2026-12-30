@@ -122,7 +122,8 @@ public struct DockItem {
     }
 
     /// An app is a folder too, and the Dock writes those with a slash at the end, whether they are there or not.
-    /// Any other address stays letter for letter: made again from its path, some signs in it would be written another way.
+    /// One that has the slash already stays letter for letter: made again from its path, some signs in it would be
+    /// written another way.
     private static func fileData(_ url: URL) -> [String: Any] {
         let url = url.hasDirectoryPath ? url : URL(filePath: url.path, directoryHint: .isDirectory)
         return ["_CFURLString": url.absoluteString, "_CFURLStringType": 15]

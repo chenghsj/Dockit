@@ -29,9 +29,8 @@ final class DockSheet {
     func show<Picture>(
         _ pictures: [(picture: Picture, frame: CGRect)], in geometry: DockGeometry, away: Double, draw: (Picture, CALayer) -> Void
     ) {
-        guard !pictures.isEmpty else { return hide() }
         lay(pictures, in: geometry, away: away, draw: draw)
-        if !window.isVisible { window.orderFrontRegardless() }
+        if !pictures.isEmpty, !window.isVisible { window.orderFrontRegardless() }
     }
 
     func hide() {
@@ -43,6 +42,7 @@ final class DockSheet {
     func lay<Picture>(
         _ pictures: [(picture: Picture, frame: CGRect)], in geometry: DockGeometry, away: Double, draw: (Picture, CALayer) -> Void
     ) {
+        guard !pictures.isEmpty else { return hide() }
         // On to the screen's edge, where the pictures go out of sight with the Dock.
         let frame = geometry.reachingEdge(pictures.reduce(CGRect.null) { $0.union($1.frame) })
         CATransaction.begin()

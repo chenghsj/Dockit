@@ -357,8 +357,9 @@ private func deleteDomain(_ domain: String) {
         let former = root.appending(path: "DockSorter.app", directoryHint: .isDirectory)
         let current = root.appending(path: "Dockit.app", directoryHint: .isDirectory)
         try files.createDirectory(at: former, withIntermediateDirectories: true)
+        // With the bookmark that the Dock writes for the place the app was at.
         func item(_ identifier: String) -> [String: Any] {
-            DockItem.app(at: former, name: "DockSorter", identifier: identifier).raw
+            withBookmark(DockItem.app(at: former, name: "DockSorter", identifier: identifier).raw)
         }
         let own = item("local.docksorter.app"), other = item("other")
         #expect(FormerName.updated([own]) as NSArray == [own] as NSArray)
@@ -367,6 +368,7 @@ private func deleteDomain(_ domain: String) {
         #expect(files.fileExists(atPath: current.path) && !files.fileExists(atPath: former.path))
         let updated = FormerName.updated([own, other])
         #expect(DockItem(updated[0]).address == current && DockItem(updated[0]).name == "Dockit")
+        #expect((updated[0]["tile-data"] as? [String: Any])?["book"] == nil, "It is of the old place")
         #expect(updated[1] as NSDictionary == other as NSDictionary)
 
         #expect(FormerName.rename(current) == nil)
