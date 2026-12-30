@@ -1,6 +1,7 @@
 import AppKit
 import DockPopup
 import DockitCore
+import os
 
 /// Knows where the Dock's items are and whether the Dock is on the screen. Needs no permission.
 @MainActor
@@ -43,6 +44,11 @@ final class DockWatcher {
     private var reach: CGFloat?
     /// Tells where the Dock is while it slides, by the Dock's own word.
     let follower = DockFollower()
+    /// Whether items were growing under the pointer at the last look, and when that was: see `hasNews`.
+    private var growth: (isOn: Bool, lookedAt: TimeInterval) = (false, -Double.infinity)
+    /// How often the items were found moved since `since`, for the log.
+    private var moves: (since: TimeInterval, count: Int) = (0, 0)
+    private static let log = Logger(subsystem: "local.docksorter.app", category: "lines")
 
     init() {
         let center = NSWorkspace.shared.notificationCenter
@@ -110,7 +116,7 @@ final class DockWatcher {
 
     /// Whether the Dock is on the screen or may be coming: it does not hide, it is there or kept there,
     /// or the pointer has called it at the screen's edge and it has not had the time to come yet.
-    var isAbout: Bool { !hides || presence.isThere || isCalled }
+    private var isAbout: Bool { !hides || presence.isThere || isCalled }
 
     /// Whether an open group keeps the Dock on the screen, or the pointer has called it at the screen's edge
     /// and it has not had the time to come yet.
@@ -153,10 +159,10 @@ final class DockWatcher {
         if isCalling { calledAt = now }
     }
 
-    /// Has the Dock followed for the next moments, to be asked for as long as it may be about to slide or is sliding.
+    /// Has the Dock followed for the next moments, if it may be about to slide or is sliding in this scene.
     /// Only a Dock that has said how large it is can be followed, which takes the permission under Accessibility.
-    func follow() {
-        guard hides, let reach, let dock = Self.dockPID, let screen = NSScreen.screens.first?.frame else { return }
+    func follow(_ scene: DockScene) {
+        guard scene.slide.isToFollow, hides, let reach, let dock = Self.dockPID, let screen = NSScreen.screens.first?.frame else { return }
         follower.attend(DockFollower.Way(
             dock: dock, side: edge.side, thickness: reach - DockGeometry.barMargin, screen: screen.size, isMagnified: isMagnified
         ))
@@ -164,16 +170,37 @@ final class DockWatcher {
 
     /// How far the Dock is from its place, in points, by its own word: 0 once it has arrived. `ahead` is for
     /// what is seen that much later than the Dock. Nil while it is not followed, when only the time tells.
-    func followedAway(ahead: TimeInterval = 0) -> CGFloat? {
+    private func followedAway(ahead: TimeInterval = 0) -> CGFloat? {
         hides ? follower.away(ahead: ahead) : nil
     }
 
     /// Whether items are growing under the pointer now, and the places of all of them change as it moves.
     /// Not while the Dock is away: nothing grows under a pointer that only rests near the screen's edge.
-    var isGrowing: Bool { isMagnified && isPointerNearDock && isAbout }
+    private var isGrowing: Bool { isMagnified && isPointerNearDock && isAbout }
+
+    /// Whether a look would tell anything new.
+    ///
+    /// It does not while items grow under the pointer and the Dock has not moved them since. The Dock moves them
+    /// some sixty to eighty times a second. It is asked twice as often as the screen is drawn whether the one
+    /// under the pointer has moved, which is a single question, and everything is read and drawn only when it
+    /// has. The pointer's own moves are no help: this app hears of about twenty of them a second. Asked a thousand
+    /// times a second, what is drawn here was still a frame behind the Dock for one frame in five or so, which
+    /// is why nothing is drawn right next to an item that has grown: see `DockGeometry.cover`.
+    var hasNews: Bool {
+        guard growth.isOn else { return true }
+        let now = now
+        let hasMoved = hasGrowthMoved
+        if hasMoved { moves.count += 1 }
+        if now - moves.since > 1 {
+            if moves.count > 0 { Self.log.info("growth moved=\(self.moves.count)") }
+            moves = (now, 0)
+        }
+        // Now and then all the same, for the pointer leaving and the like.
+        return hasMoved || now - growth.lookedAt > 1 / 30
+    }
 
     /// Whether the Dock has moved the item under the pointer since its places were last read.
-    var hasGrowthMoved: Bool {
+    private var hasGrowthMoved: Bool {
         guard let screen = NSScreen.screens.first?.frame else { return false }
         let along = DockAxes(side: edge.side, screen: screen).along(NSEvent.mouseLocation)
         return DockMeasure.hasMoved(at: along, side: edge.side, screen: screen)
@@ -182,7 +209,7 @@ final class DockWatcher {
     /// Only the places again, for a Dock whose items grow under the pointer: they are other ones with every
     /// move of it. The Dock gives them in under a thousandth of a second, which is far less than reading all
     /// the rest takes, so this can be asked as often as the screen is drawn.
-    func remeasure() {
+    private func remeasure() {
         guard geometry != nil, let screen = NSScreen.screens.first?.frame,
               let measure = DockMeasure.read(side: edge.side, screen: screen) else { return }
         reach = measure.barReach
@@ -269,14 +296,32 @@ final class DockWatcher {
         }
     }
 
-    /// One look at the Dock, which began at `start`: whether it is on the screen, and how much of it.
-    /// While nothing is drawn at it, `isNeeded` is false, and the Dock is not asked.
-    func look(at start: TimeInterval, isNeeded: Bool) -> DockPresence.Look {
-        presence.look(
+    /// One look at the Dock, for all that is drawn at it. It is only asked for what is needed.
+    ///
+    /// The order matters. The pointer comes first: whether it has called the Dock is part of all that follows.
+    /// Whether the Dock is on the screen comes last, so that it goes by the newest places.
+    func look(for needs: DockNeeds) -> DockScene {
+        let start = now
+        var isGrowing = false
+        if needs.any {
+            notePointer()
+            isGrowing = self.isGrowing
+            // Closely while a button is down at the Dock: its size may be changing under the pointer.
+            let isDragging = NSEvent.pressedMouseButtons != 0 && isPointerAtDock
+            refresh(maxAge: isDragging || needs.followsItems ? 0.05 : 1)
+            // Items that grow under the pointer are somewhere else with every move of it.
+            if isGrowing { remeasure() }
+        }
+        growth = (isGrowing, start)
+        let slide = presence.look(
             at: start, sight(),
             // What is drawn here is seen a little later than the Dock at the place it gives.
             followed: { followedAway(ahead: 0.015) },
-            pointer: NSEvent.mouseLocation, isPointerAtEdge: isPointerAtEdge, isNeeded: isNeeded
+            pointer: NSEvent.mouseLocation, isPointerAtEdge: isPointerAtEdge, isNeeded: needs.any
+        )
+        return DockScene(
+            time: start, edge: edge, slide: slide, hides: hides, isMagnified: isMagnified, isGrowing: isGrowing,
+            showsRecents: showsRecents, arrangement: arrangement, isKept: isPointerAtDock || isHeld, isAbout: isAbout
         )
     }
 

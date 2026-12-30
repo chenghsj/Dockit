@@ -327,7 +327,7 @@ final class DockCover: NSObject {
     private var movedAt = -TimeInterval.infinity
     private var settling: Task<Void, Never>?
     /// What has the cover slide with the Dock, while it is shown.
-    private var follower: DockFollower?
+    private let follower: DockFollower
     /// The Dock's part of the screen without the Dock, which is what the cover shows. A recording with the cover
     /// in it would show the cover in the cover.
     private let recording: StripRecording
@@ -354,8 +354,9 @@ final class DockCover: NSObject {
         let slack: CGFloat
     }
 
-    init(window: NSWindow) {
+    init(window: NSWindow, follower: DockFollower) {
         panel = window
+        self.follower = follower
         recording = StripRecording(leavingOut: window, label: "local.docksorter.app.cover", log: Self.log)
         super.init()
         recording.onEvent = { [weak self] in self?.hear($0) }
@@ -367,39 +368,32 @@ final class DockCover: NSObject {
         panel.contentView?.layer?.addSublayer(picture)
     }
 
-    /// `geometry` is where things are while any of the Dock may be on the screen, and nil while it is away.
-    /// `edge` is where the Dock comes from, to record there before its places are known: a recording takes a moment
-    /// to start, and the Dock would be in one piece for as long. `isNear` is whether the Dock is there or about to come.
-    /// `padding` is how far a block reaches beyond its items, as a share of a small gap, and `radius` how round
-    /// its corners are. With `roundsEnds` the two ends of the Dock are as round, and not as the Dock has them.
-    /// With `trimsEdge` the line at the bar's edge is covered all along it. `itemsGrow` is whether items grow
-    /// under the pointer, and so reach beyond the bar: the line at the edge that they grow across is then
-    /// taken out by an `EdgeMend`, where there is one, and not covered.
-    /// `follower` has the cover slide with the Dock. `away` is how much of the Dock is beyond the screen's edge,
-    /// from 0 to 1, as far as the time tells: that is what it goes by while the Dock is not followed.
-    func update(
-        _ geometry: DockGeometry?, edge: DockEdge, away: Double = 0, follower: DockFollower? = nil, isOn: Bool,
-        isNear: Bool, stays: Bool = true, padding: CGFloat, roundsEnds: Bool, trimsEdge: Bool = false, itemsGrow: Bool = false,
-        radius: (DockGeometry) -> CGFloat
-    ) {
+    /// Follows the Dock for as long as any of it may be on the screen, and records it from a little before: a
+    /// recording takes a moment to start, and the Dock would be in one piece for as long.
+    /// `cut` is what `blocks` come to on this Dock.
+    func update(_ scene: DockScene, _ blocks: BlockLook, _ cut: BlockLook.Drawn) {
         settling?.cancel()
-        guard isOn, let screen = NSScreen.screens.first else { return stop() }
+        guard cut.covers, let screen = NSScreen.screens.first else { return stop() }
+        let geometry = scene.slide.places?.cut(atRecents: cut.cutsRecents).whole(before: cut.whole)
+        // Whether the Dock is there, and not leaving.
+        let stays = scene.slide.shown != nil
         let strip = geometry.map { Self.part(for: $0, of: screen.frame, recorded: recording.strip) } ?? recording.strip
-            ?? Self.strip(of: screen.frame, at: edge)
-        keepRecording(strip, on: screen, isQuick: isNear)
+            ?? Self.strip(of: screen.frame, at: scene.edge)
+        keepRecording(strip, on: screen, isQuick: scene.isNear)
         guard let geometry, let recorded = recording.strip, hasPicture, recording.leavesOutOwn else { return hide() }
-        self.follower = follower ?? self.follower ?? DockFollower()
-        // How far from its place it is now.
-        let fallback = geometry.distance(away: away)
-        let mends = trimsEdge && itemsGrow && self.mends.count == mended.count
-        let corner = radius(geometry)
+        // How far from its place it is now, as far as the time tells: that is what this goes by while the Dock
+        // is not followed.
+        let fallback = geometry.distance(away: scene.slide.away)
+        // The line at the edge that items grow across is taken out there, and not covered.
+        let mends = blocks.trimsEdge && scene.isMagnified && self.mends.count == mended.count
+        let corner = geometry.thickness * blocks.corner
         // For what the cover itself takes of the bar, at the edge by the screen: the mends have theirs always.
         var slack: CGFloat = 0
         if mends {
             // At rest under the pointer the Dock stays where it is. Otherwise it may be a step from where it
             // is thought to be: on its way, or once the pointer has left it, when it sets off any moment.
             let now = ProcessInfo.processInfo.systemUptime
-            if !stays || (self.follower?.away() ?? fallback) != 0 { movedAt = now }
+            if !stays || (follower.away() ?? fallback) != 0 { movedAt = now }
             let wait = Self.settleTime - (now - movedAt)
             if wait > 0 { slack = Self.slack }
             // Nothing may be heard of a Dock that has come to rest, and the cover is to take no more of it then.
@@ -407,22 +401,21 @@ final class DockCover: NSObject {
                 settling = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: UInt64((wait + 0.005) * 1_000_000_000))
                     guard !Task.isCancelled, let self, self.panel.isVisible else { return }
-                    self.update(
-                        geometry, edge: edge, isOn: isOn, isNear: isNear, stays: stays, padding: padding, roundsEnds: roundsEnds,
-                        trimsEdge: trimsEdge, itemsGrow: itemsGrow, radius: { _ in corner }
-                    )
+                    var rested = scene
+                    rested.slide.away = 0
+                    self.update(rested, blocks, cut)
                 }
             }
         }
         let wanted = Shape(
-            geometry: geometry, inset: geometry.inset(taking: padding), radius: corner, roundsEnds: roundsEnds,
-            trim: trimsEdge ? Self.trim : 0, beside: itemsGrow ? Self.marginBesideGrowingItems : Self.margin,
+            geometry: geometry, inset: geometry.inset(taking: blocks.padding), radius: corner, roundsEnds: blocks.roundsEnds,
+            trim: blocks.trimsEdge ? Self.trim : 0, beside: scene.isMagnified ? Self.marginBesideGrowingItems : Self.margin,
             mends: mends, slack: slack
         )
         if worked?.from != wanted {
             worked = (wanted, geometry.cover(
                 inset: wanted.inset, radius: wanted.radius, margin: Self.margin, beside: wanted.beside,
-                roundsEnds: roundsEnds, trim: wanted.trim, mends: wanted.mends, slack: wanted.slack
+                roundsEnds: wanted.roundsEnds, trim: wanted.trim, mends: wanted.mends, slack: wanted.slack
             ))
         }
         // Gaps that are too narrow leave nothing to cover.
@@ -445,7 +438,7 @@ final class DockCover: NSObject {
         }
         // Where it is once the Dock has arrived.
         let home = CGPoint(x: parts.bounds.midX, y: parts.bounds.midY)
-        self.follower?.carry(parts, home: home, side: geometry.side, otherwise: fallback)
+        follower.carry(parts, home: home, side: geometry.side, otherwise: fallback)
         func placed(_ strips: [CGRect]) -> [CGRect] { mends ? strips.map { $0.offsetBy(dx: -recorded.minX, dy: -recorded.minY) } : [] }
         let inner = placed(geometry.mends(slack: Self.slack, grown: stays))
         // Only a Dock that comes in is ahead of what follows it, or one that gets thicker where it is.
@@ -463,7 +456,7 @@ final class DockCover: NSObject {
         guard let strip else {
             guard mended[index] != nil else { return }
             mended[index] = nil
-            follower?.drop(mend)
+            follower.drop(mend)
             mend.isHidden = true
             return
         }
@@ -480,7 +473,7 @@ final class DockCover: NSObject {
             CATransaction.commit()
             Self.log.debug("mend \(index) at \(NSStringFromRect(strip), privacy: .public)")
         }
-        follower?.carry(mend, home: CGPoint(x: strip.midX, y: strip.midY), side: side, otherwise: fallback)
+        follower.carry(mend, home: CGPoint(x: strip.midX, y: strip.midY), side: side, otherwise: fallback)
     }
 
     /// The Dock's part of the screen going by its settings, which is what its places give for a Dock
@@ -509,8 +502,8 @@ final class DockCover: NSObject {
 
     private func hide() {
         settling?.cancel()
-        follower?.drop(parts)
-        for mend in mends { follower?.drop(mend) }
+        follower.drop(parts)
+        for mend in mends { follower.drop(mend) }
         if panel.isVisible { panel.orderOut(nil) }
     }
 

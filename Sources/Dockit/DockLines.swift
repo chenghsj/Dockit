@@ -22,19 +22,6 @@ final class DockLines {
     private static let categoryColors = Dictionary(uniqueKeysWithValues: CategoryColor.allCases.map { ($0, NSColor($0.color)) })
     private let cover: DockCover
     private let ends: DockEnds
-    /// Whether items are growing under the pointer, and where they were at the last look: they are looked
-    /// at again with every move of the pointer, see `watchPointer`.
-    /// Whether items are growing under the pointer, and when everything was last looked at for them.
-    ///
-    /// The Dock moves them some sixty to eighty times a second. It is asked twice as often as the screen is
-    /// drawn whether the one under the pointer has moved, which is a single question, and everything is read
-    /// and drawn only when it has. The pointer's own moves are no help: this app hears of about twenty of
-    /// them a second. Asked a thousand times a second, what is drawn here was still a frame behind the Dock
-    /// for one frame in five or so, which is why nothing is drawn right next to an item that has grown:
-    /// see `DockGeometry.cover`.
-    private var growth: (isOn: Bool, lookedAt: TimeInterval) = (false, -Double.infinity)
-    /// How often the items were found moved since `since`, for the log.
-    private var looks: (since: TimeInterval, moved: Int) = (0, 0)
     /// Until when the Dock's items may still be moving to new places, after an app has come or gone.
     private var settlesUntil = -Double.infinity
     /// When this last looked.
@@ -63,14 +50,14 @@ final class DockLines {
         tintWindow.contentView?.wantsLayer = true
         tintWindow.contentView?.layer?.cornerCurve = .continuous
         // Above the ends: where those give the Dock more bar, the cover takes the line at its edge away again.
-        cover = DockCover(window: Self.makeWindow(aboveDockBy: 2))
+        cover = DockCover(window: Self.makeWindow(aboveDockBy: 2), follower: watcher.follower)
         ends = DockEnds(window: Self.makeWindow(aboveDockBy: 1))
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             // Running apps make the Dock wider.
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(appsChanged), name: name, object: nil)
         }
         DockWatcher.afterLaunch { [weak self] in self?.watchPointer() }
-        schedule(after: 0, isFast: false)
+        schedule(DockPace(wait: 0, isFast: false))
     }
 
     private func watchPointer() {
@@ -86,7 +73,7 @@ final class DockLines {
                 // Right away, but no more often than the screen is drawn however often the pointer is heard of:
                 // near a Dock that is away, every move comes here.
                 let wait = self.lookedAt + 1 / 60 - ProcessInfo.processInfo.systemUptime
-                self.schedule(after: max(wait, 0), isFast: true)
+                self.schedule(DockPace(wait: max(wait, 0), isFast: true))
             }
         }
     }
@@ -116,29 +103,19 @@ final class DockLines {
     @objc private func appsChanged() {
         settlesUntil = ProcessInfo.processInfo.systemUptime + 1.5
         watcher.refresh(maxAge: 0)
-        schedule(after: 0, isFast: false)
+        schedule(DockPace(wait: 0, isFast: false))
     }
 
-    private func schedule(after delay: TimeInterval, isFast: Bool) {
+    private func schedule(_ pace: DockPace) {
         timer?.invalidate()
-        let timer = Timer(timeInterval: delay, target: self, selector: #selector(tick), userInfo: isFast, repeats: false)
-        timer.tolerance = isFast ? 0 : delay / 4
+        let timer = Timer(timeInterval: pace.wait, target: self, selector: #selector(tick), userInfo: pace.isFast, repeats: false)
+        timer.tolerance = pace.isFast ? 0 : pace.wait / 4
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
 
     @objc private func tick() {
-        if growth.isOn {
-            let now = ProcessInfo.processInfo.systemUptime
-            let hasMoved = watcher.hasGrowthMoved
-            if hasMoved { looks.moved += 1 }
-            if now - looks.since > 1 {
-                if looks.moved > 0 { Self.log.info("growth moved=\(self.looks.moved)") }
-                looks = (now, 0)
-            }
-            // Nothing else is looked at until it has, but for the pointer leaving and the like now and then.
-            guard hasMoved || now - growth.lookedAt > 1 / 30 else { return schedule(after: 1 / 120, isFast: true) }
-        }
+        guard watcher.hasNews else { return schedule(DockPace(wait: 1 / 120, isFast: true)) }
         // Something was moved in the Dock itself, which the model only hears of when the app comes to the front.
         if watcher.arrangement != arrangement {
             if arrangement != nil { model.reload() }
@@ -147,75 +124,36 @@ final class DockLines {
         // As last applied: what is chosen in the window since waits.
         let drawing = model.applied.drawing
         let blocks = BlockLook(drawing.look, isAllowed: Permissions.shared.mayRecordScreen)
-        let wantsBlocks = blocks.isOn
-        // Followed closely while a button is down at the Dock: its size may be changing under the pointer.
-        let isDragging = NSEvent.pressedMouseButtons != 0 && watcher.isPointerAtDock
         let tint = drawing.look.tint
-        let wantsMarks = model.applied.drawsMarks
-        let isNeeded = !drawing.lines.isEmpty || tint != nil || wantsBlocks || wantsMarks
-        let now = ProcessInfo.processInfo.systemUptime
-        lookedAt = now
-        // A cover that is not where the gaps are would lie on the items.
-        let isSettling = wantsBlocks && now < settlesUntil
-        // Before anything asks whether the Dock is about: that depends on whether the pointer has called it.
-        if isNeeded { watcher.notePointer() }
-        // Items that grow under the pointer are somewhere else with every move of it.
-        let isGrowing = isNeeded && watcher.isGrowing
-        if isNeeded { watcher.refresh(maxAge: isDragging || isSettling ? 0.05 : 1) }
-        if isGrowing { watcher.remeasure() }
-        // What the blocks come to on this Dock: where it is cut, and which of the lines are still drawn.
-        let cut = blocks.drawn(drawing.lines, showsRecents: watcher.showsRecents, arrangement: watcher.arrangement)
-        let (lines, corner, covers) = (cut.lines, blocks.corner, cut.covers)
-        let dock = watcher.look(at: now, isNeeded: isNeeded)
-        growth = (isGrowing, now)
-        let isAbout = dock.shown != nil || dock.isLeaving || watcher.isPointerAtDock || watcher.isHeld
-        cover.update(
-            dock.places?.cut(atRecents: cut.cutsRecents).whole(before: cut.whole),
-            edge: watcher.edge, away: dock.away,
-            follower: watcher.follower, isOn: covers, isNear: isAbout, stays: dock.shown != nil,
-            padding: blocks.padding, roundsEnds: blocks.roundsEnds, trimsEdge: blocks.trimsEdge,
-            itemsGrow: watcher.isMagnified
-        ) { Self.cornerRadius(of: $0, share: corner) }
-        if dock.isToFollow { watcher.follow() }
-        // Corners that are less round than the Dock's own need more of its bar at the two ends. Not while items
-        // grow under the pointer, as the bar is then never where it was a moment ago.
-        ends.update(
-            dock.shown, edge: watcher.edge, away: dock.coming,
-            isOn: blocks.squaresEnds && !watcher.isMagnified,
-            isNear: isAbout,
-            corner: corner, ownCorner: DockLook.dockCorner
+        let drawsMarks = model.applied.drawsMarks
+        let needs = DockNeeds(
+            hasTint: tint != nil, hasLines: !drawing.lines.isEmpty || drawsMarks, hasBlocks: blocks.isOn,
+            isSettling: ProcessInfo.processInfo.systemUptime < settlesUntil
         )
+        let scene = watcher.look(for: needs)
+        lookedAt = scene.time
+        let slide = scene.slide
+        // What the blocks come to on this Dock: where it is cut, and which of the lines are still drawn.
+        let cut = blocks.drawn(drawing.lines, showsRecents: scene.showsRecents, arrangement: scene.arrangement)
+        cover.update(scene, blocks, cut)
+        watcher.follow(scene)
+        ends.update(scene, blocks)
         // The lines come and go with the Dock.
-        if let geometry = dock.places {
-            draw(lines, in: geometry, away: dock.away)
+        if let geometry = slide.places {
+            draw(cut.lines, in: geometry, away: slide.away)
         } else {
             hide()
         }
-        self.tint(tint, in: dock.shown, away: dock.coming)
-        mark(wantsMarks ? dock.places : nil, drawing, away: dock.away)
-        let state = "lines=\(lines.count) splits=\(cut.splits) geometry=\(watcher.geometry != nil) shown=\(dock.shown != nil) visible=\(window.isVisible)"
+        self.tint(tint, in: slide.shown, away: slide.coming)
+        mark(drawsMarks ? slide.places : nil, drawing, away: slide.away)
+        let state = "lines=\(cut.lines.count) splits=\(cut.splits) geometry=\(watcher.geometry != nil) shown=\(slide.shown != nil) visible=\(window.isVisible)"
         if state != lastState {
             lastState = state
             Self.log.info("\(state, privacy: .public)")
         }
-        // Keep up while the Dock is about to come or go, and save energy otherwise.
-        // As often as the screen is drawn: a start seen late shows as lines that lag behind the Dock.
-        let isNear = isNeeded && watcher.isHiding && (watcher.isPointerAtDock || watcher.isHeld)
-        // With the pointer only resting near a Dock that is away, nothing happens until the pointer moves,
-        // which is heard of as it does, unless this app is in front. The Dock is looked for ten times a second then,
-        // for one that the keyboard calls.
-        let isAwaited = isNear && (watcher.isAbout || NSApp.isActive)
-        // The monitor does not hear of the pointer while this app is in front, so the pointer is looked at instead.
-        // A colour being picked is followed as well.
-        let isWatching = isNeeded && (watcher.isHiding || tint != nil) && NSApp.isActive
-        let isFollowing = isWatching || (covers && (dock.isLeaving || isSettling))
-        // While items grow, see `growth`.
-        schedule(
-            after: isGrowing ? 1 / 120 : dock.isSliding || isAwaited ? 1 / 60 : isFollowing ? 1 / 30 : isNear ? 1 / 10 : 1,
-            isFast: isAwaited || dock.isSliding || isGrowing
-        )
+        schedule(.after(scene, needs, covers: cut.covers, isAppActive: NSApp.isActive))
         // Sent to the screen now, and not when the app next comes to rest: every moment counts.
-        if isGrowing { CATransaction.flush() }
+        if scene.isGrowing { CATransaction.flush() }
     }
 
     private func hide() {
@@ -238,7 +176,7 @@ final class DockLines {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.backgroundColor = color.cgColor
-        layer.cornerRadius = Self.cornerRadius(of: geometry)
+        layer.cornerRadius = geometry.thickness * DockLook.dockCorner
         CATransaction.commit()
         if tintWindow.frame != frame { tintWindow.setFrame(frame, display: false) }
         if !tintWindow.isVisible { tintWindow.orderFrontRegardless() }
@@ -291,11 +229,6 @@ final class DockLines {
             otherwise: geometry.distance(away: away)
         )
         if !marksWindow.isVisible { marksWindow.orderFrontRegardless() }
-    }
-
-    /// As round as `share` of the Dock's thickness, which to begin with is what the Dock's own corners are.
-    private static func cornerRadius(of geometry: DockGeometry, share: CGFloat = DockLook.dockCorner) -> CGFloat {
-        geometry.thickness * share
     }
 
     /// `away` is how much of the Dock is still beyond the screen's edge, from 0 to 1.

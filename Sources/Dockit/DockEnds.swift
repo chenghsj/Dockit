@@ -1,5 +1,6 @@
 import AppKit
 import DockPopup
+import DockitCore
 import os
 
 extension DockGeometry {
@@ -161,24 +162,21 @@ final class DockEnds: NSObject {
         window.contentView?.wantsLayer = true
     }
 
-    /// `geometry` is where things are while the Dock is on the screen, and `away` how much of it is still
-    /// beyond the screen's edge, from 0 to 1. `edge` is where the Dock comes from, to record there before its
-    /// places are known, and `isNear` whether the Dock is there or about to come. `corner` is how round the
-    /// corners are to be and `ownCorner` how round the Dock has them, both as a share of its thickness.
-    func update(
-        _ geometry: DockGeometry?, edge: DockEdge, away: Double, isOn: Bool, isNear: Bool, corner: CGFloat, ownCorner: CGFloat
-    ) {
-        guard isOn, corner < ownCorner, let screen = NSScreen.screens.first else {
+    /// Only for blocks that are less round than the Dock, and not where items grow under the pointer: the bar is
+    /// then never where it was a moment ago.
+    func update(_ scene: DockScene, _ blocks: BlockLook) {
+        let (geometry, away) = (scene.slide.shown, scene.slide.coming)
+        guard blocks.squaresEnds, !scene.isMagnified, let screen = NSScreen.screens.first else {
             made = nil
             return stop()
         }
         let now = ProcessInfo.processInfo.systemUptime
-        if isNear || geometry != nil { neededAt = now }
+        if scene.isNear { neededAt = now }
         // A recording takes a moment to start, so it is kept for a while after the Dock has gone.
         if now - neededAt < 5 {
             // The part that is recorded already for as long as all of the Dock is in it, as for the cover.
             let strip = geometry.map { DockCover.part(for: $0, of: screen.frame, recorded: recording.strip) }
-                ?? recording.strip ?? DockCover.strip(of: screen.frame, at: edge)
+                ?? recording.strip ?? DockCover.strip(of: screen.frame, at: scene.edge)
             keepRecording(strip, on: screen)
         } else {
             stopRecording()
@@ -187,7 +185,7 @@ final class DockEnds: NSObject {
             wanted = nil
             return hide()
         }
-        let (radius, ownRadius) = (geometry.thickness * corner, geometry.thickness * ownCorner)
+        let (radius, ownRadius) = (geometry.thickness * blocks.corner, geometry.thickness * DockLook.dockCorner)
         if away == 0 {
             let new = Wanted(geometry: geometry, radius: radius, ownRadius: ownRadius)
             if new != wanted {
