@@ -95,7 +95,7 @@ extension DockModel {
             return
         }
         let count = moved.count
-        recordUndo(String(localized: "移動 \(count) 個 app"))
+        recordUndo(String(localized: "移動 \(count) 個 app", bundle: .shown))
         for tile in moved {
             if placement[tile.id] != categoryID { settings.assignments[tile.key] = categoryID }
             place(tile, in: categoryID, group: groupID, before: nil)
@@ -112,7 +112,7 @@ extension DockModel {
             return
         }
         let count = removed.count
-        recordUndo(String(localized: "移除 \(count) 個 app"))
+        recordUndo(String(localized: "移除 \(count) 個 app", bundle: .shown))
         for id in removed { previewRemoval(tileID: id) }
         selection.subtract(removed)
         save()
@@ -162,7 +162,7 @@ extension DockModel {
                   !chosen.contains(siblings[index + offset]) else { continue }
             if !isRecorded {
                 let count = ordered.count
-                recordUndo(count == 1 ? String(localized: "移動「\(tile.label)」") : String(localized: "移動 \(count) 個 app"))
+                recordUndo(count == 1 ? String(localized: "移動「\(tile.label)」", bundle: .shown) : String(localized: "移動 \(count) 個 app", bundle: .shown))
                 isRecorded = true
             }
             let following = offset < 0 ? index - 1 : index + 2

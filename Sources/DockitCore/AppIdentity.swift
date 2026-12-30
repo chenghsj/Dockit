@@ -7,6 +7,11 @@ public enum AppIdentity {
     public static let released = "local.docksorter.app"
     public static let development = released + ".dev"
 
+    /// What this copy is called, which is how its user tells it from the other one: "Dockit", or "Dockit Dev".
+    public static var name: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Dockit"
+    }
+
     /// The identity of the other copy, or nothing for an app that is neither.
     public static func other(than identifier: String) -> String? {
         switch identifier {

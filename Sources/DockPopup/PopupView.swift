@@ -199,6 +199,10 @@ private extension PopupItem {
         if language.hasPrefix("zh-Hant") || language.hasPrefix("zh-TW") || language.hasPrefix("zh-HK") { return "執行中" }
         if language.hasPrefix("zh") { return "运行中" }
         if language.hasPrefix("ja") { return "実行中" }
+        if language.hasPrefix("ko") { return "실행 중" }
+        if language.hasPrefix("fr") { return "Ouverte" }
+        if language.hasPrefix("de") { return "Geöffnet" }
+        if language.hasPrefix("es") { return "Abierta" }
         return "Running"
     }
 }

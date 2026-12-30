@@ -52,7 +52,8 @@ final class DockFollower: @unchecked Sendable {
     private var rest: CGFloat?
     /// How far the Dock is from its place, when that was last asked, and how fast it was going, in points a second.
     private var found: (away: CGFloat, at: TimeInterval, speed: CGFloat)?
-    private var rider: (layer: CALayer, home: CGPoint, side: DockEdge.Side)?
+    /// What slides with the Dock: the cover of a Dock in blocks, and the thin lines.
+    private var riders: [(layer: CALayer, home: CGPoint, side: DockEdge.Side)] = []
 
     private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
@@ -92,28 +93,33 @@ final class DockFollower: @unchecked Sendable {
     func carry(_ layer: CALayer, home: CGPoint, side: DockEdge.Side, otherwise: CGFloat) {
         lock.lock()
         defer { lock.unlock() }
-        rider = (layer, home, side)
-        put(fresh() ?? otherwise)
+        riders.removeAll { $0.layer === layer }
+        riders.append((layer, home, side))
+        put(fresh() ?? otherwise, only: layer)
     }
 
-    func drop() {
+    func drop(_ layer: CALayer) {
         lock.lock()
-        rider = nil
+        riders.removeAll { $0.layer === layer }
         lock.unlock()
     }
 
-    /// With the lock held.
-    private func put(_ away: CGFloat) {
-        guard let rider else { return }
-        let place = switch rider.side {
-        case .bottom: CGPoint(x: rider.home.x, y: rider.home.y - away)
-        case .left: CGPoint(x: rider.home.x - away, y: rider.home.y)
-        case .right: CGPoint(x: rider.home.x + away, y: rider.home.y)
+    /// With the lock held. All that slides with the Dock, or `only` one of them.
+    private func put(_ away: CGFloat, only: CALayer? = nil) {
+        var hasMoved = false
+        for rider in riders where only == nil || rider.layer === only {
+            let place = switch rider.side {
+            case .bottom: CGPoint(x: rider.home.x, y: rider.home.y - away)
+            case .left: CGPoint(x: rider.home.x - away, y: rider.home.y)
+            case .right: CGPoint(x: rider.home.x + away, y: rider.home.y)
+            }
+            guard rider.layer.position != place else { continue }
+            if !hasMoved { CATransaction.begin() }
+            hasMoved = true
+            CATransaction.setDisableActions(true)
+            rider.layer.position = place
         }
-        guard rider.layer.position != place else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        rider.layer.position = place
+        guard hasMoved else { return }
         CATransaction.commit()
         // Not at the end of some turn of a run loop, which this thread does not have.
         if !Thread.isMainThread { CATransaction.flush() }

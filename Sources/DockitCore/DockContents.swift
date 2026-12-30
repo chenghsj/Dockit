@@ -7,11 +7,15 @@ public struct DockContents {
     public var others: [[String: Any]]
     /// Nil leaves it as it is.
     public var timing: DockTiming?
+    /// Whether the Dock shows the apps it suggests and those that were open lately, after the apps that are
+    /// kept in it. It then has a line of its own in front of them. Only read, never written.
+    public var showsRecents: Bool
 
-    public init(apps: [[String: Any]], others: [[String: Any]] = [], timing: DockTiming? = nil) {
+    public init(apps: [[String: Any]], others: [[String: Any]] = [], timing: DockTiming? = nil, showsRecents: Bool = false) {
         self.apps = apps
         self.others = others
         self.timing = timing
+        self.showsRecents = showsRecents
     }
 }
 

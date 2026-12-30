@@ -150,7 +150,8 @@ struct Workspace: View {
 
     /// Keys for the selected apps. Not while something is dragged or text is typed, and not in another window.
     private func handleKey(_ event: NSEvent) -> Bool {
-        guard drag == nil, let window = geometry.boardScrollView?.window, event.window === window,
+        // The board is still there while the settings are in its place.
+        guard state.page == .arrange, drag == nil, let window = geometry.boardScrollView?.window, event.window === window,
               window.attachedSheet == nil, !(window.firstResponder is NSText) else { return false }
         let keys = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let hasSelection = !model.selectedTiles.isEmpty

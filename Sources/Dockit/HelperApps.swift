@@ -9,7 +9,7 @@ import SwiftUI
 enum HelperApps {
     static func create(_ divider: DockDivider) throws {
         try create(at: divider.url) { draft in
-            try makeApp(at: draft, name: localized("分隔線"), identifier: divider.bundleIdentifier, icon: dividerIcon(divider.style, before: divider.category))
+            try makeApp(at: draft, name: localized("分隔線"), identifier: divider.bundleIdentifier, icon: dividerIcon(divider.style, before: divider.category, isAcross: divider.isAcross))
         }
     }
 
@@ -156,8 +156,10 @@ enum HelperApps {
 
     /// `points` is the width it will have. An icon in the Dock has about 53.
     /// The default is a thin line like the Dock's own, in a grey that shows on both light and dark Docks.
+    /// `isAcross` turns the line on its side, for a Dock at the left or right of the screen.
     static func dividerIcon(
-        _ style: DividerStyle, before category: DockCategory, points: CGFloat = 53, sizes: [Int] = iconSizes
+        _ style: DividerStyle, before category: DockCategory, points: CGFloat = 53, sizes: [Int] = iconSizes,
+        isAcross: Bool = false
     ) -> NSImage {
         let color: NSColor = switch style.tint {
         case .gray: NSColor(white: 0.5, alpha: 1)
@@ -167,6 +169,13 @@ enum HelperApps {
         case .custom(let hex): NSColor(hex: hex) ?? .gray
         }
         return image(sizes: sizes) { pixels in
+            if isAcross {
+                let turn = NSAffineTransform()
+                turn.translateX(by: 256, yBy: 256)
+                turn.rotate(byDegrees: 90)
+                turn.translateX(by: -256, yBy: -256)
+                turn.concat()
+            }
             color.withAlphaComponent(style.opacity).setFill()
             let point = 512 / points
             let pixel = 512 / CGFloat(pixels)

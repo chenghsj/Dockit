@@ -202,7 +202,7 @@ struct CategoryCard: View {
             }
             // Under the name, past the symbol.
             let count = model.tiles(in: category.id).count
-            Text(count == 1 ? localized("1 個 app") : String(localized: "\(count) 個 app"))
+            Text(count == 1 ? localized("1 個 app") : String(localized: "\(count) 個 app", bundle: .shown))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()

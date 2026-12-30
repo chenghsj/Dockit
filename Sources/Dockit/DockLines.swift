@@ -13,10 +13,30 @@ final class DockLines {
     private let window: NSWindow
     /// Under the Dock, whose bar lets a colour behind it show through.
     private let tintWindow: NSWindow
+    /// Marks for open apps, where those are this app's and not the Dock's own dots.
+    private let marksWindow: NSWindow
+    /// Has the marks on it, and slides with the Dock like the lines.
+    private let marks = CALayer()
+    /// Where the apps are that are open now, and since when that is known.
+    private var open: (paths: Set<String>, at: TimeInterval) = ([], -Double.infinity)
+    private var categoryColors: (colors: [String: NSColor], at: TimeInterval) = ([:], -Double.infinity)
     private let cover: DockCover
     private let ends: DockEnds
     /// Where things were when the Dock was last on the screen, for the time it takes to slide away.
     private var lastShown: (geometry: DockGeometry, at: TimeInterval)?
+    /// Whether items are growing under the pointer, and where they were at the last look: they are looked
+    /// at again with every move of the pointer, see `watchPointer`.
+    /// Whether items are growing under the pointer, and when everything was last looked at for them.
+    ///
+    /// The Dock moves them some sixty to eighty times a second. It is asked twice as often as the screen is
+    /// drawn whether the one under the pointer has moved, which is a single question, and everything is read
+    /// and drawn only when it has. The pointer's own moves are no help: this app hears of about twenty of
+    /// them a second. Asked a thousand times a second, what is drawn here was still a frame behind the Dock
+    /// for one frame in five or so, which is why nothing is drawn right next to an item that has grown:
+    /// see `DockGeometry.cover`.
+    private var growth: (isOn: Bool, lookedAt: TimeInterval) = (false, -Double.infinity)
+    /// How often the items were found moved since `since`, for the log.
+    private var looks: (since: TimeInterval, moved: Int) = (0, 0)
     /// When the Dock was first found to be leaving.
     private var leftAt: TimeInterval?
     /// Where the pointer was when this last looked.
@@ -28,6 +48,8 @@ final class DockLines {
     private var monitor: Any?
     private var timer: Timer?
     private var images: [String: NSImage] = [:]
+    /// Has the lines on it, and slides with the Dock: see `DockFollower`.
+    private let rider = CALayer()
     private static let log = Logger(subsystem: "local.docksorter.app", category: "lines")
     private var lastState = ""
     private var arrangement: [String]?
@@ -38,10 +60,16 @@ final class DockLines {
         // Only a panel like this one can show over another app's full screen window.
         // Right above the Dock, and below its menus.
         window = Self.makeWindow(aboveDockBy: 1)
+        window.contentView?.wantsLayer = true
+        window.contentView?.layer?.addSublayer(rider)
         tintWindow = Self.makeWindow(aboveDockBy: -1)
+        marksWindow = Self.makeWindow(aboveDockBy: 1)
+        marksWindow.contentView?.wantsLayer = true
+        marksWindow.contentView?.layer?.addSublayer(marks)
         tintWindow.contentView?.wantsLayer = true
         tintWindow.contentView?.layer?.cornerCurve = .continuous
-        cover = DockCover(window: Self.makeWindow(aboveDockBy: 1))
+        // Above the ends: where those give the Dock more bar, the cover takes the line at its edge away again.
+        cover = DockCover(window: Self.makeWindow(aboveDockBy: 2))
         ends = DockEnds(window: Self.makeWindow(aboveDockBy: 1))
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             // Running apps make the Dock wider.
@@ -97,31 +125,56 @@ final class DockLines {
     }
 
     @objc private func tick() {
+        if growth.isOn {
+            let now = ProcessInfo.processInfo.systemUptime
+            let hasMoved = watcher.hasGrowthMoved
+            if hasMoved { looks.moved += 1 }
+            if now - looks.since > 1 {
+                if looks.moved > 0 { Self.log.info("growth moved=\(self.looks.moved)") }
+                looks = (now, 0)
+            }
+            // Nothing else is looked at until it has, but for the pointer leaving and the like now and then.
+            guard hasMoved || now - growth.lookedAt > 1 / 30 else { return schedule(after: 1 / 120, isFast: true) }
+        }
         // Something was moved in the Dock itself, which the model only hears of when the app comes to the front.
         if watcher.arrangement != arrangement {
             if arrangement != nil { model.reload() }
             arrangement = watcher.arrangement
         }
-        let wantsBlocks = model.settings.splitsDock && DockCover.isAllowed
+        let wantsBlocks = model.appliedSplits && DockCover.isAllowed
         let drawn = model.lines
         // Followed closely while a button is down at the Dock: its size may be changing under the pointer.
         let isDragging = NSEvent.pressedMouseButtons != 0 && watcher.isPointerAtDock
-        let tint = model.dockTint
-        let isNeeded = !drawn.isEmpty || tint != nil || wantsBlocks
+        let tint = model.drawnTint
+        let wantsMarks = model.drawsMarks
+        let isNeeded = !drawn.isEmpty || tint != nil || wantsBlocks || wantsMarks
         let now = ProcessInfo.processInfo.systemUptime
         // A cover that is not where the gaps are would lie on the items.
         let isSettling = wantsBlocks && now < settlesUntil
-        if isNeeded { watcher.refresh(maxAge: isDragging || isSettling ? 0.05 : watcher.followingAge) }
-        // Only a Dock with gaps can be in blocks. They are set apart by the gaps alone: a line in a gap
-        // would be under the cover.
-        let splits = wantsBlocks && watcher.arrangement.contains { $0.hasPrefix("spacer:") && $0.hasSuffix("spacer-tile") }
-        let lines = splits ? [] : drawn
+        // Items that grow under the pointer are somewhere else with every move of it.
+        let isGrowing = isNeeded && watcher.isGrowing
+        if isNeeded { watcher.refresh(maxAge: isDragging || isSettling ? 0.05 : 1) }
+        if isGrowing { watcher.remeasure() }
+        // Only a Dock with gaps can be in blocks. A gap with a thin line in it is left whole, within a block.
+        // The gap in front of the running apps sets them apart, and so has no line.
+        // With suggested and recent apps the Dock has a line of its own where those begin, which is cut too
+        // when the apps without a place are set apart: see `DockModel.trailingGapHalves`.
+        let cutsRecents = wantsBlocks && model.drawn.separatesRunning && watcher.showsRecents
+        let splits = wantsBlocks
+            && (cutsRecents || watcher.arrangement.contains { $0.hasPrefix("spacer:") && $0.hasSuffix("spacer-tile") })
+        let lines = splits ? drawn.filter { $0.url != nil } : drawn
+        let whole = splits ? lines.compactMap(\.url) : []
+        // A block has no line at its edge, as the corners that the cover makes have none. Items that grow
+        // under the pointer reach across that edge: the cover is cut to them, see `DockGeometry.grown`.
+        let trimsEdge = wantsBlocks
         // Corners that are rounder than the Dock's own are made at its two ends as well, gaps or not.
-        let corner = model.settings.blockCorner
-        let roundsEnds = wantsBlocks && corner > SorterSettings.dockCorner
-        let covers = splits || roundsEnds
+        // So are corners as round as its own while the edge is covered, or they alone would keep the line.
+        let corner = model.drawn.blockCorner
+        let roundsEnds = wantsBlocks && (corner > SorterSettings.dockCorner || trimsEdge && corner == SorterSettings.dockCorner)
+        let covers = splits || roundsEnds || trimsEdge
         let shown = isNeeded ? watcher.shownGeometry() : nil
         if let shown { lastShown = (shown.geometry, now) }
+        growth = (isGrowing, now)
         // The Dock slides away once the pointer has left it, and gives no sign of that but where it says it is.
         // What is drawn here is seen a little later than the Dock at the place it gives.
         let followed = isNeeded ? watcher.followedAway(ahead: 0.015) : nil
@@ -147,9 +200,11 @@ final class DockLines {
         let away = followed.flatMap { followed in reach.map { min(Double(followed / $0), 1) } } ?? told
         let isAbout = shown != nil || isLeaving || watcher.isPointerAtDock || watcher.isHeld
         cover.update(
-            shown?.geometry ?? (isLeaving ? lastShown?.geometry : nil), edge: watcher.edge, away: away,
-            follower: watcher.follower, isOn: covers, isNear: isAbout,
-            padding: model.settings.blockPadding, roundsEnds: roundsEnds
+            (shown?.geometry ?? (isLeaving ? lastShown?.geometry : nil))?.cut(atRecents: cutsRecents).whole(before: whole),
+            edge: watcher.edge, away: away,
+            follower: watcher.follower, isOn: covers, isNear: isAbout, stays: shown != nil,
+            padding: model.drawn.blockPadding, roundsEnds: roundsEnds, trimsEdge: trimsEdge,
+            itemsGrow: watcher.isMagnified
         ) { Self.cornerRadius(of: $0, share: corner) }
         // The Dock is asked where it is while it may set off or is on its way: when the pointer calls it or moves
         // where it may leave it, and until it has come to rest.
@@ -168,9 +223,14 @@ final class DockLines {
             isNear: isAbout,
             corner: corner, ownCorner: SorterSettings.dockCorner
         )
-        // The lines come up with the Dock.
-        if let shown { draw(lines, in: shown.geometry, away: coming) } else { hide() }
+        // The lines come and go with the Dock.
+        if let geometry = shown?.geometry ?? (isLeaving ? lastShown?.geometry : nil) {
+            draw(lines, in: geometry, away: away)
+        } else {
+            hide()
+        }
         self.tint(tint, in: shown?.geometry, away: coming)
+        mark(wantsMarks ? shown?.geometry ?? (isLeaving ? lastShown?.geometry : nil) : nil, away: away)
         let isSliding = shown != nil && away > 0 || isLeaving
         let state = "lines=\(lines.count) splits=\(splits) geometry=\(watcher.geometry != nil) shown=\(shown != nil) visible=\(window.isVisible)"
         if state != lastState {
@@ -184,10 +244,17 @@ final class DockLines {
         // A colour being picked is followed as well.
         let isWatching = isNeeded && (watcher.isHiding || tint != nil) && NSApp.isActive
         let isFollowing = isWatching || (covers && (isLeaving || isSettling))
-        schedule(after: isSliding || isNear ? 1 / 60 : isFollowing ? 1 / 30 : 1, isFast: isNear || isSliding)
+        // While items grow, see `growth`.
+        schedule(
+            after: isGrowing ? 1 / 120 : isSliding || isNear ? 1 / 60 : isFollowing ? 1 / 30 : 1,
+            isFast: isNear || isSliding || isGrowing
+        )
+        // Sent to the screen now, and not when the app next comes to rest: every moment counts.
+        if isGrowing { CATransaction.flush() }
     }
 
     private func hide() {
+        watcher.follower.drop(rider)
         if window.isVisible { window.orderOut(nil) }
     }
 
@@ -219,6 +286,63 @@ final class DockLines {
         if !tintWindow.isVisible { tintWindow.orderFrontRegardless() }
     }
 
+    /// Marks the apps that are open, the way the Dock's own dots do, between each one and the screen's edge.
+    /// `away` is how much of the Dock is beyond the screen's edge, from 0 to 1.
+    private func mark(_ geometry: DockGeometry?, away: Double) {
+        guard let geometry else {
+            watcher.follower.drop(marks)
+            if marksWindow.isVisible { marksWindow.orderOut(nil) }
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        // An app can also turn into one that the Dock shows as open, or stop being one, while it runs.
+        if now - open.at > 1 {
+            let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !$0.isTerminated }
+            open = (Set(apps.compactMap { $0.bundleURL?.standardizedFileURL.path }), now)
+        }
+        let style = model.drawn.indicator
+        if style.tint == .category, now - categoryColors.at > 1 { categoryColors = (model.categoryColors, now) }
+        let places = geometry.marks(for: geometry.items.filter { open.paths.contains($0.url.standardizedFileURL.path) }, style: style)
+        guard let bounds = places.map(\.frame).reduce(nil, { $0?.union($1) ?? $1 }) else {
+            watcher.follower.drop(marks)
+            if marksWindow.isVisible { marksWindow.orderOut(nil) }
+            return
+        }
+        // On to the screen's edge, where the marks go out of sight with the Dock. The bar is this far from it.
+        let edge: CGFloat = 5
+        let bar = geometry.bar
+        let frame = switch geometry.side {
+        case .bottom: CGRect(x: bounds.minX, y: bar.minY - edge, width: bounds.width, height: bounds.maxY - bar.minY + edge)
+        case .left: CGRect(x: bar.minX - edge, y: bounds.minY, width: bounds.maxX - bar.minX + edge, height: bounds.height)
+        case .right: CGRect(x: bounds.minX, y: bounds.minY, width: bar.maxX + edge - bounds.minX, height: bounds.height)
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        while (marks.sublayers?.count ?? 0) > places.count { marks.sublayers?.last?.removeFromSuperlayer() }
+        while (marks.sublayers?.count ?? 0) < places.count { marks.addSublayer(CALayer()) }
+        marks.bounds = CGRect(origin: .zero, size: frame.size)
+        for (layer, place) in zip(marks.sublayers ?? [], places) {
+            let color: NSColor = switch style.tint {
+            case .gray: NSColor(white: 0.5, alpha: 1)
+            case .white: .white
+            case .black: .black
+            case .category: categoryColors.colors[place.url.standardizedFileURL.path] ?? .white
+            case .custom(let hex): NSColor(hex: hex) ?? .white
+            }
+            layer.backgroundColor = color.withAlphaComponent(style.opacity).cgColor
+            layer.frame = place.frame.offsetBy(dx: -frame.minX, dy: -frame.minY)
+            layer.cornerRadius = min(place.frame.width, place.frame.height) / 2
+        }
+        CATransaction.commit()
+        if marksWindow.frame != frame { marksWindow.setFrame(frame, display: false) }
+        let thickness = geometry.side == .bottom ? bar.height : bar.width
+        watcher.follower.carry(
+            marks, home: CGPoint(x: frame.width / 2, y: frame.height / 2), side: geometry.side,
+            otherwise: (away * (thickness + edge)).rounded()
+        )
+        if !marksWindow.isVisible { marksWindow.orderFrontRegardless() }
+    }
+
     /// As round as `share` of the Dock's thickness, which to begin with is what the Dock's own corners are.
     private static func cornerRadius(of geometry: DockGeometry, share: CGFloat = SorterSettings.dockCorner) -> CGFloat {
         (geometry.side == .bottom ? geometry.bar.height : geometry.bar.width) * share
@@ -233,10 +357,15 @@ final class DockLines {
         let places: [(NSImage, CGRect)] = lines.compactMap { line in
             let middle: CGFloat
             if let url = line.url {
+                // The line stays clear of the items on both sides, wherever in its gap it is put.
+                let reach = (line.style.shape == .dot ? line.style.thickness + 1 : line.style.thickness / 2) + 2
                 guard let index = paths.firstIndex(of: url.standardizedFileURL.path),
                       let gap = index > 0
-                        ? geometry.gap(between: geometry.items[index - 1].frame, and: geometry.items[index].frame)
-                        : geometry.gap(before: geometry.items[index].frame)
+                        ? geometry.gap(
+                            between: geometry.items[index - 1].frame, and: geometry.items[index].frame, at: line.position,
+                            margin: reach
+                        )
+                        : geometry.gap(before: geometry.items[index].frame, at: line.position, margin: reach)
                 else { return nil }
                 middle = gap
             } else {
@@ -247,28 +376,37 @@ final class DockLines {
             let place = CGRect(x: (center.x - side / 2).rounded(), y: (center.y - side / 2).rounded(), width: side, height: side)
             return (image(for: line, side: side, isAcross: isAcross), place)
         }
-        guard !places.isEmpty, let view = window.contentView else { return hide() }
+        guard !places.isEmpty else { return hide() }
         let bounds = places.map(\.1).reduce(CGRect.null) { $0.union($1) }
-        // Towards the screen's edge that the Dock comes from.
-        let distance = (away * (side + 5)).rounded()
+        // On to the screen's edge, where the lines go out of sight with the Dock. The bar is this far from it.
+        let edge: CGFloat = 5
         let frame = switch geometry.side {
-        case .bottom: bounds.offsetBy(dx: 0, dy: -distance)
-        case .left: bounds.offsetBy(dx: -distance, dy: 0)
-        case .right: bounds.offsetBy(dx: distance, dy: 0)
+        case .bottom: CGRect(x: bounds.minX, y: bounds.minY - edge, width: bounds.width, height: bounds.height + edge)
+        case .left: CGRect(x: bounds.minX - edge, y: bounds.minY, width: bounds.width + edge, height: bounds.height)
+        case .right: CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width + edge, height: bounds.height)
         }
-        while view.subviews.count > places.count { view.subviews.last?.removeFromSuperview() }
-        while view.subviews.count < places.count {
-            let imageView = NSImageView()
-            imageView.imageScaling = .scaleAxesIndependently
-            view.addSubview(imageView)
+        let scale = window.screen?.backingScaleFactor ?? NSScreen.screens.first?.backingScaleFactor ?? 2
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        while (rider.sublayers?.count ?? 0) > places.count { rider.sublayers?.last?.removeFromSuperlayer() }
+        while (rider.sublayers?.count ?? 0) < places.count { rider.addSublayer(CALayer()) }
+        // The position is what slides, so the layer is where the window is.
+        rider.bounds = CGRect(origin: .zero, size: frame.size)
+        for (layer, (image, place)) in zip(rider.sublayers ?? [], places) {
+            let frame = place.offsetBy(dx: -frame.minX, dy: -frame.minY)
+            if layer.contents as AnyObject? !== image {
+                layer.contents = image
+                layer.contentsScale = scale
+            }
+            if layer.frame != frame { layer.frame = frame }
         }
+        CATransaction.commit()
         if window.frame != frame { window.setFrame(frame, display: false) }
-        for (subview, (image, place)) in zip(view.subviews, places) {
-            guard let imageView = subview as? NSImageView else { continue }
-            let frame = place.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
-            if imageView.image !== image { imageView.image = image }
-            if imageView.frame != frame { imageView.frame = frame }
-        }
+        // As far from its place as the Dock is from its own, towards the screen's edge that it comes from.
+        watcher.follower.carry(
+            rider, home: CGPoint(x: frame.width / 2, y: frame.height / 2), side: geometry.side,
+            otherwise: (away * (side + edge)).rounded()
+        )
         show()
     }
 
@@ -278,20 +416,10 @@ final class DockLines {
         let key = "\(line.style.look(for: line.category)) \(side) \(scale) \(isAcross)"
         if let image = images[key] { return image }
         if images.count > 100 { images = [:] }
-        var image = HelperApps.dividerIcon(line.style, before: line.category, points: side, sizes: [Int(side * scale)])
+        let image = HelperApps.dividerIcon(
+            line.style, before: line.category, points: side, sizes: [Int(side * scale)], isAcross: isAcross
+        )
         image.size = NSSize(width: side, height: side)
-        if isAcross {
-            let upright = image
-            image = NSImage(size: upright.size, flipped: false) { rect in
-                let turn = NSAffineTransform()
-                turn.translateX(by: rect.midX, yBy: rect.midY)
-                turn.rotate(byDegrees: 90)
-                turn.translateX(by: -rect.midX, yBy: -rect.midY)
-                turn.concat()
-                upright.draw(in: rect)
-                return true
-            }
-        }
         images[key] = image
         return image
     }

@@ -24,8 +24,9 @@ struct DockitApp: App {
     }
 
     var body: some Scene {
-        Window("Dockit", id: "main") {
+        Window(AppIdentity.name, id: "main") {
             ContentView(model: model, hover: hover, updater: updater, state: state)
+                .environment(\.locale, AppLanguage.shared.locale)
                 .frame(minWidth: 820, minHeight: 480)
                 .background(WindowFinder { delegate.track($0) })
         }
@@ -48,8 +49,9 @@ struct DockitApp: App {
 
         MenuBarExtra(isInserted: $showsMenuBarIcon) {
             MenuBarMenu(updater: updater, state: state)
+                .environment(\.locale, AppLanguage.shared.locale)
         } label: {
-            Image(nsImage: MenuBarIcon.image).accessibilityLabel("Dockit")
+            Image(nsImage: MenuBarIcon.image).accessibilityLabel(AppIdentity.name)
         }
     }
 }
@@ -62,7 +64,7 @@ private struct MenuBarMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("打開 Dockit") { show() }
+        Button("打開 \(AppIdentity.name)") { show() }
         Divider()
         Button("設定…") {
             state.showsSettings = true
@@ -95,10 +97,10 @@ private struct PageCommands: Commands {
             Button("設定…") { show(state.settingsPage) }.keyboardShortcut(",")
         }
         CommandGroup(before: .toolbar) {
-            Button(WindowPage.arrange.name) { show(.arrange) }.keyboardShortcut("1")
+            Button(WindowPage.arrange.menuName) { show(.arrange) }.keyboardShortcut("1")
             Divider()
             ForEach(Array(WindowPage.settings.enumerated()), id: \.offset) { index, page in
-                Button(page.name) { show(page) }
+                Button(page.menuName) { show(page) }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 2)")))
             }
             Divider()
@@ -166,8 +168,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) { AppIcon.apply() }
 
+    /// For an app that ends only to open again right away.
+    static var leavesDockArranged = false
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let model = Self.model, model.settings.leavesDockPlain else { return .terminateNow }
+        guard !Self.leavesDockArranged, let model = Self.model, model.settings.leavesDockPlain else { return .terminateNow }
         Task {
             await model.makeDockPlain()
             sender.reply(toApplicationShouldTerminate: true)

@@ -48,28 +48,95 @@ public struct DockTile: Identifiable {
     }
 }
 
-public enum SpacerStyle: String, Codable, CaseIterable, Sendable {
-    /// `line` is a small gap with a line that this app draws on top of the Dock.
-    /// The gaps are `small`, `regular` and `large`, from the narrowest.
-    case none, small, regular, large, divider, line
+/// What is between two categories in the Dock, and how wide it is.
+public struct Separator: Codable, Hashable, Sendable {
+    public enum Kind: String, Codable, Sendable {
+        /// `gap` is an empty place. `line` is one with a line that this app draws on top of the Dock.
+        /// `divider` is a line that is an app of its own, which the Dock has whether this app runs or not.
+        case none, gap, line, divider
+    }
+
+    public let kind: Kind
+    /// How wide the place is in the Dock, in halves of an item: its gaps only come in those.
+    public let halves: Int
+    /// Where the line is in its gap, from 0 at the items in front of it to 1 at those after it.
+    public let position: Double
+
+    /// A gap or a thin line can be this wide. A line that is an app is as wide as an item.
+    public static let widths = 1...6
+
+    /// With what the kind has no choice in left as it has to be.
+    public init(_ kind: Kind, halves: Int = 1, position: Double = 0.5) {
+        self.kind = kind
+        self.halves = switch kind {
+        case .none: 0
+        case .divider: 2
+        case .gap, .line: min(max(halves, Self.widths.lowerBound), Self.widths.upperBound)
+        }
+        self.position = kind == .line ? min(max(position, 0), 1) : 0.5
+    }
+
+    public static let none = Separator(.none)
+    /// The gaps that earlier versions had, from the narrowest.
+    public static let small = Separator(.gap, halves: 1)
+    public static let regular = Separator(.gap, halves: 2)
+    public static let large = Separator(.gap, halves: 3)
+    public static let line = Separator(.line)
+    public static let divider = Separator(.divider)
 
     /// Whether the Dock has a gap there, which is where a Dock in blocks is cut.
     /// A divider that is an app, and no divider at all, are no gap.
-    public var isGap: Bool {
-        switch self {
-        case .small, .regular, .large, .line: true
-        case .none, .divider: false
+    public var isGap: Bool { kind == .gap || kind == .line }
+
+    /// What earlier versions call it, which have six of these and no more. They read the settings too,
+    /// where the released app and a copy for trying things out are both on a Mac, and give up on all of the
+    /// settings at a word they do not know. So they are given the closest they have.
+    var earlierName: String {
+        switch kind {
+        case .none: "none"
+        case .line: "line"
+        case .divider: "divider"
+        case .gap: halves <= 1 ? "small" : halves == 2 ? "regular" : "large"
         }
     }
 
-    /// How wide the place is in the Dock, in halves of an item: its gaps only come in those.
-    public var halves: Int {
-        switch self {
-        case .none: 0
-        case .small, .line: 1
-        case .regular, .divider: 2
-        case .large: 3
+    init?(earlierName: String) {
+        switch earlierName {
+        case "none": self = .none
+        case "small": self = .small
+        case "regular": self = .regular
+        case "large": self = .large
+        case "line": self = .line
+        case "divider": self = .divider
+        default: return nil
         }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, halves, position
+    }
+
+    public init(from decoder: Decoder) throws {
+        // One word in settings from earlier versions.
+        if let name = try? decoder.singleValueContainer().decode(String.self) {
+            guard let separator = Separator(earlierName: name) else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown separator"))
+            }
+            self = separator
+            return
+        }
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            try values.decode(Kind.self, forKey: .kind), halves: try values.decodeIfPresent(Int.self, forKey: .halves) ?? 1,
+            position: try values.decodeIfPresent(Double.self, forKey: .position) ?? 0.5
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(kind, forKey: .kind)
+        try values.encode(halves, forKey: .halves)
+        try values.encode(position, forKey: .position)
     }
 }
 
@@ -82,11 +149,16 @@ public struct DockDivider {
     public let style: DividerStyle
     /// The category after the divider.
     public let category: DockCategory
+    /// Whether the line lies on its side, as it has to in a Dock at the left or right of the screen:
+    /// a divider goes across the Dock.
+    public let isAcross: Bool
 
-    public init(index: Int, style: DividerStyle, before category: DockCategory, in folder: URL) {
+    public init(index: Int, style: DividerStyle, before category: DockCategory, isAcross: Bool = false, in folder: URL) {
         self.style = style
         self.category = category
-        let look = style.look(for: category)
+        self.isAcross = isAcross
+        // An icon of its own, so apps of its own: see `DividerStyle.look`.
+        let look = style.look(for: category) + (isAcross ? "-across" : "")
         bundleIdentifier = "\(Self.identifierPrefix)\(look).\(index)"
         url = folder.appending(path: "\(look)/Divider \(index).app", directoryHint: .isDirectory)
     }

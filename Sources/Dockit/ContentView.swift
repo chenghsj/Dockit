@@ -33,16 +33,24 @@ struct ContentView: View {
         VStack(spacing: 0) {
             DockPreview(model: model, state: state)
             Divider()
-            switch state.page {
-            case .arrange:
+            ZStack {
+                // Kept while the settings are in its place, only out of sight and out of reach: putting all
+                // the apps on the board again took the main thread a good part of a second each time, which is
+                // what the switch in the toolbar stuttered over.
                 Workspace(model: model, state: state)
-                    // Lets a dragged item pass over the preview.
-                    .zIndex(1)
-            case .separators: settings { SeparatorSettings(model: model) }
-            case .dock: settings { DockSettings(model: model) }
-            case .groups: settings { GroupSettings(model: model, hover: hover) }
-            case .general: settings { GeneralSettings(model: model, updater: updater) }
+                    .opacity(state.page == .arrange ? 1 : 0)
+                    .allowsHitTesting(state.page == .arrange)
+                    .accessibilityHidden(state.page != .arrange)
+                switch state.page {
+                case .arrange: EmptyView()
+                case .separators: settings { SeparatorSettings(model: model) }
+                case .dock: settings { DockSettings(model: model) }
+                case .groups: settings { GroupSettings(model: model, hover: hover) }
+                case .general: settings { GeneralSettings(model: model, updater: updater) }
+                }
             }
+            // Lets a dragged item pass over the preview.
+            .zIndex(1)
             if let status = model.status {
                 Divider()
                 StatusBar(status: status, revert: model.revertible == nil ? nil : { Task { await model.revertApply() } }) {
@@ -118,12 +126,7 @@ struct ContentView: View {
     private var toolbar: some ToolbarContent {
         // What is under the preview: the arrangement, which is what the window is for, or the settings.
         ToolbarItem(placement: .principal) {
-            Picker("顯示", selection: $state.showsSettings) {
-                Text("排列").tag(false)
-                Text("設定").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            PageSwitch(state: state)
         }
         // On every page, as changes to the settings can be taken back as well.
         ToolbarItemGroup {
@@ -138,11 +141,11 @@ struct ContentView: View {
         if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
         // Only what changes the arrangement. Automatic sorting is in the menu "排列".
         ToolbarItemGroup {
-            // The settings have no categories to add one to.
-            if !state.showsSettings {
-                Button("新增類別", systemImage: "plus") { state.newCategory() }
-                    .help("新增類別（⇧⌘N）")
-            }
+            // The settings have no categories to add one to. It stays in its place, though: a toolbar that
+            // gains or loses a button is laid out again, in the middle of the switch's slide.
+            Button("新增類別", systemImage: "plus") { state.newCategory() }
+                .help("新增類別（⇧⌘N）")
+                .disabled(state.showsSettings)
             Menu("備份", systemImage: "clock.arrow.circlepath") {
                 Button("還原到使用這個 app 之前…") { confirmsOriginal = true }
                     .disabled(model.originalBackup == nil)
@@ -163,12 +166,42 @@ struct ContentView: View {
         ToolbarItem(placement: .confirmationAction) {
             Button { Task { await model.apply() } } label: {
                 // Toolbar buttons leave little room around text.
-                Text("套用到 Dock").padding(.horizontal, 8)
+                Text("套用").padding(.horizontal, 8)
             }
             .buttonStyle(.borderedProminent)
             .disabled(!model.canApply)
             .help("Dock 會重新啟動一下，套用前會自動備份")
         }
+    }
+}
+
+/// The switch between the arrangement and the settings. It keeps its own word for which is chosen and passes it on
+/// a moment later: putting the other page under the preview takes the main thread long enough to hold up
+/// the switch's own slide, which then began with a jerk.
+private struct PageSwitch: View {
+    let state: WindowState
+    @State private var showsSettings: Bool
+
+    init(state: WindowState) {
+        self.state = state
+        _showsSettings = State(initialValue: state.showsSettings)
+    }
+
+    var body: some View {
+        Picker("顯示", selection: $showsSettings) {
+            Text("排列").tag(false)
+            Text("設定").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .onChange(of: showsSettings) { _, shows in
+            // After the slide has been handed over to be drawn, which is at the end of this turn of the run loop.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+                if showsSettings == shows, state.showsSettings != shows { state.showsSettings = shows }
+            }
+        }
+        // The menus and the keyboard change the page too.
+        .onChange(of: state.showsSettings) { _, shows in showsSettings = shows }
     }
 }
 
@@ -211,7 +244,8 @@ private struct StatusBar: View {
     let dismiss: () -> Void
 
     var body: some View {
-        HStack {
+        // What closes the message is next to it, not at the other end of the window.
+        HStack(spacing: 10) {
             switch status {
             case .success(let text):
                 Label(text, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -225,8 +259,12 @@ private struct StatusBar: View {
                     .controlSize(.small)
                     .help("Dock 和這裡的排列都回到套用前的樣子，Dock 會重新啟動一下")
             }
-            Spacer()
-            Button("關閉訊息", systemImage: "xmark", action: dismiss).labelStyle(.iconOnly).buttonStyle(.borderless)
+            Button("關閉訊息", systemImage: "xmark", action: dismiss)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("關閉訊息")
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 8)

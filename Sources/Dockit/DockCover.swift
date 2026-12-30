@@ -6,6 +6,12 @@ import os
 
 extension DockGeometry {
     private var runsDown: Bool { side != .bottom }
+    /// The bar goes on for about half a point beyond the place the Dock gives for its row of items. A pixel
+    /// of its edge may lie there whole.
+    private static let edgeReach: CGFloat = 1.5
+
+    /// The bar is this far from the screen's edge.
+    private static let fromScreen: CGFloat = 5
 
     private func span(_ rect: CGRect) -> (start: CGFloat, end: CGFloat) {
         runsDown ? (rect.minY, rect.maxY) : (rect.minX, rect.maxX)
@@ -25,20 +31,31 @@ extension DockGeometry {
         return max(small * share, 0)
     }
 
+    /// No less than this is left open of a gap, however much room the blocks on both sides want:
+    /// with less, they would look like one.
+    static let leastCut: CGFloat = 4
+
     /// Where the Dock is cut into blocks: its gaps, less the room that the blocks on both sides take
-    /// beyond their items. A gap with nothing left of it is no cut.
+    /// beyond their items. They take less of a gap that is too narrow for all of it, and a gap that is
+    /// narrower than the least to leave open is no cut.
     func cuts(inset: CGFloat) -> [CGRect] {
         spaces.compactMap { space in
             let (start, end) = span(space)
-            return end - start - 2 * inset >= 4 ? placed(space, from: start + inset, to: end - inset) : nil
+            let taken = min(inset, (end - start - Self.leastCut) / 2)
+            guard taken >= 0 else { return nil }
+            var (from, to) = (start + taken, end - taken)
+            // A line of the Dock's own in this gap is under the cut, wherever in the gap it is.
+            for line in ownLines.map(span) where line.start >= start - 0.5 && line.end <= end + 0.5 {
+                (from, to) = (min(from, line.start), max(to, line.end))
+            }
+            return placed(space, from: from, to: to)
         }
         .sorted { span($0).start < span($1).start }
     }
 
     /// From the screen's edge to `margin` beyond the bar, where its shadow is, from `start` to `end` along the Dock.
     private func band(from start: CGFloat, to end: CGFloat, margin: CGFloat) -> CGRect {
-        // The bar is this far from the screen's edge.
-        let edge: CGFloat = 5
+        let edge = Self.fromScreen
         var band = placed(bar, from: start, to: end)
         switch side {
         case .bottom:
@@ -54,21 +71,145 @@ extension DockGeometry {
         return band
     }
 
+    /// `rect`, but less by `amount` at both of the bar's long sides, or more by it when it is negative.
+    private func narrowed(_ rect: CGRect, by amount: CGFloat) -> CGRect {
+        runsDown ? rect.insetBy(dx: amount, dy: 0) : rect.insetBy(dx: 0, dy: amount)
+    }
+
+    /// Where the bar is taken to end at the side that faces the middle of the screen, across the Dock, while
+    /// the line at that edge is taken out by an `EdgeMend`: where the line begins, which is the whole point
+    /// next to the bar.
+    var mendedEdge: CGFloat {
+        switch side {
+        case .bottom: (bar.maxY + 1).rounded(.up)
+        case .left: (bar.maxX + 1).rounded(.up)
+        case .right: (bar.minX - 1).rounded(.down)
+        }
+    }
+
+    /// How far it is from there to where all is bar: a point, or two for a bar that ends between two.
+    var mendReach: CGFloat {
+        switch side {
+        case .bottom: mendedEdge - bar.maxY.rounded(.down)
+        case .left: mendedEdge - bar.maxX.rounded(.down)
+        case .right: bar.minX.rounded(.up) - mendedEdge
+        }
+    }
+
+    /// Where an `EdgeMend` lies: all along the bar, from `mendedEdge` twice as far into the bar as the line
+    /// may reach. The first half shows the second.
+    ///
+    /// `slack` is how much further into the bar the line may be than where it should be, and is still taken
+    /// out: the first half is that much wider, and shows what is as much further in. Only into the bar, so
+    /// that the bar begins where it did. A line that is further out is for `outerMends`.
+    func mend(slack: CGFloat = 0) -> CGRect {
+        let width = 2 * (mendReach + slack)
+        return switch side {
+        case .bottom: CGRect(x: bar.minX, y: mendedEdge - width, width: bar.width, height: width)
+        case .left: CGRect(x: mendedEdge - width, y: bar.minY, width: width, height: bar.height)
+        case .right: CGRect(x: mendedEdge, y: bar.minY, width: width, height: bar.height)
+        }
+    }
+
+    /// The mend with `slack`, in the strips it is made of along the bar. An item that has grown is nearer
+    /// the edge than the others, or across it, and would be seen with a second outline in a strip that shows
+    /// what is some points further in: along such items, see `grownAlong`, the mend has no slack. Beside the
+    /// others there is only bar that far in, and the slack is not seen. Unless they are no longer `grown`:
+    /// once the pointer has left the Dock they are on their way back to their size, and nothing tells how far.
+    func mends(slack: CGFloat, grown: Bool = true) -> [CGRect] {
+        let whole = mend(slack: slack)
+        guard slack > 0, grown, let grown = grownAlong else { return [whole] }
+        let (start, end) = span(whole)
+        let from = min(max(grown.start, start), end), to = min(max(grown.end, start), end)
+        return [placed(whole, from: start, to: from), placed(mend(), from: from, to: to), placed(whole, from: to, to: end)]
+            .filter { span($0).end > span($0).start }
+    }
+
+    /// Where the mends lie that take out a line beyond the bar: one that is up to `slack` further out than
+    /// it should be, as it is when what follows a Dock that comes in is a step behind it. From `mendedEdge`
+    /// twice as far out, and the half next to the bar shows the other, which is the ground. So the bar begins
+    /// where it is thought to, wherever it is. Not along the items that have grown, see `grownAlong`, which
+    /// may lie across the edge. None without slack.
+    func outerMends(slack: CGFloat) -> [CGRect] {
+        guard slack > 0 else { return [] }
+        let width = 2 * slack
+        let whole = switch side {
+        case .bottom: CGRect(x: bar.minX, y: mendedEdge, width: bar.width, height: width)
+        case .left: CGRect(x: mendedEdge, y: bar.minY, width: width, height: bar.height)
+        case .right: CGRect(x: mendedEdge - width, y: bar.minY, width: width, height: bar.height)
+        }
+        guard let grown = grownAlong else { return [whole] }
+        let (start, end) = span(whole)
+        let from = min(max(grown.start, start), end), to = min(max(grown.end, start), end)
+        return [placed(whole, from: start, to: from), placed(whole, from: to, to: end)].filter { span($0).end > span($0).start }
+    }
+
+    /// Along the Dock, from the first to the last of the items that have grown at all, and a little further
+    /// at both ends. Nil while none has.
+    var grownAlong: (start: CGFloat, end: CGFloat)? {
+        guard let first = grown.map({ span($0).start }).min(), let last = grown.map({ span($0).end }).max() else { return nil }
+        return (first - 6, last + 6)
+    }
+
+    /// `rect`, but with its side that faces the screen's edge `amount` nearer to that edge.
+    private func nearer(_ rect: CGRect, by amount: CGFloat) -> CGRect {
+        switch side {
+        case .bottom: CGRect(x: rect.minX, y: rect.minY - amount, width: rect.width, height: rect.height + amount)
+        case .left: CGRect(x: rect.minX - amount, y: rect.minY, width: rect.width + amount, height: rect.height)
+        case .right: CGRect(x: rect.minX, y: rect.minY, width: rect.width + amount, height: rect.height)
+        }
+    }
+
+    /// `rect`, but with its side that faces the middle of the screen at `edge`.
+    private func reaching(_ rect: CGRect, to edge: CGFloat) -> CGRect {
+        switch side {
+        case .bottom: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: edge - rect.minY)
+        case .left: CGRect(x: rect.minX, y: rect.minY, width: edge - rect.minX, height: rect.height)
+        case .right: CGRect(x: edge, y: rect.minY, width: rect.maxX - edge, height: rect.height)
+        }
+    }
+
     /// Everything that is not a block: the cuts themselves and what the round corners of the blocks leave free,
     /// from the screen's edge to `margin` beyond the bar. With `roundsEnds` also at the two ends of the Dock,
     /// whose own corners are then under the cover. That can only make them rounder than they are.
-    func cover(inset: CGFloat, radius: CGFloat, margin: CGFloat, roundsEnds: Bool = false) -> CGPath {
+    ///
+    /// The bar has a line all along its edge, which a corner made by the cover has not got: a block would have
+    /// it at its straight sides only. `trim` is how much of the bar's long sides is covered as well, so that
+    /// no side of a block has it. Not where items have grown as far as the edge: see `grownAtEdge`.
+    ///
+    /// With `mends` the side that faces the middle of the screen is left to an `EdgeMend`, which takes the line
+    /// out there: nothing is covered along it, and the blocks reach as far as the mended bar does, so that
+    /// their corners meet it.
+    ///
+    /// `slack` is how far the bar may be from where it should be, while the Dock moves. At the side by the
+    /// screen's edge, which no item grows across, that much more of the bar is covered, and all there is
+    /// between the bar and the screen's edge. The other side is the mend's: see `mends(slack:)`.
+    ///
+    /// `beside` is how far beyond the bar the cover reaches beside a block, at its corners, when that is not
+    /// to be the whole margin: items that grow under the pointer reach beyond the bar there.
+    func cover(
+        inset: CGFloat, radius: CGFloat, margin: CGFloat, beside: CGFloat? = nil, roundsEnds: Bool = false, trim: CGFloat = 0,
+        mends: Bool = false, slack: CGFloat = 0
+    ) -> CGPath {
+        let mends = mends && trim > 0
+        let slack = mends ? slack : 0
         let cuts = cuts(inset: inset)
         // Where each block begins and ends along the Dock.
         let ends = [span(bar).start] + cuts.flatMap { [span($0).start, span($0).end] } + [span(bar).end]
-        let blocks = stride(from: 0, to: ends.count, by: 2).map { index -> CGPath in
-            let rect = placed(bar, from: ends[index], to: ends[index + 1])
+        // The two ends of the Dock have the line as well. The other ends of the blocks are made by the cover.
+        func reach(of block: Int, by amount: CGFloat) -> (start: CGFloat, end: CGFloat) {
+            (ends[2 * block] + (block == 0 ? amount : 0), ends[2 * block + 1] - (2 * block + 2 == ends.count ? amount : 0))
+        }
+        let blocks = (0..<ends.count / 2).map { index -> CGPath in
+            let (start, end) = reach(of: index, by: trim)
+            var rect = narrowed(placed(bar, from: start, to: max(end, start)), by: trim)
+            if mends { rect = nearer(reaching(rect, to: mendedEdge), by: -slack) }
             let corner = max(min(radius, rect.width / 2, rect.height / 2), 0)
             return CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
         }
         /// What the block leaves free of the band between `start` and `end`.
         func free(from start: CGFloat, to end: CGFloat, of block: Int) -> CGPath {
-            CGPath(rect: band(from: start, to: end, margin: margin), transform: nil).subtracting(blocks[block])
+            CGPath(rect: band(from: start, to: end, margin: beside ?? margin), transform: nil).subtracting(blocks[block])
         }
         var cover: CGPath = CGMutablePath()
         for (index, cut) in cuts.enumerated() {
@@ -83,7 +224,65 @@ extension DockGeometry {
             cover = cover.union(free(from: ends[0] - margin, to: min(ends[0] + radius, ends[1]), of: 0))
                 .union(free(from: max(last - radius, ends[ends.count - 2]), to: last + margin, of: blocks.count - 1))
         }
+        /// The picture of an item that has grown, `along` longer at both ends along the Dock and `inwards`
+        /// further towards the middle of the screen.
+        func picture(_ item: CGRect, along: CGFloat, inwards: CGFloat) -> CGPath {
+            var rect = side == .bottom ? item.insetBy(dx: -along, dy: 0) : item.insetBy(dx: 0, dy: -along)
+            switch side {
+            case .bottom: rect.size.height += inwards
+            case .left: rect.size.width += inwards
+            case .right: (rect.origin.x, rect.size.width) = (rect.minX - inwards, rect.width + inwards)
+            }
+            guard rect.width > 0, rect.height > 0 else { return CGMutablePath() }
+            // An icon's corners begin to curve earlier than a circle of their size does.
+            let corner = min(rect.width, rect.height) * 0.25
+            return CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
+        }
+        // Nothing of the cover lies on an item that has grown beyond the bar, with room to spare: what is
+        // drawn here is on the screen a frame after the Dock's own for one frame in five or so, however soon
+        // the Dock is asked, and would then lie on an item that has moved.
+        for item in grown { cover = cover.subtracting(picture(item, along: 4, inwards: 4)) }
+        if trim > 0 {
+            var edges: CGPath = CGMutablePath()
+            for (index, block) in blocks.enumerated() {
+                // The line is where the bar ends, which is a little beyond where the Dock says its items are.
+                let (start, end) = reach(of: index, by: -Self.edgeReach)
+                var whole = narrowed(placed(bar, from: start, to: end), by: -Self.edgeReach)
+                if mends { whole = reaching(whole, to: mendedEdge) }
+                if slack > 0 { whole = nearer(whole, by: Self.fromScreen - Self.edgeReach) }
+                edges = edges.union(CGPath(rect: whole, transform: nil).subtracting(block))
+            }
+            // Items that have grown as far as the line lie across it and move with the pointer. A cover cut
+            // to each of them is behind them for that frame, and seen on them as a light line that flickers.
+            // So where the line is not mended, it is left open from the first of them to the last, between them
+            // too: steady, and the Dock's own. The rest of it stays covered.
+            if !mends, let open = grownAtEdge { edges = edges.subtracting(CGPath(rect: open, transform: nil)) }
+            cover = cover.union(edges)
+        }
         return cover
+    }
+
+    /// Along the bar's edge that faces the middle of the screen, from the first to the last of the items that
+    /// have grown as far as that edge or nearly so, and a little further at both ends: to the middle of the
+    /// room between such an item and its neighbour. Nil while none has.
+    var grownAtEdge: CGRect? {
+        let near: CGFloat = 3
+        let reaching = grown.filter { item in
+            switch side {
+            case .bottom: item.maxY > bar.maxY - near
+            case .left: item.maxX > bar.maxX - near
+            case .right: item.minX < bar.minX + near
+            }
+        }
+        guard let first = reaching.map({ span($0).start }).min(), let last = reaching.map({ span($0).end }).max() else { return nil }
+        // An item's place is about a quarter longer than its picture.
+        let spare = max(4, reaching.map { span($0).end - span($0).start }.reduce(0, +) / CGFloat(reaching.count) * 0.12)
+        let along = placed(bar, from: first - spare, to: last + spare)
+        return switch side {
+        case .bottom: CGRect(x: along.minX, y: bar.maxY - near, width: along.width, height: 2 * near)
+        case .left: CGRect(x: bar.maxX - near, y: along.minY, width: 2 * near, height: along.height)
+        case .right: CGRect(x: bar.minX - near, y: along.minY, width: 2 * near, height: along.height)
+        }
     }
 
     /// The part of `screen` that the Dock is in when it has come up, across the whole screen and `margin` beyond the bar.
@@ -95,6 +294,73 @@ extension DockGeometry {
             CGRect(x: bar.minX - margin, y: screen.minY, width: screen.maxX - bar.minX + margin, height: screen.height)
         }
     }
+}
+
+/// Takes the line at the bar's edge out of what is seen, along the side of the bar that faces the middle of
+/// the screen: a strip over that edge whose half over the line shows what is under its other half, right
+/// next to it in the bar. Where the line was that is the bar, and on an item that has grown across the edge
+/// it is the item, of which a point is then seen twice. More than a point changes the outline of an item
+/// that has just reached the edge, which is seen: so the strip is as narrow as can be along such items, and
+/// wider only beside the others, where a line that is a point or two off is taken out as well. See
+/// `DockGeometry.mends` and `DockGeometry.outerMends`.
+///
+/// The system does that itself as it puts the screen together, so the strip is never a frame behind an item
+/// that moves with the pointer. Whatever this app draws there is: see `DockGeometry.grownAtEdge`.
+///
+/// The layer and its filter are the system's own and not public. A system without them has no strip.
+@MainActor
+enum EdgeMend {
+    /// The strip, of no size yet and hidden. Its own x runs from the mended edge into the bar: see `turn`.
+    static func layer() -> CALayer? {
+        guard let layers = NSClassFromString("CABackdropLayer") as? CALayer.Type, shift(by: 1) != nil else { return nil }
+        let layer = layers.init()
+        guard layer.responds(to: NSSelectorFromString("setWindowServerAware:")) else { return nil }
+        // What is behind the window, and not only what is behind the layer in it.
+        layer.setValue(true, forKey: "windowServerAware")
+        layer.isHidden = true
+        return layer
+    }
+
+    /// Has the first half of `layer` show what is `reach` further along its own x.
+    static func set(_ reach: CGFloat, on layer: CALayer) {
+        layer.filters = shift(by: reach).map { [$0] }
+    }
+
+    /// Turns the strip so that its own x runs into the bar of a Dock at `side`.
+    static func turn(for side: DockEdge.Side, outwards: Bool = false) -> CATransform3D {
+        switch (side, outwards) {
+        case (.right, false), (.left, true): CATransform3DIdentity
+        case (.left, false), (.right, true): CATransform3DMakeScale(-1, 1, 1)
+        case (.bottom, _): CATransform3DMakeRotation(outwards ? .pi / 2 : -.pi / 2, 0, 0, 1)
+        }
+    }
+
+    private static func shift(by reach: CGFloat) -> NSObject? {
+        let maker = NSSelectorFromString("filterWithType:")
+        guard let filters = NSClassFromString("CAFilter") as? NSObject.Type, filters.responds(to: maker),
+              (filters.value(forKey: "filterTypes") as? [String])?.contains("displacementMap") == true,
+              let filter = filters.perform(maker, with: "displacementMap")?.takeUnretainedValue() as? NSObject,
+              let map else { return nil }
+        filter.setValue(map, forKey: "inputMaskImage")
+        filter.setValue(Double(reach), forKey: "inputAmount")
+        return filter
+    }
+
+    /// What the filter goes by, across the strip: red is how far along its x the picture is taken from, as a
+    /// share of the filter's amount, green the same along y, and blue how much of that picture is shown.
+    /// All of the amount in the first half and none in the second, with next to nothing in between.
+    private static let map: CGImage? = {
+        let count = 64
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
+            data: nil, width: count, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        for index in 0..<count {
+            context.setFillColor(CGColor(srgbRed: index < count / 2 ? 1 : 0, green: 0, blue: 1, alpha: 1))
+            context.fill(CGRect(x: index, y: 0, width: 1, height: 1))
+        }
+        return context.makeImage()
+    }()
 }
 
 /// Makes the Dock look like separate blocks. The Dock's bar is one piece and cannot be cut, so its gaps
@@ -111,6 +377,11 @@ extension DockGeometry {
 final class DockCover: NSObject {
     /// How far the cover reaches beyond the bar, for the bar's shadow.
     static let margin: CGFloat = 6
+    /// How far it reaches beyond the bar beside a block whose items may grow under the pointer, which then
+    /// lie over the bar's edge: enough for the line at that edge, and next to nothing of an item.
+    static let marginBesideGrowingItems: CGFloat = 1
+    /// How much of the bar's long sides is covered, for the line at its edge: see `DockGeometry.cover`.
+    static let trim: CGFloat = 1
 
     private static let log = Logger(subsystem: "local.docksorter.app", category: "cover")
     private let panel: NSWindow
@@ -119,6 +390,27 @@ final class DockCover: NSObject {
     /// In a layer of its own, which is what slides.
     private let shape = CALayer()
     private let parts = CAShapeLayer()
+    /// The strips that take out the line at the bar's edge where the cover may not lie on it, under the cover.
+    /// The first three are for a line where the bar begins or further in, see `DockGeometry.mends`, the other
+    /// two for one beyond it, see `DockGeometry.outerMends`. None where the system has not got what it takes.
+    private let mends = (0..<innerMends + outerMends).compactMap { _ in EdgeMend.layer() }
+    private static let innerMends = 3
+    private static let outerMends = 2
+    /// Where each strip is, in the window, and at which side of the screen. Nil while it is not shown.
+    private var mended = [(strip: CGRect, side: DockEdge.Side)?](repeating: nil, count: innerMends + outerMends)
+    /// How far the line may be from where it is thought to be. What follows the Dock is a step behind it in
+    /// a picture now and then: at its first step away, which is seen late, and at its last ones as it
+    /// arrives. Those are a point or two. Its bar is also thicker by as much while its items grow under the
+    /// pointer, which is heard of a moment later. The mends have this much slack all the time, beside the
+    /// items that have not grown: by the time the Dock is known to move, its line has been seen. Not for
+    /// the steps in the middle of its way, which are too long for it.
+    static let slack: CGFloat = 2
+    /// How long the Dock has to have been at its place before the cover is back to what it covers of a Dock
+    /// at rest: what is seen of it is a picture or two behind what it says.
+    static let settleTime = 0.04
+    /// When the Dock was last away from its place, or about to leave it.
+    private var movedAt = -TimeInterval.infinity
+    private var settling: Task<Void, Never>?
     /// What has the cover slide with the Dock, while it is shown.
     private var follower: DockFollower?
     private let frames = DispatchQueue(label: "local.docksorter.app.cover", qos: .userInteractive)
@@ -137,6 +429,8 @@ final class DockCover: NSObject {
     private var checkedDock: pid_t?
     private var dockSince = -Double.infinity
     private var shownPath: CGPath?
+    /// The part of the screen that the shown path was laid out in.
+    private var shownIn: CGRect?
     /// What the cover was last worked out from, and the cover. Working it out takes long for something
     /// that is asked for as often as the screen is drawn, and the Dock is mostly where it was.
     private var worked: (from: Shape, path: CGPath)?
@@ -146,10 +440,27 @@ final class DockCover: NSObject {
         let inset: CGFloat
         let radius: CGFloat
         let roundsEnds: Bool
+        let trim: CGFloat
+        let beside: CGFloat
+        let mends: Bool
+        let slack: CGFloat
     }
 
-    /// Recording the screen needs the user's permission, under Screen Recording.
-    static var isAllowed: Bool { CGPreflightScreenCaptureAccess() }
+    /// Recording the screen needs the user's permission, under Screen Recording. Asking the system takes it
+    /// a few thousandths of a second each time, on the main thread, and this is asked every time the Dock is
+    /// looked at, many times a second. So the answer is kept: for good once it is yes, which is not taken back
+    /// from a running app, and for a moment while it is no.
+    static var isAllowed: Bool {
+        if wasAllowed { return true }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - askedAt > 2 else { return false }
+        askedAt = now
+        wasAllowed = CGPreflightScreenCaptureAccess()
+        return wasAllowed
+    }
+
+    private static var wasAllowed = false
+    private static var askedAt = -Double.infinity
 
     /// Shows the system's request. The answer only counts after the app has been opened again.
     static func ask() {
@@ -174,6 +485,7 @@ final class DockCover: NSObject {
         picture.contentsGravity = .resize
         shape.addSublayer(parts)
         picture.mask = shape
+        for mend in mends { panel.contentView?.layer?.addSublayer(mend) }
         panel.contentView?.layer?.addSublayer(picture)
     }
 
@@ -182,27 +494,66 @@ final class DockCover: NSObject {
     /// to start, and the Dock would be in one piece for as long. `isNear` is whether the Dock is there or about to come.
     /// `padding` is how far a block reaches beyond its items, as a share of a small gap, and `radius` how round
     /// its corners are. With `roundsEnds` the two ends of the Dock are as round, and not as the Dock has them.
+    /// With `trimsEdge` the line at the bar's edge is covered all along it. `itemsGrow` is whether items grow
+    /// under the pointer, and so reach beyond the bar: the line at the edge that they grow across is then
+    /// taken out by an `EdgeMend`, where there is one, and not covered.
     /// `follower` has the cover slide with the Dock. `away` is how much of the Dock is beyond the screen's edge,
     /// from 0 to 1, as far as the time tells: that is what it goes by while the Dock is not followed.
     func update(
         _ geometry: DockGeometry?, edge: DockEdge, away: Double = 0, follower: DockFollower? = nil, isOn: Bool,
-        isNear: Bool, padding: CGFloat, roundsEnds: Bool, radius: (DockGeometry) -> CGFloat
+        isNear: Bool, stays: Bool = true, padding: CGFloat, roundsEnds: Bool, trimsEdge: Bool = false, itemsGrow: Bool = false,
+        radius: (DockGeometry) -> CGFloat
     ) {
+        settling?.cancel()
         guard isOn, let screen = NSScreen.screens.first else { return stop() }
-        let strip = geometry?.strip(of: screen.frame, margin: Self.margin) ?? recorded ?? Self.strip(of: screen.frame, at: edge)
+        let strip = geometry.map { Self.part(for: $0, of: screen.frame, recorded: recorded) } ?? recorded ?? Self.strip(of: screen.frame, at: edge)
         keepRecording(strip, on: screen, isQuick: isNear)
         guard let geometry, let recorded, hasPicture, leavesOutItself else { return hide() }
+        self.follower = follower ?? self.follower ?? DockFollower()
+        // How far from its place it is now.
+        let fallback = (away * Self.distance(of: geometry)).rounded()
+        let mends = trimsEdge && itemsGrow && self.mends.count == mended.count
+        let corner = radius(geometry)
+        // For what the cover itself takes of the bar, at the edge by the screen: the mends have theirs always.
+        var slack: CGFloat = 0
+        if mends {
+            // At rest under the pointer the Dock stays where it is. Otherwise it may be a step from where it
+            // is thought to be: on its way, or once the pointer has left it, when it sets off any moment.
+            let now = ProcessInfo.processInfo.systemUptime
+            if !stays || (self.follower?.away() ?? fallback) != 0 { movedAt = now }
+            let wait = Self.settleTime - (now - movedAt)
+            if wait > 0 { slack = Self.slack }
+            // Nothing may be heard of a Dock that has come to rest, and the cover is to take no more of it then.
+            if wait > 0, stays {
+                settling = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64((wait + 0.005) * 1_000_000_000))
+                    guard !Task.isCancelled, let self, self.panel.isVisible else { return }
+                    self.update(
+                        geometry, edge: edge, isOn: isOn, isNear: isNear, stays: stays, padding: padding, roundsEnds: roundsEnds,
+                        trimsEdge: trimsEdge, itemsGrow: itemsGrow, radius: { _ in corner }
+                    )
+                }
+            }
+        }
         let wanted = Shape(
-            geometry: geometry, inset: geometry.inset(taking: padding), radius: radius(geometry), roundsEnds: roundsEnds
+            geometry: geometry, inset: geometry.inset(taking: padding), radius: corner, roundsEnds: roundsEnds,
+            trim: trimsEdge ? Self.trim : 0, beside: itemsGrow ? Self.marginBesideGrowingItems : Self.margin,
+            mends: mends, slack: slack
         )
         if worked?.from != wanted {
-            worked = (wanted, geometry.cover(inset: wanted.inset, radius: wanted.radius, margin: Self.margin, roundsEnds: roundsEnds))
+            worked = (wanted, geometry.cover(
+                inset: wanted.inset, radius: wanted.radius, margin: Self.margin, beside: wanted.beside,
+                roundsEnds: roundsEnds, trim: wanted.trim, mends: wanted.mends, slack: wanted.slack
+            ))
         }
         // Gaps that are too narrow leave nothing to cover.
         guard let worked, !worked.path.isEmpty else { return hide() }
         if panel.frame != recorded { panel.setFrame(recorded, display: false) }
-        if worked.path != shownPath {
-            shownPath = worked.path
+        // Laid out again when the recorded part of the screen changes under the same path too: a Dock at the right
+        // begins further left or right as it gets thicker or thinner, and the recording follows a moment later.
+        // The path stayed where the former recording had it, beside the gaps.
+        if worked.path != shownPath || recorded != shownIn {
+            (shownPath, shownIn) = (worked.path, recorded)
             var toLayer = CGAffineTransform(translationX: -recorded.minX, y: -recorded.minY)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -213,12 +564,44 @@ final class DockCover: NSObject {
             parts.path = worked.path.copy(using: &toLayer)
             CATransaction.commit()
         }
-        // Where it is once the Dock has arrived, and how far from there it is now.
+        // Where it is once the Dock has arrived.
         let home = CGPoint(x: parts.bounds.midX, y: parts.bounds.midY)
-        let fallback = (away * Self.distance(of: geometry)).rounded()
-        self.follower = follower ?? self.follower ?? DockFollower()
         self.follower?.carry(parts, home: home, side: geometry.side, otherwise: fallback)
+        func placed(_ strips: [CGRect]) -> [CGRect] { mends ? strips.map { $0.offsetBy(dx: -recorded.minX, dy: -recorded.minY) } : [] }
+        let inner = placed(geometry.mends(slack: Self.slack, grown: stays))
+        // Only a Dock that comes in is ahead of what follows it, or one that gets thicker where it is.
+        let outer = placed(stays ? geometry.outerMends(slack: Self.slack) : [])
+        for index in self.mends.indices {
+            let (strips, at) = index < Self.innerMends ? (inner, index) : (outer, index - Self.innerMends)
+            lay(at < strips.count ? strips[at] : nil, as: index, side: geometry.side, otherwise: fallback)
+        }
         if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    /// Puts the mend at `strip` in the window, to slide with the Dock from there, or takes it away.
+    private func lay(_ strip: CGRect?, as index: Int, side: DockEdge.Side, otherwise fallback: CGFloat) {
+        let mend = mends[index]
+        guard let strip else {
+            guard mended[index] != nil else { return }
+            mended[index] = nil
+            follower?.drop(mend)
+            mend.isHidden = true
+            return
+        }
+        if mended[index]?.strip != strip || mended[index]?.side != side {
+            mended[index] = (strip, side)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            // Its own x is across the Dock, whichever way that is on the screen.
+            let (across, along) = side == .bottom ? (strip.height, strip.width) : (strip.width, strip.height)
+            mend.bounds = CGRect(x: 0, y: 0, width: across, height: along)
+            mend.transform = EdgeMend.turn(for: side, outwards: index >= Self.innerMends)
+            EdgeMend.set(across / 2, on: mend)
+            mend.isHidden = false
+            CATransaction.commit()
+            Self.log.debug("mend \(index) at \(NSStringFromRect(strip), privacy: .public)")
+        }
+        follower?.carry(mend, home: CGPoint(x: strip.midX, y: strip.midY), side: side, otherwise: fallback)
     }
 
     /// How far the Dock's bar reaches in from the screen's edge, which is how far it has to slide to be gone.
@@ -228,6 +611,22 @@ final class DockCover: NSObject {
 
     /// The Dock's part of the screen going by its settings, which is what its places give for a Dock
     /// whose items do not grow under the pointer.
+    /// The part of `screen` to record for a Dock at `geometry`: the one that is `recorded` already for as
+    /// long as all of the Dock is in it and it is not much more, and otherwise the Dock's with some room to
+    /// spare. A recording of another part begins with no picture, and the cover is away until it has one.
+    /// A bar that is a point or two thicker while its items grow under the pointer would take the cover
+    /// away each time they begin to, and the line would be seen all along the Dock then.
+    static func part(for geometry: DockGeometry, of screen: CGRect, recorded: CGRect?) -> CGRect {
+        if let recorded, recorded.contains(geometry.strip(of: screen, margin: margin)),
+           geometry.strip(of: screen, margin: margin + 3 * spare).contains(recorded) {
+            return recorded
+        }
+        return geometry.strip(of: screen, margin: margin + spare)
+    }
+
+    /// How much more than the Dock and its margin is recorded, for a Dock that gets thicker.
+    static let spare: CGFloat = 4
+
     static func strip(of screen: CGRect, at edge: DockEdge) -> CGRect {
         var edge = edge
         edge.thickness += margin
@@ -235,14 +634,16 @@ final class DockCover: NSObject {
     }
 
     private func hide() {
-        follower?.drop()
+        settling?.cancel()
+        follower?.drop(parts)
+        for mend in mends { follower?.drop(mend) }
         if panel.isVisible { panel.orderOut(nil) }
     }
 
     private func stop() {
         hide()
         guard let stream else { return }
-        (self.stream, recorded, hasPicture, shownPath) = (nil, nil, false, nil)
+        (self.stream, recorded, hasPicture, shownPath, shownIn) = (nil, nil, false, nil, nil)
         picture.contents = nil
         Task { try? await stream.stopCapture() }
     }
@@ -250,7 +651,9 @@ final class DockCover: NSObject {
     // MARK: Recording
 
     /// The Dock, and what this app has at the Dock: its lines, the colour behind the Dock and the cover.
-    /// None of them is behind the Dock.
+    /// None of them is behind the Dock. Nor is anything that is in front of it, whoever has it there:
+    /// that is in front of the cover too and seen there itself, so in the cover it would be seen twice.
+    /// What a screenshot's selection dims was dimmed once more in the gaps, and stayed so in the screenshot.
     private var windowsToLeaveOut: Set<CGWindowID> {
         guard let windows = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else { return [] }
         let dock = DockWatcher.dockPID
@@ -263,7 +666,8 @@ final class DockCover: NSObject {
             let layer = window[kCGWindowLayer as String] as? Int ?? 0
             // The wallpaper may be the Dock's too, far below.
             if owner == dock { return layer > 0 ? id : nil }
-            guard (level - 1...level + 1).contains(layer) else { return nil }
+            if layer > level + 2 { return id }
+            guard layer >= level - 1 else { return nil }
             // Another copy of this app may be running, with lines of its own.
             if isOurs[owner] == nil {
                 isOurs[owner] = NSRunningApplication(processIdentifier: owner)?.bundleIdentifier == Bundle.main.bundleIdentifier
@@ -285,7 +689,8 @@ final class DockCover: NSObject {
         // nothing is covered then. A recording that could not start, as with the screen locked, is tried again
         // as rarely as the windows are looked for.
         let isDue = stream == nil || isQuick || now - dockSince < 10
-        if now - checkedAt > (isDue ? 2 : 15) {
+        // More often while the Dock is there: what comes in front of it then is to be left out before it is seen.
+        if now - checkedAt > (isQuick ? 1 : isDue ? 2 : 15) {
             checkedAt = now
             ids = windowsToLeaveOut
         } else if stream == nil {

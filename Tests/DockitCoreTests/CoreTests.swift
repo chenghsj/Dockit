@@ -83,7 +83,7 @@ private func divider(_ index: Int) -> DockSection.Gap {
             "app:a", "spacer:spacer-tile", "spacer:small-spacer-tile", "app:b", "spacer:spacer-tile", "app:c",
             "spacer:spacer-tile", "spacer:small-spacer-tile",
         ])
-        #expect([SpacerStyle.small, .regular, .large].map(\.halves) == [1, 2, 3])
+        #expect([Separator.small, .regular, .large].map(\.halves) == [1, 2, 3])
         // After the Finder there is a gap only where one is asked for, and it sets nothing apart.
         let led = DockLayout.compose([DockSection(gap: .blank(halves: 3), tiles: tiles)], leads: true)
         #expect(DockLayout.signature(led) == ["spacer:spacer-tile", "spacer:small-spacer-tile", "app:a", "app:b", "app:c"])
@@ -241,6 +241,36 @@ private var downloads: [String: Any] {
         let kept = SorterSettings().keepingPreferences(of: settings)
         #expect(kept.blockPadding == 0.3 && kept.blockCorner == 0.45)
         #expect(!kept.splitsDock && kept.blockSpacer == .small)
+    }
+
+    @Test func separatorsHaveAWidthAndAPlaceForTheirLine() throws {
+        // What a kind has no choice in is as it has to be.
+        #expect(Separator(.gap, halves: 9).halves == 6 && Separator(.gap, halves: 0).halves == 1)
+        #expect(Separator(.divider, halves: 5, position: 0.2) == .divider && Separator.divider.halves == 2)
+        #expect(Separator(.none, halves: 3) == .none && Separator.none.halves == 0)
+        #expect(Separator(.line, halves: 3, position: 1.4).position == 1 && Separator(.gap, position: 0.1).position == 0.5)
+        #expect(Separator(.line, halves: 2).isGap && Separator.small.isGap && !Separator.divider.isGap && !Separator.none.isGap)
+
+        var settings = SorterSettings()
+        settings.spacer = Separator(.line, halves: 3, position: 0.25)
+        settings.separators = ["ai": Separator(.gap, halves: 5), "browser": .divider]
+        settings.blockSpacer = Separator(.gap, halves: 4)
+        settings.blockSeparators = [SorterSettings.afterFinder: Separator(.gap, halves: 2)]
+        let data = try JSONEncoder().encode(settings)
+        #expect(try JSONDecoder().decode(SorterSettings.self, from: data) == settings)
+
+        // Earlier versions read the same file and know six words. They find the closest of those.
+        let written = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(written["spacer"] as? String == "line" && written["blockSpacer"] as? String == "large")
+        #expect(written["separators"] as? [String: String] == ["ai": "large", "browser": "divider"])
+        #expect(written["blockSeparators"] as? [String: String] == [SorterSettings.afterFinder: "regular"])
+        // What an earlier version then saves has only those words, and is read as it says.
+        let earlier = written.filter { !$0.key.hasSuffix("Now") }
+        let read = try JSONDecoder().decode(SorterSettings.self, from: JSONSerialization.data(withJSONObject: earlier))
+        #expect(read.spacer == .line && read.separators == ["ai": .large, "browser": .divider])
+        #expect(read.blockSpacer == .large && read.blockSeparators == [SorterSettings.afterFinder: .regular])
+        // A word that is none of the six is no setting.
+        #expect(throws: (any Error).self) { try JSONDecoder().decode(SorterSettings.self, from: Data(#"{"spacer": "huge"}"#.utf8)) }
     }
 
     @Test func aDockInBlocksKeepsItsLookFromEarlierSettings() throws {

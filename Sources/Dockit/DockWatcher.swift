@@ -23,6 +23,10 @@ final class DockWatcher {
     var isHeld = false
     /// Whether items grow under the pointer, so that their places change as it moves.
     private(set) var isMagnified = false
+    /// Whether a gap sets running apps apart at the end of the Dock, as last read.
+    private var endsWithGap = false
+    /// Whether the Dock shows suggested and recent apps, which it has a line of its own in front of.
+    private(set) var showsRecents = false
 
     /// What is in the Dock and in which order, as last read. Changes when its user moves something in it.
     private(set) var arrangement: [String] = []
@@ -87,6 +91,27 @@ final class DockWatcher {
         return dock?.processIdentifier
     }
 
+    /// Whether the places of a Dock like this can be worked out from its settings, which is only close:
+    /// a plain Dock at the bottom. Any other only says them itself, with the permission under Accessibility.
+    private static func isWorkedOut(side: DockEdge.Side, isMagnified: Bool) -> Bool {
+        side == .bottom && !isMagnified
+            && CFPreferencesCopyAppValue("show-recents" as CFString, DockPreferences.systemDomain as CFString) as? Bool == false
+    }
+
+    /// Whether nothing can be drawn at the Dock as it is now, for want of the permission under Accessibility.
+    static var lacksPermission: Bool {
+        guard !AXIsProcessTrusted() else { return false }
+        let isMagnified = CFPreferencesCopyAppValue("magnification" as CFString, DockPreferences.systemDomain as CFString) as? Bool == true
+        return !isWorkedOut(side: DockEdge.current.side, isMagnified: isMagnified)
+    }
+
+    /// Shows the system's request for it. The answer only counts after the app has been opened again.
+    static func askForPermission() {
+        // Puts the app in the list. The system's own request often does not show, so the list is opened as well.
+        let prompt = "AXTrustedCheckOptionPrompt" as CFString
+        if !AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary) { DockHover.openAccessibilitySettings() }
+    }
+
     /// How old the places may be: they change with every move of the pointer over a Dock that magnifies.
     var followingAge: TimeInterval { isMagnified && isPointerNearDock ? 0.04 : 1 }
 
@@ -134,6 +159,26 @@ final class DockWatcher {
         hides ? follower.away(ahead: ahead) : nil
     }
 
+    /// Whether items are growing under the pointer now, and the places of all of them change as it moves.
+    var isGrowing: Bool { isMagnified && isPointerNearDock }
+
+    /// Whether the Dock has moved the item under the pointer since its places were last read.
+    var hasGrowthMoved: Bool {
+        guard let screen = NSScreen.screens.first?.frame else { return false }
+        let pointer = NSEvent.mouseLocation
+        return DockMeasure.hasMoved(at: edge.side == .bottom ? pointer.x : pointer.y, side: edge.side, screen: screen)
+    }
+
+    /// Only the places again, for a Dock whose items grow under the pointer: they are other ones with every
+    /// move of it. The Dock gives them in under a thousandth of a second, which is far less than reading all
+    /// the rest takes, so this can be asked as often as the screen is drawn.
+    func remeasure() {
+        guard geometry != nil, let screen = NSScreen.screens.first?.frame,
+              let measure = DockMeasure.read(side: edge.side, screen: screen) else { return }
+        reach = measure.thickness + 5
+        geometry = DockGeometry(measure: measure, side: edge.side, endsWithGap: endsWithGap, screen: screen)
+    }
+
     /// Reads the Dock's items again, unless that was just done.
     func refresh(maxAge: TimeInterval = 1) {
         // Places that were left out are read as soon as the pointer comes to the Dock. Its settings are not
@@ -148,6 +193,7 @@ final class DockWatcher {
         }
         guard let contents = try? preferences.read(), let screen = NSScreen.screens.first?.frame else { return }
         arrangement = DockLayout.signature(contents.apps)
+        showsRecents = contents.showsRecents
         hides = contents.timing?.hides ?? false
         slideTime = contents.timing?.duration ?? DockTiming.systemDuration
         isMagnified = value("magnification") as? Bool == true
@@ -157,13 +203,11 @@ final class DockWatcher {
             return
         }
         // The Dock's own word is right at any size and on any side, also while items grow under the pointer.
+        endsWithGap = contents.entries.last?.isGap == true && extras(contents) > 0
         if let measure = DockMeasure.read(side: edge.side, screen: screen) {
             // The row is this far from the screen's edge.
             reach = measure.thickness + 5
-            geometry = DockGeometry(
-                measure: measure, side: edge.side, endsWithGap: contents.entries.last?.isGap == true && extras(contents) > 0,
-                screen: screen
-            )
+            geometry = DockGeometry(measure: measure, side: edge.side, endsWithGap: endsWithGap, screen: screen)
             return
         }
         // With the permission, the Dock gives no answer while it starts or while something is dragged in it.
@@ -176,7 +220,7 @@ final class DockWatcher {
         reach = nil
         // Without it the places are worked out, which is only close, and only done for a plain Dock at the bottom.
         // Recent apps add items that are not in the settings. Clicking still works there.
-        guard edge.side == .bottom, !isMagnified, value("show-recents") as? Bool == false else { return }
+        guard Self.isWorkedOut(side: edge.side, isMagnified: isMagnified) else { return }
         geometry = DockGeometry(contents: contents, extras: extras(contents), tileSize: value("tilesize") as? Double ?? 64, screen: screen)
     }
 

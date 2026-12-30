@@ -23,6 +23,8 @@ public struct DockPreferences {
     private static let delay = "autohide-delay"
     private static let duration = "autohide-time-modifier"
     private static let indicators = "show-process-indicators"
+    public static let recents = "show-recents"
+    private static let side = "orientation"
 
     public let domain: String
     /// Paths that the Dock still has from before the data folder got its current name are read as the current ones.
@@ -45,8 +47,11 @@ public struct DockPreferences {
             hides: CFPreferencesGetAppBooleanValue(Self.hides as CFString, cfDomain, nil),
             delay: number(Self.delay), duration: number(Self.duration),
             // On unless turned off.
-            showsIndicators: (list(Self.indicators) as? Bool) ?? true
-        ))
+            showsIndicators: (list(Self.indicators) as? Bool) ?? true,
+            // At the bottom unless it was moved.
+            side: (list(Self.side) as? String).flatMap(DockSide.init) ?? .bottom
+        // On unless turned off.
+        ), showsRecents: (list(Self.recents) as? Bool) ?? true)
     }
 
     public func write(_ contents: DockContents) throws {
@@ -64,6 +69,9 @@ public struct DockPreferences {
         }
         if let shows = contents.timing?.showsIndicators {
             CFPreferencesSetAppValue(Self.indicators as CFString, shows as CFBoolean, cfDomain)
+        }
+        if let side = contents.timing?.side {
+            CFPreferencesSetAppValue(Self.side as CFString, side.rawValue as CFString, cfDomain)
         }
         guard CFPreferencesAppSynchronize(cfDomain) else { throw DockError.writeFailed }
     }

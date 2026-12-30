@@ -24,6 +24,14 @@ final class DockModel {
     var status: Status?
     /// The settings when the arrangement was last the same as the Dock. Giving up changes goes back to them.
     private(set) var appliedSettings: SorterSettings?
+    /// The settings as they were last applied, which is how the Dock looks now. What this app draws on top
+    /// of the Dock goes by these: its lines, blocks, colour and marks wait for "apply" like the apps and
+    /// gaps do, though nothing of them is in the Dock itself. `settings` has what is chosen.
+    private(set) var drawn = SorterSettings()
+    /// Whether the Dock is in blocks now.
+    var appliedSplits: Bool { drawn.splitsDock }
+    /// Whether this app marks open apps in the Dock now.
+    var appliedIndicators: Bool { drawn.indicator.isOwn }
     /// The backup from the last "apply", while going back to it is still on offer.
     var revertible: DockBackup?
     /// The apps as last read from the Dock, to tell whether their order here is another one.
@@ -37,6 +45,9 @@ final class DockModel {
     /// The Dock as last read, to detect pending changes here and outside changes there.
     var dockSignature: [String] = []
     var dockTiming = DockTiming()
+    /// Whether the Dock shows suggested and recent apps, and so has a line of its own in front of the apps
+    /// that are open without a place of their own. See `trailingGapHalves`.
+    private(set) var dockShowsRecents = false
     /// How the Dock should hide, once applied.
     var timing = DockTiming()
     /// Folders and files on the right side of the Dock. Shown, but never changed.
@@ -65,6 +76,10 @@ final class DockModel {
         self.storage = storage
         settings = storage.loadSettings()
         appliedSettings = storage.loadApplied()
+        // Kept from the start, or a choice that still waits when the app quits would count as applied.
+        let kept = storage.loadDrawn()
+        drawn = kept ?? settings
+        if kept == nil { storage.saveDrawn(settings) }
         storage.adoptOriginal()
         loadBackups()
         // Read first: a Dock that is as arranged has nothing waiting, and reloading says so.
@@ -251,14 +266,25 @@ final class DockModel {
 
     /// What goes in front of a category. In front of the first one, after the Finder, that is nothing
     /// unless chosen: it does not follow what goes between categories.
-    func separator(before categoryID: String) -> SpacerStyle {
+    func separator(before categoryID: String) -> Separator {
         separator(before: categoryID, isFirst: categoryID == expandedCategories.first?.id)
     }
 
     /// For where it is known already whether the category comes first.
-    func separator(before categoryID: String, isFirst: Bool) -> SpacerStyle {
+    func separator(before categoryID: String, isFirst: Bool) -> Separator {
+        Self.separator(before: categoryID, isFirst: isFirst, in: settings)
+    }
+
+    static func separator(before categoryID: String, isFirst: Bool, in settings: SorterSettings) -> Separator {
         isFirst ? settings.currentSeparators[SorterSettings.afterFinder] ?? .none
             : settings.currentSeparators[categoryID] ?? settings.currentSpacer
+    }
+
+    /// What is drawn on top of the Dock is as chosen: after "apply", or with an earlier arrangement put back.
+    func noteDrawnApplied() {
+        guard drawn.look != settings.look else { return }
+        drawn = settings
+        storage.saveDrawn(settings)
     }
 
     /// Without `force`, keeps pending changes unless the Dock itself has changed.
@@ -270,6 +296,7 @@ final class DockModel {
             let contents = try preferences.read()
             let root = storage.folderDirectory
             others = DockTile.tiles(from: contents.foreignOthers(folders: root))
+            dockShowsRecents = contents.showsRecents
             if let current = contents.timing {
                 // System Settings can change this too. A pending change here stays.
                 if force || timing == dockTiming { timing = current }
@@ -278,7 +305,7 @@ final class DockModel {
             let signature = contents.signature(folders: root)
             guard force || signature != dockSignature else { return }
             // Before anything changes: only a Dock that was as arranged here says where its categories are.
-            let categories = force || isOwnChange || hasChanges ? [] : expandedCategories
+            let categories = force || isOwnChange || changesDock ? [] : expandedCategories
             // An order made here, or apps added or taken out, gives way to the Dock's own.
             let losesOrder = !force && !isOwnChange && !dockOrder.isEmpty && tiles.map(\.id) != dockOrder
             dockSignature = signature
@@ -383,7 +410,7 @@ final class DockModel {
         }
         let used = Set(settings.grouped.values)
         settings.groups.removeAll { !used.contains($0.id) }
-        do { try storage.save(settings) } catch { status = .failure(String(localized: "無法儲存設定：\(error.localizedDescription)")) }
+        do { try storage.save(settings) } catch { status = .failure(String(localized: "無法儲存設定：\(error.localizedDescription)", bundle: .shown)) }
         noteChanges()
     }
 
