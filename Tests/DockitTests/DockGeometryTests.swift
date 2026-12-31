@@ -60,6 +60,17 @@ import Testing
         #expect(abs(lines[0].frame.midX - 263.15) <= 1)
     }
 
+    /// The Dock and this app's settings need not write a place the same way.
+    @Test func aLineFindsItsItemHoweverThePlaceIsWritten() throws {
+        let geometry = try #require(DockGeometry(contents: contents([["Spotify"], ["Mail"]]), extras: 0, tileSize: 53, screen: screen))
+        let mail = try #require(geometry.items.last)
+        let folder = mail.url.deletingLastPathComponent()
+        let other = URL(fileURLWithPath: folder.path + "/../" + folder.lastPathComponent + "/" + mail.url.lastPathComponent)
+        #expect(other.path != mail.path)
+        #expect(geometry.places(of: [line(before: other)]).map(\.frame) == geometry.places(of: [line(before: mail.url)]).map(\.frame))
+        #expect(geometry.places(of: [line(before: other)]).count == 1)
+    }
+
     @Test func givesUpWhenTheDockWouldShrink() {
         let many = contents([(0..<40).map(String.init)])
         #expect(DockGeometry(contents: many, extras: 0, tileSize: 53, screen: screen) == nil)

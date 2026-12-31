@@ -7,7 +7,15 @@ import Foundation
 struct DockGeometry: Equatable {
     struct Item: Equatable {
         let url: URL
+        /// Where that is, in the one way of writing it that places are compared by. Worked out once for each time
+        /// the Dock is read: what is drawn goes by it for every item, as often as the screen is drawn.
+        let path: String
         let frame: CGRect
+
+        init(url: URL, frame: CGRect) {
+            (self.url, self.frame) = (url, frame)
+            path = url.standardizedFileURL.path
+        }
     }
 
     /// Items reach down to the edge of the screen, like the area that takes clicks.

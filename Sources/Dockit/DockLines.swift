@@ -178,13 +178,13 @@ final class DockLines {
             open = (Set(apps.compactMap { $0.bundleURL?.standardizedFileURL.path }), now)
         }
         let style = drawing.look.indicator
-        let places = geometry.marks(for: geometry.items.filter { open.paths.contains($0.url.standardizedFileURL.path) }, style: style)
+        let places = geometry.marks(for: geometry.items.filter { open.paths.contains($0.path) }, style: style)
         let pictures = places.map { place in
             let color: NSColor = switch style.tint {
             case .gray: NSColor(white: 0.5, alpha: 1)
             case .white: .white
             case .black: .black
-            case .category: drawing.colors[place.url.standardizedFileURL.path].flatMap { Self.categoryColors[$0] } ?? .white
+            case .category: drawing.colors[place.path].flatMap { Self.categoryColors[$0] } ?? .white
             case .custom(let hex): NSColor(hex: hex) ?? .white
             }
             return (picture: color.withAlphaComponent(style.opacity).cgColor, frame: place.frame)

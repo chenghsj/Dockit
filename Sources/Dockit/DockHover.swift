@@ -188,7 +188,7 @@ final class DockHover {
             isAllowed: Permissions.shared.mayTellDock, dock: DockWatcher.dockPID, hides: watcher.isHiding,
             isMagnified: watcher.isMagnified, bar: geometry.map { $0.reachingEdge($0.bar) }, place: watcher.restingPlace,
             isPointerNear: { [watcher] in watcher.isPointerNearDock },
-            groups: { [folder] in geometry?.items.filter { Self.isGroup($0.url, in: folder) }.map(\.frame) ?? [] }
+            groups: { [folder = folder.path] in geometry?.items.filter { Self.isGroup($0.path, in: folder) }.map(\.frame) ?? [] }
         )
     }
 
@@ -201,13 +201,15 @@ final class DockHover {
         guard watcher.isPointerNearDock else { return nil }
         watcher.refresh(maxAge: watcher.followingAge)
         let pointer = NSEvent.mouseLocation
-        return watcher.settledGeometry()?.items.first { Self.isGroup($0.url, in: folder) && $0.frame.contains(pointer) }
+        let folder = folder.path
+        return watcher.settledGeometry()?.items.first { Self.isGroup($0.path, in: folder) && $0.frame.contains(pointer) }
             .map { HoverTracker.Target(url: $0.url, frame: $0.frame) }
     }
 
-    /// Whether a Dock item is an app made for a group, and not a folder.
-    nonisolated static func isGroup(_ url: URL, in folder: URL) -> Bool {
-        url.pathExtension == "app"
-            && url.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path
+    /// Whether the Dock item at `path` is an app made for a group, and not a folder: those are each in a folder
+    /// of their own in `folder`. Both as `DockGeometry.Item.path` has them. Asked for every item, many times a second.
+    nonisolated static func isGroup(_ path: String, in folder: String) -> Bool {
+        guard path.hasSuffix(".app"), path.hasPrefix(folder + "/") else { return false }
+        return path.dropFirst(folder.count + 1).split(separator: "/").count == 2
     }
 }

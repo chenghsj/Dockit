@@ -58,8 +58,8 @@ struct BlockLook: Equatable {
         let covers: Bool
         /// The lines that are still drawn.
         let lines: [DockLine]
-        /// The items with a gap in front of them that is left whole.
-        let whole: [URL]
+        /// The items with a gap in front of them that is left whole, by their paths.
+        let whole: [String]
     }
 
     /// Only a Dock with gaps can be in blocks. A gap with a thin line in it is left whole, within a block.
@@ -72,7 +72,7 @@ struct BlockLook: Equatable {
         let lines = lines.filter { $0.url != nil || drawsRunningLine }
         return Drawn(
             cutsRecents: cutsRecents, splits: splits, covers: splits || roundsEnds || trimsEdge,
-            lines: lines, whole: splits ? lines.compactMap(\.url) : []
+            lines: lines, whole: splits ? lines.compactMap(\.path) : []
         )
     }
 }

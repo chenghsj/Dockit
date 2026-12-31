@@ -75,6 +75,17 @@ private final class Standin: DockSystem {
 
 /// When the watcher asks the system about the Dock, in which order, and what it makes of having no answer.
 @MainActor @Suite struct DockWatcherTests {
+    /// The Dock starts again now and then, and is looked up anew once the one that was known has ended.
+    @Test func tellsWhetherAProcessIsStillThere() throws {
+        #expect(DockWatcher.isRunning(ProcessInfo.processInfo.processIdentifier))
+        #expect(DockWatcher.isRunning(1), "Another user's")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try process.run()
+        process.waitUntilExit()
+        #expect(!DockWatcher.isRunning(process.processIdentifier))
+    }
+
     private let system = Standin()
     private let watcher: DockWatcher
     private let lines = DockNeeds(hasLines: true)
