@@ -90,6 +90,22 @@ import Testing
         #expect(next.shown == nil && next.isLeaving && !next.isKept)
     }
 
+    @Test func aDockIsAtRestOnceItHasBeenAwayForASecond() {
+        var rest = DockRest()
+        func note(_ time: TimeInterval, isKnown: Bool = true, isLeftAlone: Bool = true, _ change: (inout DockScene) -> Void = { _ in }) -> TimeInterval? {
+            rest.note(scene { $0.time = time; change(&$0) }, isKnown: isKnown, isLeftAlone: isLeftAlone)
+            return rest.remaining(at: time)
+        }
+        #expect(note(10) == 1 && note(10.75) == 0.25 && note(11) == 0 && note(15) == 0)
+        // Each of these begins it anew.
+        #expect(note(16) { $0.slide.leaving = Self.geometry } == nil, "None of it may be seen any more")
+        #expect(note(17) == 1 && note(17.5) { $0.slide.isKept = true } == nil && note(18) == 1)
+        #expect(note(18.5) { $0.isStirred = true } == nil && note(19) == 1 && note(19.5, isLeftAlone: false) == nil)
+        // And with these it never is.
+        #expect(note(20, isKnown: false) == nil && note(25, isKnown: false) == nil)
+        #expect(note(26) { $0.hides = false } == nil && note(30) { $0.hides = false } == nil)
+    }
+
     @Test func itemsThatGrowAreAskedForTwiceAsOften() {
         #expect(pace { $0.isGrowing = true; $0.slide.isKept = true } == DockPace(wait: 1 / 120, isFast: true))
     }

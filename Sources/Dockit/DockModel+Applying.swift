@@ -131,15 +131,21 @@ extension DockModel {
 
     /// Takes out what a category leaves in the Dock when its last app is taken out or moved there. This is the
     /// arrangement that was applied already, so it does not wait for "apply". What does wait here is not touched.
-    func closeGaps() async {
+    /// `isGoodTime` is asked again right before the Dock is written and starts again. Where it never is, as with
+    /// a Dock that does not hide, the gap goes with the next "apply".
+    func closeGaps(_ isGoodTime: () -> Bool = { true }) async {
         guard canCloseGaps, !writer.hasPlainRecord else { return }
+        let known = applied.signature
         reload()
-        guard canCloseGaps else { return }
-        // Until it has worked.
-        keptGaps = applied.signature
+        // Something else was done in the Dock just now, by someone who may not be done.
+        guard canCloseGaps, applied.signature == known else { return }
         let plan = applied.arrangement.plan(on: applied.site(side: applied.timing.side))
         // The dividers are numbered, so those after the gap can be other ones now.
-        guard (try? plan.helpers.forEach(create)) != nil else { return }
+        let areMade = (try? plan.helpers.forEach(create)) != nil
+        guard isGoodTime() else { return }
+        // Until it has worked.
+        keptGaps = known
+        guard areMade else { return }
         isApplying = true
         let outcome = await writer.apply(plan, over: foundDock, settings: nil, backsUp: false)
         isApplying = false

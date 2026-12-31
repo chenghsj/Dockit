@@ -102,6 +102,32 @@ private let gap = "spacer:small-spacer-tile"
         #expect(try fixture.dock == ["app:com.apple.Safari", "app:com.google.Chrome", gap, "app:com.apple.TV"])
     }
 
+    @Test func aDockThatIsWantedAgainIsNotStartedAgain() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        await model.apply()
+        let whole = try fixture.preferences.read()
+        try takeOut("com.apple.mail", from: fixture)
+        model.reload()
+        let dock = try fixture.dock
+        await model.closeGaps { false }
+        #expect(try fixture.dock == dock && model.canCloseGaps, "It is tried again later")
+        // Put back between the gaps meanwhile, which nobody has read yet.
+        try fixture.preferences.write(DockContents(apps: whole.apps, others: whole.others))
+        await model.closeGaps()
+        #expect(try fixture.dock == DockLayout.signature(whole.apps))
+        #expect(model.placement["com.apple.mail"] == "communication" && !model.hasChanges && !model.canCloseGaps)
+        // Another app went as well since the last look: its user may not be done.
+        try takeOut("com.apple.mail", from: fixture)
+        model.reload()
+        try takeOut("com.apple.Safari", from: fixture)
+        await model.closeGaps()
+        #expect(try fixture.dock.filter { $0 == gap }.count == 2 && model.canCloseGaps)
+        await model.closeGaps()
+        #expect(try fixture.dock == ["app:com.google.Chrome", gap, "app:com.apple.TV"])
+    }
+
     @Test func otherGapsStay() async throws {
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }

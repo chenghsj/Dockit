@@ -164,6 +164,9 @@ final class DockWatcher {
     /// Whether anything keeps the Dock on the screen: the pointer, an open group or the system itself.
     private var isKept: Bool { isPointerAtDock || isHeld() || alone.isOut }
 
+    /// Whether nobody is at the Dock or about to be, as of now and not of the last look.
+    var isLeftAlone: Bool { !isKept && !isStirred && system.pressedButtons == 0 }
+
     private var now: TimeInterval { system.now }
 
     var isPointerNearDock: Bool {
