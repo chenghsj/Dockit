@@ -39,16 +39,37 @@ struct ArrangeCommands: Commands {
             Button("用所選項目新增類別…") { state.newCategory(with: ids) }
                 .keyboardShortcut("n", modifiers: [.command, .control])
                 .disabled(ids.isEmpty)
-            if !model.deletedDefaults.isEmpty {
-                Menu("加回內建類別") {
-                    ForEach(model.deletedDefaults) { category in
-                        Button(category.name) { model.restoreDefault(category) }
-                    }
+            RestoreDefaultMenu(model: model)
+            Divider()
+            ResetButton(model: model, state: state)
+        }
+    }
+}
+
+// These two are in the window as well: with its icon kept out of the Dock, the app has no menu bar.
+
+/// Asks whether to sort everything anew. There is nothing to it as long as no app was moved.
+struct ResetButton: View {
+    let model: DockModel
+    let state: WindowState
+
+    var body: some View {
+        Button("重新自動分類…") { state.confirmsReset = true }
+            .disabled(model.settings.assignments.isEmpty)
+    }
+}
+
+/// Brings back one of the categories this app comes with, and is only there while one is missing.
+struct RestoreDefaultMenu: View {
+    let model: DockModel
+
+    var body: some View {
+        if !model.deletedDefaults.isEmpty {
+            Menu("加回內建類別") {
+                ForEach(model.deletedDefaults) { category in
+                    Button(category.name, systemImage: category.symbol) { model.restoreDefault(category) }
                 }
             }
-            Divider()
-            Button("重新自動分類…") { state.confirmsReset = true }
-                .disabled(model.settings.assignments.isEmpty)
         }
     }
 }
