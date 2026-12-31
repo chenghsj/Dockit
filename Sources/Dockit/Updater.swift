@@ -15,6 +15,12 @@ final class Updater {
     /// A copy that was built without that, or that runs on a scratch copy of the Dock, never updates itself.
     var isAvailable: Bool { controller != nil }
 
+    /// When it last looked for a new version. Changes along with `canCheck`, which is off while it looks.
+    var lastCheck: Date? {
+        _ = canCheck
+        return controller?.updater.lastUpdateCheckDate
+    }
+
     var checksAutomatically: Bool {
         didSet { controller?.updater.automaticallyChecksForUpdates = checksAutomatically }
     }

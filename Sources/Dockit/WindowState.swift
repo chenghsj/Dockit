@@ -5,7 +5,7 @@ import SwiftUI
 /// What the window shows under the preview of the Dock: the arrangement, or the settings by what they are
 /// about. Everything is in the one window, so that each change shows in the preview above it.
 enum WindowPage: CaseIterable {
-    case arrange, separators, dock, groups, general
+    case arrange, separators, dock, groups, general, about
 
     /// The pages of the settings, in the order of their tabs.
     static let settings = allCases.filter { $0 != .arrange }
@@ -17,6 +17,7 @@ enum WindowPage: CaseIterable {
         case .dock: "Dock"
         case .groups: localized("子群組")
         case .general: localized("一般")
+        case .about: localized("關於")
         }
     }
 
@@ -29,6 +30,7 @@ enum WindowPage: CaseIterable {
         case .dock: "Dock"
         case .groups: "子群組"
         case .general: "一般"
+        case .about: "關於"
         }
     }
 }

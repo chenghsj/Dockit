@@ -46,7 +46,8 @@ struct ContentView: View {
                 case .separators: settings { SeparatorSettings(model: model) }
                 case .dock: settings { DockSettings(model: model) }
                 case .groups: settings { GroupSettings(model: model, hover: hover) }
-                case .general: settings { GeneralSettings(model: model, updater: updater) }
+                case .general: settings { GeneralSettings(model: model) }
+                case .about: settings { AboutSettings(updater: updater) }
                 }
             }
             // Lets a dragged item pass over the preview.

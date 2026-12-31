@@ -33,6 +33,8 @@ if [[ "$MODE" == --release && -n "${GITHUB_REPO:-}" ]]; then
   <key>SUPublicEDKey</key><string>$SPARKLE_PUBLIC_KEY</string>
   <key>SUEnableAutomaticChecks</key><true/>"
 fi
+# Shown in the About panel and in the Finder's Get Info.
+COPYRIGHT="$(sed -n 's/^Copyright (c)/©/p' "$PROJECT_DIR/LICENSE")"
 "${BUILD[@]}"
 
 rm -rf -- "$APP"
@@ -77,6 +79,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>LSMinimumSystemVersion</key><string>$MACOS_MIN_VERSION</string>
+  <key>NSHumanReadableCopyright</key><string>$COPYRIGHT</string>
   $UPDATES
 </dict>
 </plist>

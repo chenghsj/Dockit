@@ -24,7 +24,7 @@
 2. Drag Dockit into the Applications folder and open it.
 3. Dockit is not notarized yet, so macOS blocks it the first time. Allow it in System Settings, under Privacy & Security, with Open Anyway.
 
-Dockit updates itself afterwards.
+Dockit updates itself afterwards. Settings › About shows the version and turns automatic update checks on or off.
 
 ## Good to know
 
@@ -38,4 +38,5 @@ Dockit updates itself afterwards.
 - [Website](https://chenghsj.github.io/Dockit/): what Dockit does, with a Dock to try the layouts on
 - [README](https://github.com/chenghsj/Dockit/blob/main/README.md): features, installation, permissions, and how to build it
 - [Releases](https://github.com/chenghsj/Dockit/releases): every version and its notes
+- [Issues](https://github.com/chenghsj/Dockit/issues): where to report a problem
 - [License](https://github.com/chenghsj/Dockit/blob/main/LICENSE): MIT

@@ -226,6 +226,12 @@
 "Dock 重新啟動後沒有保留新的排列。可以再套用一次，或從備份還原。" = "Le Dock n’a pas conservé la nouvelle disposition après son redémarrage. Appliquez-la à nouveau ou restaurez une sauvegarde.";
 "檢查更新…" = "Rechercher les mises à jour…";
 "自動檢查更新" = "Rechercher automatiquement les mises à jour";
+"上次檢查：%@" = "Dernière vérification : %@";
+"還沒檢查過" = "Pas encore vérifié";
+"版本 %@" = "Version %@";
+"網站" = "Site web";
+"原始碼" = "Code source";
+"回報問題" = "Signaler un problème";
 "開著但沒有固定在 Dock 上的 app 會出現在這裡" = "Les apps ouvertes qui ne sont pas gardées dans le Dock apparaissent ici";
 "底色不透明度" = "Opacité du fond";
 "Dock 右側的資料夾" = "Dossiers à droite du Dock";
@@ -239,6 +245,7 @@
 "Finder 後面的分隔，點一下更改" = "Séparateur après le Finder. Cliquez pour modifier";
 "「%@」的設定" = "Réglages de « %@ »";
 "一般" = "Général";
+"關於" = "À propos";
 "取消選取" = "Désélectionner";
 "取消選取（Esc）" = "Désélectionner (Esc)";
 "名稱、顏色、圖示、在 Dock 上的樣子和前面的分隔" = "Nom, couleur, symbole, affichage dans le Dock et séparateur placé avant";

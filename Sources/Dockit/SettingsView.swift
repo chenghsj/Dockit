@@ -2,10 +2,9 @@ import DockitCore
 import ServiceManagement
 import SwiftUI
 
-/// The app itself: when it opens, where it shows, and new versions.
+/// The app itself: when it opens, where it shows, and how to remove it.
 struct GeneralSettings: View {
     let model: DockModel
-    @Bindable var updater: Updater
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @AppStorage(DockitApp.showsMenuBarIcon) private var showsMenuBarIcon = true
@@ -71,10 +70,6 @@ struct GeneralSettings: View {
                     Text("結束時還原 Dock")
                     Text("拿掉分隔線、子群組和資料夾，app 的順序不變。下次打開會自動套用回來。")
                 }
-            }
-            Section {
-                Toggle("自動檢查更新", isOn: $updater.checksAutomatically).disabled(!updater.isAvailable)
-                Button("檢查更新…") { updater.check() }.disabled(!updater.canCheck)
             }
             if Uninstaller.isOffered {
                 Section {
