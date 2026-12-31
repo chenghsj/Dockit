@@ -99,18 +99,23 @@ final class DockWatcher {
         }
     }
 
-    private static var dock: NSRunningApplication?
+    private static var dock: pid_t?
     private static var dockSoughtAt: TimeInterval = -1
 
     /// The Dock's process. Looked up again only once it has ended, as when the Dock starts again.
     static var dockPID: pid_t? {
-        if let dock, !dock.isTerminated { return dock.processIdentifier }
+        if let dock, isRunning(dock) { return dock }
         let now = ProcessInfo.processInfo.systemUptime
         guard now - dockSoughtAt > 0.25 else { return nil }
         dockSoughtAt = now
-        dock = NSRunningApplication.runningApplications(withBundleIdentifier: DockPreferences.systemDomain).first
-        return dock?.processIdentifier
+        dock = NSRunningApplication.runningApplications(withBundleIdentifier: DockPreferences.systemDomain)
+            .first { !$0.isTerminated }?.processIdentifier
+        return dock
     }
+
+    /// Whether a process is there, asked of the system's core. `NSRunningApplication.isTerminated` reads all that
+    /// is known of the app each time, and this is asked several times for each look at the Dock.
+    nonisolated static func isRunning(_ process: pid_t) -> Bool { kill(process, 0) == 0 || errno == EPERM }
 
     /// Whether the places of a Dock like this can be worked out from its settings, which is only close:
     /// a plain Dock at the bottom. Any other only says them itself, with the permission under Accessibility.

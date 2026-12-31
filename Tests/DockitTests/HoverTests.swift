@@ -48,9 +48,16 @@ import Testing
     }
 
     @Test func recognizesGroupsOnly() {
-        let folder = URL(filePath: "/Users/me/My Data/Folders", directoryHint: .isDirectory)
-        #expect(DockHover.isGroup(folder.appending(path: "ab12/影音.app/"), in: folder))
-        #expect(!DockHover.isGroup(folder.appending(path: "ab12/影音/"), in: folder))
-        #expect(!DockHover.isGroup(URL(filePath: "/Applications/Safari.app"), in: folder))
+        let folder = "/Users/me/My Data/Folders"
+        func isGroup(_ path: String) -> Bool {
+            DockHover.isGroup(DockGeometry.Item(url: URL(filePath: path), frame: .zero).path, in: folder)
+        }
+        #expect(isGroup(folder + "/ab12/影音.app/") && isGroup(folder + "/ab12/../ab12/影音.app"))
+        // The Dock may give the letters of a name in parts, as the disk has them.
+        #expect(isGroup(folder + "/ab12/" + "Café".decomposedStringWithCanonicalMapping + ".app"))
+        #expect(!isGroup(folder + "/ab12/影音/"))
+        #expect(!isGroup(folder + "/影音.app") && !isGroup(folder + "/ab12/more/影音.app"))
+        #expect(!isGroup("/Users/me/My Data/Folders 2/ab12/影音.app"))
+        #expect(!isGroup("/Applications/Safari.app"))
     }
 }

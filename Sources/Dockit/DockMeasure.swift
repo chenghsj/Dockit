@@ -225,7 +225,7 @@ extension DockGeometry {
     /// Where the marks for these items are: in the middle of each along the Dock, and across it between
     /// the item's picture and the edge of the bar that is at the screen's edge, as the Dock's own dots are.
     /// On whole points, or a small mark would be a blur.
-    func marks(for items: [Item], style: IndicatorStyle) -> [(url: URL, frame: CGRect)] {
+    func marks(for items: [Item], style: IndicatorStyle) -> [(path: String, frame: CGRect)] {
         let bar = axes.atDock(bar)
         return items.map { item in
             let place = axes.atDock(item.frame)
@@ -235,27 +235,26 @@ extension DockGeometry {
             // No closer to the bar's edge than a point, however thick, and no further in than a dot of the
             // Dock's own would be.
             let inset = min(max(4.5 - across / 2, 1), bar.depth - across).rounded()
-            return (item.url, axes.onScreen(DockRect(start: from, length: along, near: bar.near + inset, depth: across)))
+            return (item.path, axes.onScreen(DockRect(start: from, length: along, near: bar.near + inset, depth: across)))
         }
     }
 
     /// Where the pictures of these lines are: squares as large as the bar is thick, across the middle of it and
     /// on whole points. Without those that have no gap in the Dock to be in, as while it does not have their app.
     func places(of lines: [DockLine]) -> [(line: DockLine, frame: CGRect)] {
-        let paths = items.map(\.url.standardizedFileURL.path)
         let bar = axes.atDock(bar)
         let side = thickness.rounded()
         return lines.compactMap { line in
-            guard let middle = middle(of: line, paths: paths) else { return nil }
+            guard let middle = middle(of: line) else { return nil }
             let center = axes.point(along: middle, inwards: bar.near + bar.depth / 2)
             return (line, CGRect(x: (center.x - side / 2).rounded(), y: (center.y - side / 2).rounded(), width: side, height: side))
         }
     }
 
-    /// Where `line` is along the Dock. `paths` are those of the items.
-    private func middle(of line: DockLine, paths: [String]) -> CGFloat? {
-        guard let url = line.url else { return runningGap }
-        guard let index = paths.firstIndex(of: url.standardizedFileURL.path) else { return nil }
+    /// Where `line` is along the Dock.
+    private func middle(of line: DockLine) -> CGFloat? {
+        guard let path = line.path else { return runningGap }
+        guard let index = items.firstIndex(where: { $0.path == path }) else { return nil }
         // The line stays clear of the items on both sides, wherever in its gap it is put.
         let reach = (line.style.shape == .dot ? line.style.thickness + 1 : line.style.thickness / 2) + 2
         return index > 0
@@ -360,9 +359,8 @@ extension DockGeometry {
 
     /// The same Dock without the gaps in front of these items, for a Dock in blocks: it is cut at its gaps,
     /// and a gap with a thin line in it is within a block.
-    private func whole(before urls: [URL]) -> DockGeometry {
-        let paths = Set(urls.map(\.standardizedFileURL.path))
-        let kept = items.filter { paths.contains($0.url.standardizedFileURL.path) }.compactMap { space(before: $0.frame) }
+    private func whole(before paths: [String]) -> DockGeometry {
+        let kept = items.filter { paths.contains($0.path) }.compactMap { space(before: $0.frame) }
         guard !kept.isEmpty else { return self }
         var geometry = self
         geometry.spaces.removeAll(where: kept.contains)

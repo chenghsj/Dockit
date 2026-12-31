@@ -127,6 +127,8 @@ extension Arrangement {
 /// Without one, it goes after the last app, in front of the running apps that have no place of their own.
 public struct DockLine: Equatable {
     public let url: URL?
+    /// Where that item is, in the one way of writing it that places are compared by: see `DockGeometry.Item`.
+    public let path: String?
     public let category: DockCategory
     public let style: DividerStyle
     /// Where it is in its gap, from 0 at the items in front of it to 1 at those after it.
@@ -134,6 +136,7 @@ public struct DockLine: Equatable {
 
     public init(url: URL?, category: DockCategory, style: DividerStyle, position: Double = 0.5) {
         self.url = url
+        path = url?.standardizedFileURL.path
         self.category = category
         self.style = style
         self.position = position

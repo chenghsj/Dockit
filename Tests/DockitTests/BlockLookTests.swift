@@ -81,7 +81,7 @@ import Testing
 
     @Test func aGapWithAThinLineInItIsLeftWhole() {
         let drawn = look().drawn(lines, showsRecents: false, arrangement: gaps)
-        #expect(drawn.whole == [mail])
+        #expect(drawn.whole == [mail.path])
     }
 
     @Test func onlyADockWithGapsIsInPieces() {
