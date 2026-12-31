@@ -48,6 +48,7 @@
 "允許…" = "Permitir…";
 "要開著，子群組和分隔細線才有效果。關掉視窗沒關係。" = "Los grupos y las líneas finas de separación solo funcionan mientras la app está abierta. Puedes cerrar la ventana sin problema.";
 "登入時自動開啟" = "Abrir al iniciar sesión";
+"重新開機或登入後，要先打開這個 app，才看得到細線和區塊。" = "Tras reiniciar o iniciar sesión, las líneas finas y los bloques solo aparecen cuando esta app está abierta.";
 "不在 Dock 顯示圖示" = "No mostrar su icono en el Dock";
 "Dock 底色" = "Color de fondo del Dock";
 "不上色" = "Sin color";

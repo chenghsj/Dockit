@@ -14,9 +14,10 @@ struct SeparatorSettings: View {
     /// Each has a place in front of it. For the first one that is the place after the Finder.
     private var separated: [DockCategory] { model.expandedCategories }
     /// Whether there is any line, wide or thin, so that there is something to choose for them.
-    private var showsLines: Bool {
+    private var showsLines: Bool { usesWideLines || usesThinLines }
+    private var usesThinLines: Bool {
         // In a Dock in blocks the gap in front of the running apps is where it is cut, and has no line.
-        usesWideLines || BlockLook(model.settings.look, isAllowed: maySplit).drawsRunningLine
+        BlockLook(model.settings.look, isAllowed: maySplit).drawsRunningLine
             || model.settings.currentSpacer.kind == .line || separated.contains { model.separator(before: $0.id).kind == .line }
     }
     private var usesWideLines: Bool {
@@ -50,6 +51,7 @@ struct SeparatorSettings: View {
                         Button("允許…") { Permissions.shared.ask(for: .recordingScreen) }.controlSize(.small)
                     }
                 }
+                if model.settings.splitsDock, maySplit { loginHint }
             } footer: {
                 note(localized("間隔處顯示的是 Dock 後面的畫面，所以要錄下螢幕上 Dock 所在的那一條。畫面只用來顯示，不會存下來。"))
             }
@@ -93,6 +95,9 @@ struct SeparatorSettings: View {
                         Text("細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。")
                     }
                 }
+                // Here, where a thin line is chosen, and not with the look of the lines, which is out of sight at first.
+                // With blocks it is up there with them.
+                if usesThinLines, !(model.settings.splitsDock && maySplit) { loginHint }
             }
             if showsLines { lines }
             if model.settings.splitsDock { blocks }
@@ -105,6 +110,22 @@ struct SeparatorSettings: View {
                 lacksPlaces = DockWatcher.lacksPermission
                 try? await Task.sleep(for: .seconds(1))
             } while lacksPlaces && !Task.isCancelled
+        }
+    }
+
+    /// Lines and blocks are gone after a restart until the app is opened, which nothing else here says.
+    /// Not while they cannot be drawn anyway: one thing to see to at a time.
+    @ViewBuilder
+    private var loginHint: some View {
+        if !LoginItem.shared.isOn, !lacksPlaces {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    note(localized("重新開機或登入後，要先打開這個 app，才看得到細線和區塊。"))
+                    if let error = LoginItem.shared.error { Text(error).font(.caption).foregroundStyle(.red) }
+                }
+                Spacer()
+                Button("登入時自動開啟") { LoginItem.shared.set(true) }.controlSize(.small)
+            }
         }
     }
 

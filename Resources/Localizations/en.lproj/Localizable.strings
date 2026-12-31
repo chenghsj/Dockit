@@ -48,6 +48,7 @@
 "允許…" = "Allow…";
 "要開著，子群組和分隔細線才有效果。關掉視窗沒關係。" = "Groups and thin divider lines only work while it is running. Closing the window is fine.";
 "登入時自動開啟" = "Open at login";
+"重新開機或登入後，要先打開這個 app，才看得到細線和區塊。" = "After a restart or login, thin lines and blocks only show once this app is open.";
 "不在 Dock 顯示圖示" = "Keep its icon out of the Dock";
 "Dock 底色" = "Dock background";
 "不上色" = "No colour";

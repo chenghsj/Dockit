@@ -48,6 +48,7 @@
 "允許…" = "Erlauben …";
 "要開著，子群組和分隔細線才有效果。關掉視窗沒關係。" = "Gruppen und dünne Trennlinien funktionieren nur, solange die App geöffnet ist. Das Fenster kannst du schließen.";
 "登入時自動開啟" = "Bei der Anmeldung öffnen";
+"重新開機或登入後，要先打開這個 app，才看得到細線和區塊。" = "Nach einem Neustart oder der Anmeldung sind dünne Linien und Blöcke erst zu sehen, wenn diese App geöffnet ist.";
 "不在 Dock 顯示圖示" = "Symbol nicht im Dock anzeigen";
 "Dock 底色" = "Dock-Hintergrund";
 "不上色" = "Keine Farbe";
