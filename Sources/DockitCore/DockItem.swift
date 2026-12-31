@@ -79,6 +79,9 @@ public struct DockItem {
         }
     }
 
+    /// Whether that is what stands for a gap or divider.
+    static func isSpacer(signature: String) -> Bool { signature.hasPrefix("spacer:") }
+
     // MARK: New ones
 
     /// The Dock fills in the rest, such as the bookmark, when it reads it.

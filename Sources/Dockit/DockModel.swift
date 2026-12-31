@@ -49,6 +49,8 @@ final class DockModel {
     var isPlainForNow: Bool
     /// What the Dock was really made of when it was last read, plain or not. It is only written to while it still is.
     private(set) var foundDock: [String] = []
+    /// The Dock that leftover gaps could not be taken out of: see `closeGaps`.
+    @ObservationIgnored var keptGaps: [String]?
     /// Lets some time pass, for the Dock to start.
     let wait: DockWriter.Wait
     private let appFolders: [URL]
@@ -237,7 +239,7 @@ final class DockModel {
         case written(SorterSettings?)
     }
 
-    private func readDock() throws -> DockContents {
+    func readDock() throws -> DockContents {
         let current = try preferences.read()
         foundDock = current.signature(folders: storage.folderDirectory)
         guard isPlainForNow, var arranged = writer.arranged(current) else { return current }
@@ -247,14 +249,14 @@ final class DockModel {
 
     /// Takes what the Dock is made of. The answer is what its user moved in it.
     @discardableResult
-    private func show(_ contents: DockContents, _ reason: Reason = .written(nil)) -> [Arrangement.Move] {
+    func show(_ contents: DockContents, _ reason: Reason = .written(nil)) -> [Arrangement.Move] {
         others = DockTile.tiles(from: contents.foreignOthers(folders: storage.folderDirectory))
         guard case .written(let settings) = reason else { return applied.see(contents, isOwn: false) }
         return applied.see(contents, isOwn: true, written: settings)
     }
 
-    /// Reads the Dock again. What is chosen here and waits stays, but for the order of the apps, and those that
-    /// were added or taken out: these give way to the Dock's own when that has other ones than before.
+    /// Reads the Dock again. What is chosen here and waits stays, and what was done in the Dock itself is added to it.
+    /// After writing from here the order of the apps is the Dock's.
     func reload(_ reason: Reason = .check) {
         guard !isApplying, dragOrigin == nil else { return }
         do {
@@ -268,10 +270,13 @@ final class DockModel {
             var isOwn = false
             if case .written = reason { isOwn = true }
             let known = Arrangement(tiles: before.arrangement.tiles, settings: settings).tiles.map(\.id)
-            let losesOrder = !isOwn && !known.isEmpty && tiles.map(\.id) != known
+            let hasOrder = !isOwn && !known.isEmpty && tiles.map(\.id) != known
             let oldIDs = Set(tiles.map(\.id))
             arrangement.adopt(moves)
-            arrangement = Arrangement(tiles: applied.arrangement.tiles, settings: settings)
+            arrangement = Arrangement(
+                tiles: hasOrder ? arrangement.tiles(following: applied.arrangement, from: before.arrangement) : applied.arrangement.tiles,
+                settings: settings
+            )
             icons = [:]
             // Earlier steps refer to apps that are no longer the same, so they cannot be undone.
             if Set(tiles.map(\.id)) != oldIDs {
@@ -281,9 +286,6 @@ final class DockModel {
             }
             rebuildPool()
             if moves.isEmpty { noteChanges() } else { save() }
-            if losesOrder {
-                status = .notice(localized("Dock 有變動，已重新載入。還沒套用的順序和新增的 app 沒有保留。"))
-            }
         } catch {
             status = .failure(error.localizedDescription)
         }

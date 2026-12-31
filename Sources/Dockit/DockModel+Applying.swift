@@ -123,6 +123,33 @@ extension DockModel {
         }
     }
 
+    /// Whether `closeGaps` has something to do. A Dock that did not keep it is not asked again and again:
+    /// the gap then waits for "apply" like any other change.
+    var canCloseGaps: Bool {
+        applied.hasLeftoverGaps && applied.signature != keptGaps && !isApplying && !isPlainForNow && dragOrigin == nil
+    }
+
+    /// Takes out what a category leaves in the Dock when its last app is taken out or moved there. This is the
+    /// arrangement that was applied already, so it does not wait for "apply". What does wait here is not touched.
+    func closeGaps() async {
+        guard canCloseGaps, !writer.hasPlainRecord else { return }
+        reload()
+        guard canCloseGaps else { return }
+        // Until it has worked.
+        keptGaps = applied.signature
+        let plan = applied.arrangement.plan(on: applied.site(side: applied.timing.side))
+        // The dividers are numbered, so those after the gap can be other ones now.
+        guard (try? plan.helpers.forEach(create)) != nil else { return }
+        isApplying = true
+        let outcome = await writer.apply(plan, over: foundDock, settings: nil, backsUp: false)
+        isApplying = false
+        // The apps are the same, in the same order, so all that is chosen here still goes with them.
+        guard outcome == .success, let contents = try? readDock(), foundDock == plan.signature else { return reload() }
+        keptGaps = nil
+        show(contents, .written(applied.settings))
+        noteChanges()
+    }
+
     /// Takes back the last "apply": the Dock and the arrangement here are as they were before it.
     func revertApply() async {
         guard let backup = revertible else { return }
@@ -249,7 +276,8 @@ extension DockModel {
     /// Loads the Dock as it is after a write, and tells how that went.
     private func show(_ outcome: DockWriter.Outcome, _ settings: SorterSettings? = nil, message: String) {
         loadBackups()
-        reload(.written(outcome == .success ? settings : nil))
+        // Nothing was written over a Dock that was changed elsewhere, and what waits here still waits.
+        reload(outcome == .failure(.changedMeanwhile) ? .check : .written(outcome == .success ? settings : nil))
         status = switch outcome {
         case .success: .success(message)
         case .failure(let error): .failure(error.localizedDescription)

@@ -20,6 +20,14 @@ public struct AppliedDock {
     public private(set) var isKnown: Bool
     /// What this app draws on the Dock now. Kept, as it is asked for as often as the screen is drawn.
     public private(set) var drawing: DockDrawing
+    /// Whether the Dock has gaps or dividers left of a category whose last app was taken out in the Dock itself, or
+    /// moved to another one: that takes the app alone, and leaves what was in front of it next to what was after it.
+    public private(set) var hasLeftoverGaps = false
+    /// What the Dock was made of when it last was as arranged here.
+    private var arranged: [String]
+    /// Whose gaps the Dock has, for as long as it has just those that it was arranged with. An emptied category is
+    /// among them until its gap is gone. Nil for a Dock whose gaps say nothing.
+    private var gaps: Arrangement.Gaps?
     private let storage: Storage
 
     /// `chosen` are the settings as last saved, which are only taken for the applied ones when there are no others:
@@ -29,6 +37,7 @@ public struct AppliedDock {
         let applied = storage.loadApplied()
         let look = storage.loadDrawn()
         isKnown = applied != nil
+        arranged = storage.loadArranged() ?? []
         var settings = applied ?? look ?? chosen
         if let look {
             settings.look = look.look
@@ -132,13 +141,17 @@ public struct AppliedDock {
         let signature = contents.signature(folders: root)
         let isOther = signature != self.signature
         // Only a Dock that was as arranged here says with its gaps where the categories are.
-        let wasArranged = isOther && !isOwn && arrangement.plan(on: site(side: timing.side)).signature == self.signature
+        let gaps = isOther && !isOwn ? gaps : nil
         timing = contents.timing ?? timing
         showsRecents = contents.showsRecents
         var settings = settings
         var moves: [Arrangement.Move] = []
-        if wasArranged {
-            moves = arrangement.moves(to: contents.sections(folders: root))
+        if let gaps {
+            if Self.spacers(signature) == Self.spacers(arranged), let sections = contents.sections(folders: root, gaps: gaps.counts) {
+                moves = arrangement.moves(to: sections, in: gaps.categories)
+            } else if gaps.categories == arrangement.expandedCategories.map(\.id) {
+                moves = arrangement.moves(to: contents.sections(folders: root))
+            }
             arrangement.adopt(moves)
             settings = arrangement.settings
         }
@@ -150,8 +163,40 @@ public struct AppliedDock {
         if written != nil || !moves.isEmpty { keep(seen.settings) }
         arrangement = seen
         drawing = arrangement.drawing(on: site(side: timing.side))
+        compare()
         return moves
     }
+
+    /// Sees whether the Dock is as arranged here, or would be without the gaps that an emptied category left.
+    private mutating func compare() {
+        let site = site(side: timing.side)
+        let planned = arrangement.plan(on: site).signature
+        if planned == signature {
+            arranged = signature
+            gaps = arrangement.gaps(on: site)
+            hasLeftoverGaps = false
+        } else {
+            hasLeftoverGaps = isKnown && Self.hasLeftoverGaps(signature, arranged: arranged, planned: planned)
+            if !hasLeftoverGaps { gaps = nil }
+        }
+    }
+
+    /// Only for a Dock with just the gaps that it was `arranged` with, and its apps where they are `planned`, which
+    /// is the same Dock without what is left over. In any other one a gap may be where its user wants it.
+    static func hasLeftoverGaps(_ dock: [String], arranged: [String], planned: [String]) -> Bool {
+        // A group that was moved to another category gets the colour of that one, and is another group then.
+        func items(_ signature: [String]) -> [String] {
+            signature.filter { !DockItem.isSpacer(signature: $0) }.map { $0.hasPrefix("group:") ? "group:" : $0 }
+        }
+        // The gap in front of the running apps goes with suggested and recent apps, and not with a category.
+        func trailing(_ signature: [String]) -> Int {
+            signature.reversed().drop { $0.hasPrefix("folder:") }.prefix(while: DockItem.isSpacer(signature:)).count
+        }
+        return spacers(dock) == spacers(arranged) && spacers(planned).count < spacers(dock).count
+            && !items(planned).isEmpty && items(planned) == items(dock) && trailing(planned) == trailing(arranged)
+    }
+
+    private static func spacers(_ signature: [String]) -> [String] { signature.filter(DockItem.isSpacer(signature:)) }
 
     /// The Dock is as `chosen` has it by now, for all there is to see of it.
     public mutating func take(_ chosen: Arrangement) {
@@ -160,11 +205,13 @@ public struct AppliedDock {
         isKnown = true
         keep(chosen.settings)
         drawing = arrangement.drawing(on: site(side: timing.side))
+        compare()
     }
 
     /// For a Dock that was put back as it was before any arrangement from here: there is nothing to go back to.
     public mutating func forget() {
         isKnown = false
+        hasLeftoverGaps = false
         storage.saveApplied(nil)
     }
 
