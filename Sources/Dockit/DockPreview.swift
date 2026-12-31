@@ -355,7 +355,7 @@ private struct EndGapButton<Content: View>: View {
                         Text("間隔處斷開，細線和無則連成一塊。")
                     }
                 }
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: 260, alignment: .leading)
             .padding(14)
@@ -391,7 +391,7 @@ private struct GapButton<Content: View>: View {
                 SeparatorPicker(model: model, category: category, title: String(localized: "「\(category.name)」前面", bundle: .shown),
                                 isList: true)
                 if model.settings.splitsDock {
-                    Text("間隔處斷開，細線、寬線和無則連成一塊。").font(.caption).foregroundStyle(.secondary)
+                    Text("間隔處斷開，細線、寬線和無則連成一塊。").font(.subheadline).foregroundStyle(.secondary)
                 }
             }
             .padding(14)

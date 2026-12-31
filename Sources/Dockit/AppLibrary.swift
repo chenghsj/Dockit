@@ -23,11 +23,11 @@ struct AppLibrary: View {
             }
             SearchField(prompt: localized("搜尋 app"), text: $search)
             Text(isRemoving ? "放開以從 Dock 移除" : "拖到左邊的類別，或按兩下加入 Dock")
-                .font(.caption)
+                .font(.subheadline)
                 .foregroundStyle(isRemoving ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             if !search.isEmpty, "Finder".localizedStandardContains(search) {
                 Label {
-                    Text("Finder 已固定在 Dock 最左邊，macOS 不允許移動或移除。").font(.caption)
+                    Text("Finder 已固定在 Dock 最左邊，macOS 不允許移動或移除。").font(.subheadline)
                 } icon: {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: "/System/Library/CoreServices/Finder.app"))
                         .resizable().frame(width: 32, height: 32)
@@ -36,10 +36,10 @@ struct AppLibrary: View {
             if !docked.isEmpty {
                 // Above the list, and not part of it: these are found, not picked up.
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("已在 Dock 上").font(.caption).foregroundStyle(.secondary)
+                    Text("已在 Dock 上").font(.subheadline).foregroundStyle(.secondary)
                     ForEach(docked.prefix(4)) { tile in dockedRow(tile) }
                 }
-                if !apps.isEmpty { Text("不在 Dock 上").font(.caption).foregroundStyle(.secondary) }
+                if !apps.isEmpty { Text("不在 Dock 上").font(.subheadline).foregroundStyle(.secondary) }
             }
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 4, alignment: .top)], spacing: 8) {
@@ -82,7 +82,7 @@ struct AppLibrary: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(tile.label).lineLimit(1)
                     if let category {
-                        Text(category.name).font(.caption).foregroundStyle(category.color.color).lineLimit(1)
+                        Text(category.name).font(.subheadline).foregroundStyle(category.color.color).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)

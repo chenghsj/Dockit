@@ -96,7 +96,7 @@ struct AppLabel: View {
                     }
                 }
                 .landingSpot(outline != nil, color: outline ?? .clear, cornerRadius: 9, inset: Self.imageMargin)
-            Text(mergeColor == nil ? name : localized("合成子群組")).font(.caption).lineLimit(2).multilineTextAlignment(.center)
+            Text(mergeColor == nil ? name : localized("合成子群組")).font(.subheadline).lineLimit(2).multilineTextAlignment(.center)
                 .opacity(outline == nil && showsName ? 1 : 0)
         }
         .frame(maxWidth: .infinity)
@@ -140,8 +140,8 @@ struct CategoryCard: View {
     private static let titleReach: CGFloat = 6
 
     /// The button for the category's settings, at the end of the row with its name, and its distance from the name.
-    private static let moreWidth: CGFloat = 20
-    private static let moreGap: CGFloat = 2
+    private static let moreWidth: CGFloat = 24
+    private static let moreGap: CGFloat = 0
 
     /// The part that drags the whole category: the row with its name, without the button at its end.
     static func isHeader(_ point: CGPoint, of card: CGRect?) -> Bool {
@@ -201,22 +201,29 @@ struct CategoryCard: View {
             HStack(spacing: Self.moreGap) {
                 handle
                 // Name, look, how it shows in the Dock, what is in front of it and its place: all in one panel.
-                Button("「\(category.name)」的設定", systemImage: "ellipsis") { state?.info = (category.id, .board) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .frame(width: Self.moreWidth, height: Self.titleHeight)
-                    .help("名稱、顏色、圖示、在 Dock 上的樣子和前面的分隔")
-                    .categoryInfo(category, at: .board, model: model, state: state, arrowEdge: .trailing)
+                Button { state?.info = (category.id, .board) } label: {
+                    MoreLabel(name: "「\(category.name)」的設定", width: Self.moreWidth, height: Self.titleHeight)
+                }
+                .buttonStyle(.plain)
+                .hoverFill(isOpen: state?.showsInfo(of: category.id, .board) ?? false)
+                .help("名稱、顏色、圖示、在 Dock 上的樣子和前面的分隔")
+                .categoryInfo(category, at: .board, model: model, state: state, arrowEdge: .trailing)
             }
             // Under the name, past the symbol.
-            let count = model.tiles(in: category.id).count
-            Text(count == 1 ? localized("1 個 app") : String(localized: "\(count) 個 app", bundle: .shown))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .lineLimit(1)
-                .padding(.leading, 28)
+            Group {
+                if geometry != nil, model.renamingCategory == category.id, let other = model.newNameClash {
+                    NameTaken(other: other).padding(.top, 2)
+                } else {
+                    let count = model.tiles(in: category.id).count
+                    Text(count == 1 ? localized("1 個 app") : String(localized: "\(count) 個 app", bundle: .shown))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .lineLimit(1)
+                }
+            }
+            .padding(.leading, 28)
         }
     }
 
@@ -438,6 +445,9 @@ extension View {
         }
     }
 
+    /// Lights up under the pointer, and stays lit while what it opens is open.
+    func hoverFill(isOpen: Bool = false) -> some View { modifier(HoverFill(isOpen: isOpen)) }
+
     @ViewBuilder
     func grabPointer() -> some View {
         if #available(macOS 15, *) {
@@ -445,5 +455,31 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+/// The three dots of a card or a group. All of it takes the click, as all of it lights up.
+struct MoreLabel: View {
+    let name: LocalizedStringKey
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        Label(name, systemImage: "ellipsis")
+            .labelStyle(.iconOnly)
+            .foregroundStyle(.secondary)
+            .frame(width: width, height: height)
+            .contentShape(.rect)
+    }
+}
+
+private struct HoverFill: ViewModifier {
+    let isOpen: Bool
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(.primary.opacity(isHovered || isOpen ? 0.1 : 0), in: .rect(cornerRadius: 6))
+            .onHover { isHovered = $0 }
     }
 }

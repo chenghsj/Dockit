@@ -4,18 +4,26 @@ import SwiftUI
 /// Sorts apps into the categories their user made, at one click.
 struct SortingButton: View {
     let model: DockModel
+    @State private var hurdle: DockModel.SortingHurdle?
 
     var body: some View {
-        Button("分到自建類別", systemImage: "wand.and.stars") { model.sort() }
-            .help(help)
-            .disabled(!model.canSort)
+        Button("分到自建類別", systemImage: "wand.and.stars") {
+            hurdle = model.sortingHurdle
+            if hurdle == nil { model.sort() }
+        }
+        .help(help)
+        .disabled(!model.canSort)
+        .popover(item: $hurdle, arrowEdge: .bottom) { hurdle in
+            Text(hurdle.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(16)
+                .frame(width: 280, alignment: .leading)
+        }
     }
 
     private var help: String {
         guard model.sortingModel.availability() == .ready else { return localized("分到自建類別需要 Apple Intelligence") }
-        return model.hasOwnCategories
-            ? localized("用 Apple Intelligence 把 app 分到自建類別。你換過類別的和子群組不會動")
-            : localized("先新增自己的類別，才能分類")
+        return localized("用 Apple Intelligence 把 app 分到自建類別。你換過類別的和子群組不會動")
     }
 }
 

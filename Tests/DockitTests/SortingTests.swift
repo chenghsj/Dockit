@@ -32,6 +32,15 @@ private final class Asked: @unchecked Sendable {
         return asked
     }
 
+    /// Nothing is moved, and why is said beside the button, not at the bottom of the window.
+    private func expectHurdle(_ model: DockModel, _ hurdle: DockModel.SortingHurdle, _ act: () async -> Void) async {
+        let before = model.settings, places = model.placement
+        model.status = nil
+        #expect(model.sortingHurdle == hurdle)
+        await act()
+        #expect(model.settings == before && model.placement == places && model.message == nil)
+    }
+
     /// Nothing is moved, and why is said.
     private func expectNothingMoved(_ model: DockModel, _ why: String, _ act: () async -> Void) async {
         let before = model.settings, places = model.placement
@@ -45,10 +54,13 @@ private final class Asked: @unchecked Sendable {
         defer { fixture.tearDown() }
         let model = fixture.model
         model.move(tileID: "com.apple.mail", to: "finance")
-        await expectNothingMoved(model, "先新增自己的類別，才能分類") {
-            let asked = await sort(model, answer: ["com.apple.Safari": "finance"])
-            #expect(asked.questions.isEmpty)
-        }
+        let places = model.placement
+        let asked = await sort(model, answer: ["com.apple.Safari": "finance"])
+        #expect(!model.offersSorting && asked.questions.isEmpty && model.placement == places)
+        model.saveCategory(music)
+        #expect(model.offersSorting, "The button comes with the first one")
+        model.deleteCategory(music.id)
+        #expect(!model.offersSorting)
     }
 
     @Test func sortsIntoCategoriesOfOnesOwnAndLeavesWhatWasPlacedByHand() async throws {
@@ -83,7 +95,7 @@ private final class Asked: @unchecked Sendable {
         model.saveCategory(music)
         model.move(tileID: "com.apple.mail", to: "music")
         model.sortingModel = SortingModel(availability: { .notNow }) { _, _ in SortingModel.Answer(places: ["com.apple.Safari": "music"]) }
-        await expectNothingMoved(model, "現在不能用 Apple Intelligence，可能還沒開啟或還在下載。") {
+        await expectHurdle(model, .noModel) {
             model.sort()
             #expect(model.sortingTask == nil && !model.isSorting)
         }
@@ -95,11 +107,12 @@ private final class Asked: @unchecked Sendable {
         let model = fixture.model
         model.saveCategory(music)
         for (id, _) in apps { model.move(tileID: id, to: "finance") }
-        await expectNothingMoved(model, "所有 app 都照你的安排，沒有移動。") {
+        await expectHurdle(model, .allPlacedByHand) {
             let asked = await sort(model, answer: ["com.apple.Safari": "music"])
             #expect(asked.questions.isEmpty)
         }
         model.resetAssignments()
+        #expect(model.sortingHurdle == nil)
         await sort(model, answer: ["com.apple.Safari": "music"])
         #expect(model.placement["com.apple.Safari"] == "music", "Started over, they are asked about again")
     }
