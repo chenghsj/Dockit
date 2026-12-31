@@ -7,7 +7,7 @@ struct CategoryInfo: View {
     let model: DockModel
     let id: String
     /// Opens the sheet with all symbols.
-    let chooseSymbol: (DockCategory) -> Void
+    let chooseSymbol: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
 
@@ -22,7 +22,7 @@ struct CategoryInfo: View {
                     Button {
                         commitName()
                         dismiss()
-                        chooseSymbol(category)
+                        chooseSymbol()
                     } label: {
                         Image(systemName: category.symbol).foregroundStyle(category.color.color).frame(width: 22, height: 18)
                     }
@@ -32,6 +32,7 @@ struct CategoryInfo: View {
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(commitName)
                 }
+                SameNameNote(model: model, name: name, id: id)
                 HStack(spacing: 0) {
                     ForEach(CategoryColor.allCases, id: \.self) { option in
                         if option != CategoryColor.allCases.first { Spacer(minLength: 0) }
@@ -66,16 +67,38 @@ struct CategoryInfo: View {
                     }
                 }
                 Divider()
-                Button("刪除類別", role: .destructive) {
-                    dismiss()
-                    model.deleteCategory(id)
+                if id == DockCategory.other.id {
+                    fallbackNote(category)
+                } else {
+                    Button("刪除類別", role: .destructive) {
+                        dismiss()
+                        model.deleteCategory(id)
+                    }
                 }
-                .disabled(id == DockCategory.other.id)
             }
             .padding(14)
             .frame(width: 300)
             .onAppear { name = category.name }
+            // Also when it was undone, or closing the panel would bring the undone name back.
+            .onChange(of: category.name) { name = category.name }
             .onDisappear(perform: commitName)
+        }
+    }
+
+    /// Why this one cannot be deleted. Under another name nothing else would tell which one it is.
+    @ViewBuilder
+    private func fallbackNote(_ category: DockCategory) -> some View {
+        let original = localized("其他")
+        let isRenamed = category.name != original
+        Text(isRenamed ? localized("這是內建的「其他」。找不到合適類別的 app 會放在這裡，所以不能刪除。")
+            : localized("找不到合適類別的 app 會放在這裡，所以不能刪除。"))
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        if isRenamed {
+            Button("改名為「其他」") {
+                name = original
+                commitName()
+            }
+            .controlSize(.small)
         }
     }
 
@@ -89,5 +112,21 @@ struct CategoryInfo: View {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name != category?.name else { return }
         set(\.name, name)
+    }
+}
+
+/// Says under a category's name that another one has it too. That is allowed, but menus and messages only have the
+/// name to tell the two apart by.
+struct SameNameNote: View {
+    let model: DockModel
+    let name: String
+    /// The category that is being named.
+    let id: String
+
+    var body: some View {
+        if let other = model.category(named: name, besides: id) {
+            Text("另一個類別也叫「\(other.name)」。")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

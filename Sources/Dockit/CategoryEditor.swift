@@ -2,6 +2,7 @@ import DockitCore
 import SwiftUI
 
 struct CategoryEditor: View {
+    let model: DockModel
     @State var category: DockCategory
     let isNew: Bool
     let save: (DockCategory) -> Void
@@ -23,6 +24,7 @@ struct CategoryEditor: View {
             TextField("名稱", text: $category.name, prompt: Text("例如：學習"))
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(commit)
+            SameNameNote(model: model, name: category.name, id: category.id)
             HStack(spacing: 10) {
                 ForEach(CategoryColor.allCases, id: \.self) { option in
                     Button { category.color = option } label: {

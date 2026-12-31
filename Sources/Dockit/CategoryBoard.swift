@@ -352,12 +352,13 @@ extension View {
         popover(isPresented: Binding { state?.showsInfo(of: category.id, place) ?? false } set: { isShown in
             if !isShown, state?.showsInfo(of: category.id, place) == true { state?.info = nil }
         }, arrowEdge: arrowEdge) {
-            CategoryInfo(model: model, id: category.id) { category in
+            CategoryInfo(model: model, id: category.id) {
                 // Once the panel has closed: a sheet cannot open while it is still on its way out.
                 Task {
                     try? await Task.sleep(for: .milliseconds(300))
                     state?.members = []
-                    state?.editing = category
+                    // As it is by then: the panel may have given it another name.
+                    state?.editing = model.categories.first { $0.id == category.id }
                 }
             }
         }

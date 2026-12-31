@@ -34,6 +34,15 @@ extension DockModel {
         stopSorting()
     }
 
+    /// Whether sorting everything anew takes apps out of their groups, as it does where the rules have an app in another
+    /// category than its group.
+    var resettingSplitsGroups: Bool {
+        var sorted = arrangement
+        sorted.forgetAssignments()
+        sorted.settle()
+        return sorted.settings.grouped != settings.grouped
+    }
+
     func toggleCollapsed(_ id: String) {
         change(settings.collapsed.contains(id) ? localized("展開類別") : localized("收合類別")) {
             $0.settings.collapsed.formSymmetricDifference([id])
@@ -201,6 +210,10 @@ extension DockModel {
             guard keepsName, !name.isEmpty, var category = categories.first(where: { $0.id == id }) else { return }
             category.name = name
             saveCategory(category, as: localized("重新命名類別"))
+            // The title on the card has no room for it.
+            if let other = self.category(named: name, besides: id) {
+                status = .notice(String(localized: "另一個類別也叫「\(other.name)」。", bundle: .shown))
+            }
             return
         }
         guard let id = renaming else { return }
@@ -225,6 +238,13 @@ extension DockModel {
     }
 
     // MARK: Categories
+
+    /// Another category with this name, whatever the case of its letters and the space around it.
+    func category(named name: String, besides id: String) -> DockCategory? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        return categories.first { $0.id != id && $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
 
     func saveCategory(_ category: DockCategory, as name: String? = nil) {
         let isKnown = categories.contains { $0.id == category.id }
