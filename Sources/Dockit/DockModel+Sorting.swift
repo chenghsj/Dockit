@@ -28,6 +28,21 @@ extension DockModel {
         let unanswered: Int
     }
 
+    /// Why nothing can be sorted. It is said beside the button, as that is where one looks after a click that does
+    /// nothing: in the line at the bottom of the window it went unseen.
+    enum SortingHurdle: Identifiable {
+        case noModel, allPlacedByHand
+
+        var id: Self { self }
+
+        var text: String {
+            switch self {
+            case .noModel: localized("現在不能用 Apple Intelligence，可能還沒開啟或還在下載。")
+            case .allPlacedByHand: localized("所有 app 都照你的安排，沒有移動。")
+            }
+        }
+    }
+
     var isSorting: Bool { sorting != nil }
     var canSort: Bool { !isSorting && !isApplying && !tiles.isEmpty && dragOrigin == nil }
 
@@ -35,23 +50,22 @@ extension DockModel {
     /// for the Mac's model.
     var hasOwnCategories: Bool { categories.contains(where: \.isOwn) }
 
+    /// Without categories of one's own there is nothing to do, as all that was not placed by hand is already where
+    /// the rules have it. The button is not there then, nor on a Mac that can never have the model.
+    var offersSorting: Bool { hasOwnCategories && sortingModel.availability() != .never }
+
+    var sortingHurdle: SortingHurdle? {
+        if sortingModel.availability() != .ready { return .noModel }
+        return sortingQuestion == nil ? .allPlacedByHand : nil
+    }
+
+    private var sortingQuestion: SortingQuestion? { SortingQuestion(items: sortingItems, categories: categories) }
+
     /// Puts apps in the categories their user made, where the Mac's model finds that they fit one. What was placed
-    /// by hand, and what is in a group, is not even asked about. All else is already where the rules have it, so
-    /// without such categories or without a model there is nothing to do, which is said.
+    /// by hand, and what is in a group, is not even asked about. Does nothing while it
+    /// is not offered or there is a `sortingHurdle`.
     func sort() {
-        guard canSort else { return }
-        guard sortingModel.availability() == .ready else {
-            status = .notice(localized("現在不能用 Apple Intelligence，可能還沒開啟或還在下載。"))
-            return
-        }
-        guard hasOwnCategories else {
-            status = .notice(localized("先新增自己的類別，才能分類"))
-            return
-        }
-        guard let question = SortingQuestion(items: sortingItems, categories: categories) else {
-            status = .notice(localized("所有 app 都照你的安排，沒有移動。"))
-            return
-        }
+        guard canSort, offersSorting, sortingHurdle == nil, let question = sortingQuestion else { return }
         let model = sortingModel
         let skipped = tiles.count - question.items.count
         sorting = Sorting(count: question.items.count)

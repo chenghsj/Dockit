@@ -13,6 +13,7 @@ struct CategoryEditor: View {
     private let catalog = SymbolCatalog.shared
 
     private var name: String { category.name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var canSave: Bool { !name.isEmpty && model.nameClash(name, for: category.id) == nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -38,10 +39,15 @@ struct CategoryEditor: View {
                 }
             }
             symbolPicker
+            // The button comes with the first category of one's own, so until then nothing else tells of it.
+            if isNew, !model.hasOwnCategories, model.sortingModel.availability() != .never {
+                Label("建好後，可以用工具列的魔術棒把 app 分進來。", systemImage: "wand.and.stars")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Spacer()
                 Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("儲存", action: commit).keyboardShortcut(.defaultAction).disabled(name.isEmpty)
+                Button("儲存", action: commit).keyboardShortcut(.defaultAction).disabled(!canSave)
             }
         }
         .padding(20)
@@ -93,7 +99,7 @@ struct CategoryEditor: View {
     }
 
     private func commit() {
-        guard !name.isEmpty else { return }
+        guard canSave else { return }
         category.name = name
         save(category)
         dismiss()

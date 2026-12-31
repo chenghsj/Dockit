@@ -17,9 +17,8 @@ struct AppGroupBox<Apps: View>: View {
     /// Around the title row and the apps, and once more at the ends of the title row.
     private static var padding: CGFloat { 6 }
     /// Between the title and the button with the group's options.
-    private static var titleGap: CGFloat { 6 }
-    /// The button sizes itself. This is about how wide it is.
-    private static var menuWidth: CGFloat { 20 }
+    private static var titleGap: CGFloat { 4 }
+    private static var menuWidth: CGFloat { 24 }
 
     /// The part that drags the whole group: the title row without its button, down to the icons of the apps.
     static func isHeader(_ point: CGPoint, of box: CGRect?) -> Bool {
@@ -46,11 +45,14 @@ struct AppGroupBox<Apps: View>: View {
                     .onTapGesture(count: 2) { model.startRenaming(group) }
                     .help("拖曳以移動整個子群組，按兩下重新命名")
                 }
-                Menu("「\(group.name)」的選項", systemImage: "ellipsis") { actions }
-                    .labelStyle(.iconOnly)
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
+                Menu { actions } label: {
+                    MoreLabel(name: "「\(group.name)」的選項", width: Self.menuWidth, height: 20)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .hoverFill()
             }
             .padding(.horizontal, Self.padding)
             apps
@@ -153,7 +155,8 @@ struct NameField: View {
             .textFieldStyle(.roundedBorder)
             .controlSize(.small)
             .focused($isFocused)
-            .onSubmit { model.endRenaming() }
+            // With a name that is taken there is still something to type.
+            .onSubmit { if model.newNameClash == nil { model.endRenaming() } else { isFocused = true } }
             .onExitCommand { model.endRenaming(keepsName: false) }
             .onChange(of: isFocused) { if !isFocused { model.endRenaming() } }
             .task { isFocused = true }

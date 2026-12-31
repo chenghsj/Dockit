@@ -332,7 +332,7 @@
 "分到自建類別" = "Sort into Your Categories";
 "用 Apple Intelligence 把 app 分到自建類別。你換過類別的和子群組不會動" = "Sort apps into your own categories with Apple Intelligence. Groups and apps you moved to another category stay put";
 "分到自建類別需要 Apple Intelligence" = "Sorting into your own categories needs Apple Intelligence";
-"先新增自己的類別，才能分類" = "Add a category of your own first";
+"建好後，可以用工具列的魔術棒把 app 分進來。" = "Once it’s there, the wand in the toolbar can sort apps into it.";
 "現在不能用 Apple Intelligence，可能還沒開啟或還在下載。" = "Apple Intelligence is not available right now. It may be off or still downloading.";
 "所有 app 都照你的安排，沒有移動。" = "All apps are as you arranged them, so none moved.";
 "Apple Intelligence 沒有回答，沒有移動 app。" = "Apple Intelligence did not answer. No app moved.";
@@ -346,7 +346,9 @@
 "%@，從「%@」移來" = "%@, moved from “%@”";
 "移回「%@」" = "Move Back to “%@”";
 "找不到合適類別的 app 會放在這裡，所以不能刪除。" = "Apps that fit no other category go here, so it cannot be deleted.";
-"另一個類別也叫「%@」。" = "Another category is also called “%@”.";
+"另一個類別也叫「%@」，改個名稱比較好分辨。" = "Another category is also called “%@”. Rename one to tell them apart.";
+"已經有「%@」了。" = "“%@” already exists.";
+"已經有「%@」了，名稱沒有改。" = "“%@” already exists, so the name was not changed.";
 "有些子群組會散開。" = "Some groups will be split up.";
 "這是內建的「其他」。找不到合適類別的 app 會放在這裡，所以不能刪除。" = "This is the built-in “Other”. Apps that fit no other category go here, so it cannot be deleted.";
 "改名為「其他」" = "Rename to “Other”";

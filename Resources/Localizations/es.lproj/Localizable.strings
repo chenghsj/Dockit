@@ -332,7 +332,7 @@
 "分到自建類別" = "Clasificar en tus categorías";
 "用 Apple Intelligence 把 app 分到自建類別。你換過類別的和子群組不會動" = "Clasificar apps en tus categorías con Apple Intelligence. Los grupos y las apps que cambiaste de categoría no se mueven";
 "分到自建類別需要 Apple Intelligence" = "Para clasificar en tus categorías hace falta Apple Intelligence";
-"先新增自己的類別，才能分類" = "Añade primero una categoría propia";
+"建好後，可以用工具列的魔術棒把 app 分進來。" = "Después, la varita de la barra de herramientas puede clasificar apps en ella.";
 "現在不能用 Apple Intelligence，可能還沒開啟或還在下載。" = "Apple Intelligence no está disponible ahora. Puede que esté desactivado o descargándose.";
 "所有 app 都照你的安排，沒有移動。" = "Todas las apps están como las organizaste; no se movió ninguna.";
 "Apple Intelligence 沒有回答，沒有移動 app。" = "Apple Intelligence no respondió. No se movió ninguna app.";
@@ -346,7 +346,9 @@
 "%@，從「%@」移來" = "%@, movida desde “%@”";
 "移回「%@」" = "Devolver a “%@”";
 "找不到合適類別的 app 會放在這裡，所以不能刪除。" = "Aquí van las apps que no encajan en otra categoría, por eso no se puede eliminar.";
-"另一個類別也叫「%@」。" = "Otra categoría también se llama “%@”.";
+"另一個類別也叫「%@」，改個名稱比較好分辨。" = "Otra categoría también se llama “%@”. Cambia un nombre para distinguirlas.";
+"已經有「%@」了。" = "“%@” ya existe.";
+"已經有「%@」了，名稱沒有改。" = "“%@” ya existe; el nombre no ha cambiado.";
 "有些子群組會散開。" = "Algunos grupos se separarán.";
 "這是內建的「其他」。找不到合適類別的 app 會放在這裡，所以不能刪除。" = "Esta es la categoría integrada “Otros”. Aquí van las apps que no encajan en otra, por eso no se puede eliminar.";
 "改名為「其他」" = "Cambiar el nombre a “Otros”";

@@ -141,8 +141,8 @@ struct ContentView: View {
         ToolbarItemGroup {
             // The settings have no categories to sort into or to add one to. Both stay in their places, though:
             // a toolbar that gains or loses a button is laid out again, in the middle of the switch's slide.
-            // It is not there at all where it could never do anything, which does not change while the app runs.
-            if model.sortingModel.availability() != .never {
+            // The first is only there while there are categories of one's own, which do not change in the settings.
+            if model.offersSorting {
                 SortingButton(model: model)
                     .disabled(state.showsSettings)
             }

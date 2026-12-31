@@ -55,7 +55,7 @@ struct CategoryInfo: View {
                     .pickerStyle(.segmented)
                     if isCollapsed {
                         Text("資料夾在 Dock 右側，macOS 只允許放在那裡。")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     } else {
                         SeparatorPicker(model: model, category: category, title: localized("前面的分隔"))
                     }
@@ -92,13 +92,15 @@ struct CategoryInfo: View {
         let isRenamed = category.name != original
         Text(isRenamed ? localized("這是內建的「其他」。找不到合適類別的 app 會放在這裡，所以不能刪除。")
             : localized("找不到合適類別的 app 會放在這裡，所以不能刪除。"))
-            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         if isRenamed {
             Button("改名為「其他」") {
                 name = original
                 commitName()
             }
             .controlSize(.small)
+            .disabled(model.nameClash(original, for: id) != nil)
+            if name != original { SameNameNote(model: model, name: original, id: id) }
         }
     }
 
@@ -110,13 +112,12 @@ struct CategoryInfo: View {
 
     private func commitName() {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name != category?.name else { return }
+        guard !name.isEmpty, name != category?.name, model.nameClash(name, for: id) == nil else { return }
         set(\.name, name)
     }
 }
 
-/// Says under a category's name that another one has it too. That is allowed, but menus and messages only have the
-/// name to tell the two apart by.
+/// Says under a category's name that it cannot be had, or that another one shares it already.
 struct SameNameNote: View {
     let model: DockModel
     let name: String
@@ -124,9 +125,20 @@ struct SameNameNote: View {
     let id: String
 
     var body: some View {
-        if let other = model.category(named: name, besides: id) {
-            Text("另一個類別也叫「\(other.name)」。")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        if let other = model.nameClash(name, for: id) {
+            NameTaken(other: other)
+        } else if let other = model.category(named: name, besides: id) {
+            Text("另一個類別也叫「\(other.name)」，改個名稱比較好分辨。")
+                .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+struct NameTaken: View {
+    let other: DockCategory
+
+    var body: some View {
+        Text("已經有「\(other.name)」了。")
+            .font(.subheadline).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
     }
 }

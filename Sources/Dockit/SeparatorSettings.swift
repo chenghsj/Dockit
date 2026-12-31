@@ -121,7 +121,7 @@ struct SeparatorSettings: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     note(localized("重新開機或登入後，要先打開這個 app，才看得到細線和區塊。"))
-                    if let error = LoginItem.shared.error { Text(error).font(.caption).foregroundStyle(.red) }
+                    if let error = LoginItem.shared.error { Text(error).font(.subheadline).foregroundStyle(.red) }
                 }
                 Spacer()
                 Button("登入時自動開啟") { LoginItem.shared.set(true) }.controlSize(.small)
@@ -349,7 +349,7 @@ struct SeparatorFit: View {
             }
         }
         if separator.kind == .divider {
-            Text("寬線佔一個圖示，線在正中間。").font(.caption).foregroundStyle(.secondary)
+            Text("寬線佔一個圖示，線在正中間。").font(.subheadline).foregroundStyle(.secondary)
         }
     }
 

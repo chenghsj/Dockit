@@ -232,12 +232,13 @@ extension DockModel {
         if let id = renamingCategory {
             renamingCategory = nil
             guard keepsName, !name.isEmpty, var category = categories.first(where: { $0.id == id }) else { return }
+            if let other = nameClash(name, for: id) {
+                // The card said so while it was typed, but no longer does.
+                status = .notice(String(localized: "已經有「\(other.name)」了，名稱沒有改。", bundle: .shown))
+                return
+            }
             category.name = name
             saveCategory(category, as: localized("重新命名類別"))
-            // The title on the card has no room for it.
-            if let other = self.category(named: name, besides: id) {
-                status = .notice(String(localized: "另一個類別也叫「\(other.name)」。", bundle: .shown))
-            }
             return
         }
         guard let id = renaming else { return }
@@ -270,7 +271,21 @@ extension DockModel {
         return categories.first { $0.id != id && $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
+    /// The category that already has this name, which keeps the one with `id` from getting it: menus and messages
+    /// only have the name to tell two apart by. Two can still share one, from before this was so or since a built-in
+    /// one was brought back. Such a category keeps its name until it gets another.
+    func nameClash(_ name: String, for id: String) -> DockCategory? {
+        guard let other = category(named: name, besides: id) else { return nil }
+        let own = categories.first { $0.id == id }?.name
+        return own?.caseInsensitiveCompare(name.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame ? nil : other
+    }
+
+    /// What keeps the name that is being typed on a card from being taken.
+    var newNameClash: DockCategory? { renamingCategory.flatMap { nameClash(newName, for: $0) } }
+
+    /// Does nothing when the name is taken.
     func saveCategory(_ category: DockCategory, as name: String? = nil) {
+        guard nameClash(category.name, for: category.id) == nil else { return }
         let isKnown = categories.contains { $0.id == category.id }
         change(name ?? (isKnown ? localized("編輯類別") : localized("新增類別"))) { $0.save(category) }
     }
@@ -294,7 +309,7 @@ extension DockModel {
             : String(localized: "「\(category.name)」已加回。", bundle: .shown)
         // As after making one of the same name in its place.
         if let other = self.category(named: category.name, besides: category.id) {
-            status = .notice(text + " " + String(localized: "另一個類別也叫「\(other.name)」。", bundle: .shown))
+            status = .notice(text + " " + String(localized: "另一個類別也叫「\(other.name)」，改個名稱比較好分辨。", bundle: .shown))
         } else {
             status = .success(text)
         }

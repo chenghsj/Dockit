@@ -15,7 +15,7 @@ struct GeneralSettings: View {
         Form {
             Section {
                 Toggle("登入時自動開啟", isOn: Binding { LoginItem.shared.isOn } set: { LoginItem.shared.set($0) })
-                if let error = LoginItem.shared.error { Text(error).font(.caption).foregroundStyle(.red) }
+                if let error = LoginItem.shared.error { Text(error).font(.subheadline).foregroundStyle(.red) }
             } footer: {
                 note(localized("要開著，子群組和分隔細線才有效果。關掉視窗沒關係。"))
             }
@@ -164,5 +164,5 @@ private struct SettingsPage: ViewModifier {
 func percent(_ share: Double) -> String { share.formatted(.percent.precision(.fractionLength(0))) }
 
 func note(_ text: String) -> some View {
-    Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    Text(text).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 }
