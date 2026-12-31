@@ -77,12 +77,7 @@ struct ContentView: View {
                 state.members = []
             }
         }
-        .confirmationDialog("要重新自動分類嗎？", isPresented: $state.confirmsReset) {
-            Button("重新分類") { model.resetAssignments() }
-        } message: {
-            let splits = model.resettingSplitsGroups ? "\n" + localized("有些子群組會散開。") : ""
-            Text(localized("你調整過的 app 會回到自動判斷的分類，自建類別會清空。類別本身和 Dock 都不受影響。") + splits)
-        }
+        .sheet(isPresented: $state.confirmsReset) { ReturnSheet(model: model) }
         .confirmationDialog("要還原到使用這個 app 之前的 Dock 嗎？", isPresented: $confirmsOriginal) {
             Button("還原 Dock") {
                 if let original = model.originalBackup { Task { await model.restore(original) } }

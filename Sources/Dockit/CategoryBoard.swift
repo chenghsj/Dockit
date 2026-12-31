@@ -20,8 +20,13 @@ struct CategoryBoard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("把 app 拖到另一個 app 的圖示上停一下，可以合成子群組，在 Dock 上只佔一格。直接放開則是調整順序。")
-                .font(.callout).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text("把 app 拖到另一個 app 的圖示上停一下，可以合成子群組，在 Dock 上只佔一格。直接放開則是調整順序。")
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                ResetButton(model: model, state: state).buttonStyle(.link).fixedSize()
+            }
+            .font(.callout)
             // One row for each category, from top to bottom in the order of the Dock.
             // Those that are a folder come last, as they do in the Dock, where folders are on the right.
             let categories = model.boardCategories
@@ -365,8 +370,8 @@ extension View {
     }
 }
 
-/// Targets for the categories without apps. Not part of what scrolls, so that an app can be dragged
-/// to them from anywhere in a long list.
+/// Targets for the categories without apps, and the way back for deleted ones. Not part of what scrolls, so that
+/// an app can be dragged to them from anywhere in a long list.
 struct EmptyCategories: View {
     let model: DockModel
     let geometry: WorkspaceGeometry
@@ -380,7 +385,9 @@ struct EmptyCategories: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("空的類別，把 app 拖進來就會出現在 Dock。點一下可以改名稱和顏色。").font(.callout).foregroundStyle(.secondary)
+            if !model.emptyBoardCategories.isEmpty {
+                Text("空的類別，把 app 拖進來就會出現在 Dock。點一下可以改名稱和顏色。").font(.callout).foregroundStyle(.secondary)
+            }
             FlowLayout(spacing: 8, lineSpacing: 8) {
                 ForEach(model.emptyBoardCategories) { category in
                     Button { state.info = (category.id, .board) } label: { chip(category) }
@@ -390,6 +397,10 @@ struct EmptyCategories: View {
                             geometry.chips[category.id] = $0
                         }
                 }
+                RestoreDefaultMenu(model: model)
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .padding(.vertical, 7)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -281,6 +281,24 @@ public struct Arrangement: Equatable {
         gatherGroups()
     }
 
+    /// Those this app comes with that were deleted.
+    public var deletedDefaults: [DockCategory] {
+        DockCategory.defaults.filter { category in !categories.contains { $0.id == category.id } }
+    }
+
+    /// Brings back a category this app comes with, as it was at first, and with it the apps the rules have there.
+    /// Those that were placed by hand stay, and so does every group. The rules would take an app out of its group
+    /// the next time they are asked, so it is kept there from now on.
+    public mutating func restoreDefault(_ id: String) {
+        guard let category = deletedDefaults.first(where: { $0.id == id }) else { return }
+        let free = Set(tiles.filter { group(of: $0) == nil && !isPlacedByHand($0) }.map(\.id))
+        save(category)
+        for tile in tiles where settings.categoryID(for: tile) == id && placement[tile.id] != id {
+            if free.contains(tile.id) { placement[tile.id] = id } else { pin(tile) }
+        }
+        gatherGroups()
+    }
+
     /// Puts the categories `ids` in this order. Others keep their places.
     public mutating func setCategoryOrder(_ ids: [String]) {
         let byID = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) })

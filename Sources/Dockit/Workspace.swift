@@ -36,7 +36,7 @@ struct Workspace: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                if !model.emptyBoardCategories.isEmpty {
+                if !model.emptyBoardCategories.isEmpty || !model.deletedDefaults.isEmpty {
                     EmptyCategories(model: model, geometry: geometry, drag: drag, state: state)
                     Divider()
                 }

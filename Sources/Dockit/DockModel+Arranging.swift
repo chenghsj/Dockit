@@ -29,12 +29,36 @@ extension DockModel {
     }
 
     func resetAssignments() {
-        change(localized("重新自動分類")) { $0.forgetAssignments() }
+        change(localized("全部移回內建類別")) { $0.forgetAssignments() }
         // Its answers would put apps right back.
         stopSorting()
     }
 
-    /// Whether sorting everything anew takes apps out of their groups, as it does where the rules have an app in another
+    /// An app that `resetAssignments` moves.
+    struct Return: Identifiable, Equatable {
+        let tile: DockTile
+        let from: DockCategory
+        let to: DockCategory
+
+        var id: String { tile.id }
+        static func == (one: Return, other: Return) -> Bool {
+            one.id == other.id && one.from == other.from && one.to == other.to
+        }
+    }
+
+    /// What `resetAssignments` moves, in the order of the Dock.
+    var returns: [Return] {
+        var sorted = arrangement
+        sorted.forgetAssignments()
+        let byID = Dictionary(categories.map { ($0.id, $0) }) { first, _ in first }
+        return categories.flatMap { tiles(in: $0.id) }.compactMap { tile in
+            guard let from = placement[tile.id], let to = sorted.placement[tile.id], from != to,
+                  let from = byID[from], let to = byID[to] else { return nil }
+            return Return(tile: tile, from: from, to: to)
+        }
+    }
+
+    /// Whether `resetAssignments` takes apps out of their groups, as it does where the rules have an app in another
     /// category than its group.
     var resettingSplitsGroups: Bool {
         var sorted = arrangement
@@ -253,6 +277,27 @@ extension DockModel {
 
     func deleteCategory(_ id: String) {
         change(localized("刪除類別")) { $0.deleteCategory(id) }
+    }
+
+    /// Those this app comes with that were deleted.
+    var deletedDefaults: [DockCategory] { arrangement.deletedDefaults }
+
+    /// Brings one of them back, with the apps that belong there by the rules, and says how many came. One without
+    /// apps shows only among the empty ones.
+    func restoreDefault(_ category: DockCategory) {
+        guard deletedDefaults.contains(category) else { return }
+        change(localized("加回內建類別")) { $0.restoreDefault(category.id) }
+        // Saving failed, which matters more.
+        if case .failure = status { return }
+        let count = tiles(in: category.id).count
+        let text = count > 0 ? String(localized: "「\(category.name)」已加回，移入 \(count) 個 app。", bundle: .shown)
+            : String(localized: "「\(category.name)」已加回。", bundle: .shown)
+        // As after making one of the same name in its place.
+        if let other = self.category(named: category.name, besides: category.id) {
+            status = .notice(text + " " + String(localized: "另一個類別也叫「\(other.name)」。", bundle: .shown))
+        } else {
+            status = .success(text)
+        }
     }
 
     /// Puts the categories that have apps in this order. Empty ones keep their places.

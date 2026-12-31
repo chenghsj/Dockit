@@ -105,16 +105,12 @@
 "紫色" = "Purple";
 "靛色" = "Indigo";
 "棕色" = "Brown";
-"要重新自動分類嗎？" = "Sort automatically again?";
-"重新分類" = "Sort Again";
-"你調整過的 app 會回到自動判斷的分類，自建類別會清空。類別本身和 Dock 都不受影響。" = "Apps you moved go back to the categories chosen automatically, and your own categories are emptied. The categories themselves and the Dock are not affected.";
 "要還原到使用這個 app 之前的 Dock 嗎？" = "Restore the Dock from before you used this app?";
 "還原 Dock" = "Restore Dock";
 "Dock 會恢復成第一次套用前的 app、順序和間隔，並重新啟動一下。目前的 Dock 會先備份。" = "The Dock goes back to the apps, order and spacing it had before the first change, and restarts briefly. The current Dock is backed up first.";
 "要清除沒用到的舊檔嗎？" = "Remove unused old files?";
 "清除" = "Remove";
 "有 %lld 個先前排列留下的分隔線、子群組或資料夾，共 %@。目前的 Dock 和所有備份都沒用到它們，清除後無法復原。" = "Earlier arrangements left %lld dividers, groups or folders, %@ in total. Neither the current Dock nor any backup uses them. This cannot be undone.";
-"重新自動分類" = "Sort Automatically";
 "備份" = "Backups";
 "還原到使用這個 app 之前…" = "Restore to Before Using This App…";
 "還原到某次套用前" = "Restore to Before a Change";
@@ -281,7 +277,6 @@
 "退回這次套用" = "Undo This Apply";
 "逐一顯示" = "One by One";
 "重新命名類別" = "Rename Category";
-"重新自動分類…" = "Sort Automatically…";
 "預覽：有 %lld 處尚未套用" = "Preview. Changes not applied yet: %lld";
 "類別名稱" = "Category name";
 "顯示「%@」在哪個類別" = "Show which category “%@” is in";
@@ -355,3 +350,12 @@
 "有些子群組會散開。" = "Some groups will be split up.";
 "這是內建的「其他」。找不到合適類別的 app 會放在這裡，所以不能刪除。" = "This is the built-in “Other”. Apps that fit no other category go here, so it cannot be deleted.";
 "改名為「其他」" = "Rename to “Other”";
+"加回內建類別" = "Restore Built-in Category";
+"「%@」已加回。" = "“%@” is back.";
+"「%@」已加回，移入 %lld 個 app。" = "“%@” is back. Apps moved there: %lld.";
+"全部移回內建類別" = "Move All to Built-in Categories";
+"全部移回內建類別…" = "Move All to Built-in Categories…";
+"要把這些 app 移回內建類別嗎？" = "Move these apps back to built-in categories?";
+"你自己移的也會移回。按「套用」後 Dock 才會改變。" = "Apps you moved yourself go back too. The Dock changes only when you click “Apply”.";
+"移回" = "Move Back";
+"app 都已經在原本的內建類別。" = "All apps are already in their built-in categories.";
