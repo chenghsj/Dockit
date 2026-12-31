@@ -21,7 +21,8 @@ final class DockFollower: @unchecked Sendable {
         var isMagnified: Bool
 
         /// From its place to where none of it is on the screen. The row is this far from the screen's edge.
-        var length: CGFloat { thickness + 10 }
+        var length: CGFloat { Self.length(thickness: thickness) }
+        static func length(thickness: CGFloat) -> CGFloat { thickness + 10 }
 
         /// Where the row is across the Dock once it has arrived, as the Dock counts: from the top left of the screen.
         var rest: CGFloat {

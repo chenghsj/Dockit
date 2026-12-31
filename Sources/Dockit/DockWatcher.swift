@@ -23,6 +23,10 @@ final class DockWatcher {
     private var calledAt = -Double.infinity
     /// Whether the Dock is kept on the screen with the pointer elsewhere, for an open group. Asked of whoever keeps it.
     var isHeld: () -> Bool = { false }
+    /// Whether the Dock is out with nobody keeping it, as while all windows are shown side by side.
+    private var alone = DockAlone()
+    /// When something last happened that may be followed by the Dock coming out by itself.
+    private var stirredAt = -Double.infinity
     /// Whether items grow under the pointer, so that their places change as it moves.
     private(set) var isMagnified = false
     /// Whether a gap sets running apps apart at the end of the Dock, as last read.
@@ -47,14 +51,18 @@ final class DockWatcher {
     private var reach: CGFloat?
     /// Tells where the Dock is while it slides, by the Dock's own word.
     let follower = DockFollower()
+    /// How far the Dock is from its place by its own word, for what is seen so much later. Nil while it is not followed.
+    private let away: (_ ahead: TimeInterval) -> CGFloat?
     /// Whether items were growing under the pointer at the last look, and when that was: see `hasNews`.
     private var growth: (isOn: Bool, lookedAt: TimeInterval) = (false, -Double.infinity)
     /// How often the items were found moved since `since`, for the log.
     private var moves: (since: TimeInterval, count: Int) = (0, 0)
     private static let log = Logger(subsystem: "local.docksorter.app", category: "lines")
 
-    init(system: any DockSystem) {
+    /// `away` stands in for the follower in tests.
+    init(system: any DockSystem, away: ((_ ahead: TimeInterval) -> CGFloat?)? = nil) {
         self.system = system
+        self.away = away ?? { [follower] in follower.away(ahead: $0) }
         edge = system.edge
     }
 
@@ -140,9 +148,19 @@ final class DockWatcher {
     /// or the pointer has called it at the screen's edge and it has not had the time to come yet.
     private var isAbout: Bool { !hides || presence.isThere || isCalled }
 
-    /// Whether an open group keeps the Dock on the screen, or the pointer has called it at the screen's edge
-    /// and it has not had the time to come yet.
-    private var isCalled: Bool { isHeld() || now - calledAt < callTime + 1 }
+    /// Whether an open group keeps the Dock on the screen, it came by itself, or the pointer has called it at
+    /// the screen's edge and it has not had the time to come yet.
+    private var isCalled: Bool { isHeld() || alone.isOut || now - calledAt < callTime + 1 }
+
+    /// Whether the Dock may be about to come out by itself or to leave again, or is on the screen and it has
+    /// yet to be seen why.
+    private var isStirred: Bool { hides && (now - stirredAt < 0.3 || alone.isUnexplained) }
+
+    /// Another app has come to the front, or what shows all windows side by side, which brings the Dock.
+    func frontChanged() { stirredAt = now }
+
+    /// Whether anything keeps the Dock on the screen: the pointer, an open group or the system itself.
+    private var isKept: Bool { isPointerAtDock || isHeld() || alone.isOut }
 
     private var now: TimeInterval { system.now }
 
@@ -184,7 +202,8 @@ final class DockWatcher {
     /// Has the Dock followed for the next moments, if it may be about to slide or is sliding in this scene.
     /// Only a Dock that has said how large it is can be followed, which takes the permission under Accessibility.
     func follow(_ scene: DockScene) {
-        guard scene.slide.isToFollow, hides, let reach, let dock = Self.dockPID, let screen = system.screen else { return }
+        guard scene.slide.isToFollow || alone.isOut || isStirred, hides, let reach, let dock = Self.dockPID,
+              let screen = system.screen else { return }
         follower.attend(DockFollower.Way(
             dock: dock, side: edge.side, thickness: reach - DockGeometry.barMargin, screen: screen.size, isMagnified: isMagnified
         ))
@@ -193,7 +212,14 @@ final class DockWatcher {
     /// How far the Dock is from its place, in points, by its own word: 0 once it has arrived. `ahead` is for
     /// what is seen that much later than the Dock. Nil while it is not followed, when only the time tells.
     private func followedAway(ahead: TimeInterval = 0) -> CGFloat? {
-        hides ? follower.away(ahead: ahead) : nil
+        hides ? away(ahead) : nil
+    }
+
+    /// Takes note of whether the Dock is out by itself, which only a Dock that has said how large it is can tell.
+    private func noteAlone() {
+        guard hides, let reach else { return alone = DockAlone() }
+        let length = DockFollower.Way.length(thickness: reach - DockGeometry.barMargin)
+        alone.note(away: followedAway(), length: length, isKept: isPointerAtDock || isHeld(), at: now)
     }
 
     /// Whether items are growing under the pointer now, and the places of all of them change as it moves.
@@ -242,7 +268,7 @@ final class DockWatcher {
     func refresh(maxAge: TimeInterval = 1) {
         // Places that were left out are read as soon as the pointer comes to the Dock. Its settings are not
         // read for that any more often: while this app is in front, this is asked many times a second.
-        guard readAt < 0 || now - readAt > maxAge || lacksPlaces && (isPointerAtDock || isHeld()) else { return }
+        guard readAt < 0 || now - readAt > maxAge || lacksPlaces && needsPlaces else { return }
         readAt = now
         lacksPlaces = false
         edge = system.edge
@@ -255,7 +281,7 @@ final class DockWatcher {
         callTime = contents.timing?.delay ?? DockTiming.systemDelay
         isMagnified = system.isMagnified
         // A Dock that is away needs no places.
-        guard !hides || isPointerAtDock || isHeld() else {
+        guard !hides || needsPlaces else {
             lacksPlaces = true
             return
         }
@@ -280,6 +306,10 @@ final class DockWatcher {
         guard Self.isWorkedOut(side: edge.side, isMagnified: isMagnified, showsRecents: showsRecents) else { return }
         geometry = DockGeometry(contents: contents, extras: extras(contents), tileSize: system.tileSize, screen: screen)
     }
+
+    /// Whether the places of a Dock that hides are wanted now. Also before it first comes by itself: it can only
+    /// be followed once it has said how large it is.
+    private var needsPlaces: Bool { isKept || reach == nil && isStirred }
 
     private func folderShare(_ url: URL) -> CGFloat? { folderShares[url.standardizedFileURL.path] }
 
@@ -310,7 +340,6 @@ final class DockWatcher {
     /// has been called is part of it.
     private func sight() -> DockPresence.Sight {
         notePointer()
-        let isKept = isPointerAtDock || isHeld()
         return DockPresence.Sight(
             time: now, hides: hides, isKept: isKept, isCalled: isCalled, geometry: geometry, slideTime: slideTime
         ) { [self] in
@@ -327,10 +356,14 @@ final class DockWatcher {
         var isGrowing = false
         if needs.any {
             notePointer()
+            noteAlone()
             isGrowing = self.isGrowing
+            let wasStirred = isStirred
             // Closely while a button is down at the Dock: its size may be changing under the pointer.
             let isDragging = system.pressedButtons != 0 && isPointerAtDock
             refresh(maxAge: isDragging || needs.followsItems ? 0.05 : 1)
+            // The first time, reading it can take longer than the Dock takes to come. It is looked for from here on then.
+            if wasStirred, now - start > 0.05 { stirredAt = now }
             // Items that grow under the pointer are somewhere else with every move of it.
             if isGrowing { remeasure() }
         }
@@ -343,7 +376,8 @@ final class DockWatcher {
         )
         return DockScene(
             time: start, edge: edge, slide: slide, hides: hides, isMagnified: isMagnified, isGrowing: isGrowing,
-            showsRecents: showsRecents, arrangement: arrangement, isAbout: isAbout
+            showsRecents: showsRecents, arrangement: arrangement, isAbout: isAbout,
+            isStirred: isStirred, isAlone: alone.isOut
         )
     }
 

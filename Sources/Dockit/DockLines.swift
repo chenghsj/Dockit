@@ -48,7 +48,10 @@ final class DockLines {
             // Running apps make the Dock wider.
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(appsChanged), name: name, object: nil)
         }
-        DockWatcher.afterLaunch { [weak self] in self?.watchPointer() }
+        DockWatcher.afterLaunch { [weak self] in
+            self?.watchPointer()
+            FrontChanges.listen { self?.frontChanged() }
+        }
         schedule(DockPace(wait: 0, isFast: false))
     }
 
@@ -70,6 +73,12 @@ final class DockLines {
                 self.schedule(DockPace(wait: max(wait, 0), isFast: true))
             }
         }
+    }
+
+    /// All windows may be about to be shown side by side, and the Dock with them.
+    private func frontChanged() {
+        watcher.frontChanged()
+        if !isFast { schedule(DockPace(wait: 0, isFast: true)) }
     }
 
     private static func makeWindow(aboveDockBy steps: Int) -> NSWindow {

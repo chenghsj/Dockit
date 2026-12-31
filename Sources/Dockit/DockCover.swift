@@ -171,6 +171,8 @@ final class DockCover: NSObject {
     /// in it would show the cover in the cover.
     private let recording: StripRecording
     private var hasPicture = false
+    /// When the last picture came.
+    private var picturedAt = -Double.infinity
     private var looks = WindowLooks()
     /// Glances at the windows on the screen for a Dock that is always there: see `WindowLooks.glancesByItself`.
     private var glancing: Timer?
@@ -204,8 +206,8 @@ final class DockCover: NSObject {
         guard cut.covers, let screen = NSScreen.screens.first else { return stop() }
         let strip = scene.slide.places.map { Self.part(for: $0, of: screen.frame, recorded: recording.strip) } ?? recording.strip
             ?? Self.strip(of: screen.frame, at: scene.edge)
-        keepRecording(strip, on: screen, isQuick: scene.isNear)
-        guard let recorded = recording.strip, hasPicture, recording.leavesOutOwn,
+        keepRecording(strip, on: screen, isQuick: scene.isNear, isStirred: scene.isStirred)
+        guard let recorded = recording.strip, hasPicture, recording.leavesOutOwn, !awaitsPicture(scene),
               let look = cover.look(
                   at: { ProcessInfo.processInfo.systemUptime }, scene, blocks, cut, followed: { follower.away() }
               ) else { return hide() }
@@ -244,6 +246,17 @@ final class DockCover: NSObject {
         if !panel.isVisible { panel.orderFrontRegardless() }
         // Only while the cover is shown: `hide` ends it.
         glance(byItself: WindowLooks.glancesByItself(dockHides: scene.hides))
+    }
+
+    /// Whether the cover would begin with a picture of what is no longer there. A Dock that comes by itself does so
+    /// as all windows move to be side by side, so what is behind it is another picture each time, and the last
+    /// one from before has the windows where they were. Once the Dock has arrived nothing may move any more.
+    private func awaitsPicture(_ scene: DockScene) -> Bool {
+        Self.awaitsPicture(scene, isShown: panel.isVisible, age: ProcessInfo.processInfo.systemUptime - picturedAt)
+    }
+
+    static func awaitsPicture(_ scene: DockScene, isShown: Bool, age: TimeInterval) -> Bool {
+        !isShown && scene.isAlone && scene.slide.shown != nil && scene.slide.away > 0 && age > 0.05
     }
 
     private func glance(byItself: Bool) {
@@ -397,7 +410,7 @@ final class DockCover: NSObject {
     /// a little thicker or thinner with the Dock between two looks at the windows.
     nonisolated static let nearness: CGFloat = 40
 
-    private func keepRecording(_ strip: CGRect, on screen: NSScreen, isQuick: Bool) {
+    private func keepRecording(_ strip: CGRect, on screen: NSScreen, isQuick: Bool, isStirred: Bool) {
         guard !recording.isChanging else { return }
         let now = ProcessInfo.processInfo.systemUptime
         var ids = recording.leftOut
@@ -419,8 +432,8 @@ final class DockCover: NSObject {
             guard recording.isOn else { return }
         }
         // As often as the screen is drawn while the Dock is there. While it is away, only so that the picture
-        // is not an old one when the Dock comes.
-        recording.keep(strip, on: screen, leavingOut: ids, upTo: isQuick ? 120 : 2)
+        // is not an old one when the Dock comes. It takes a moment to change, so also once the Dock may come by itself.
+        recording.keep(strip, on: screen, leavingOut: ids, upTo: isQuick || isStirred ? 120 : 2)
     }
 
     /// The pointer has moved with its button down, so something may be on its way to the Dock: the picture
@@ -446,7 +459,7 @@ final class DockCover: NSObject {
             CATransaction.setDisableActions(true)
             picture.contents = surface
             CATransaction.commit()
-            hasPicture = true
+            (hasPicture, picturedAt) = (true, ProcessInfo.processInfo.systemUptime)
         case .outdated:
             (hasPicture, picture.contents) = (false, nil)
         case .failed:
