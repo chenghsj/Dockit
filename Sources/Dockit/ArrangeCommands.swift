@@ -48,14 +48,22 @@ struct ArrangeCommands: Commands {
 
 // These two are in the window as well: with its icon kept out of the Dock, the app has no menu bar.
 
-/// Asks whether to sort everything anew. There is nothing to it as long as no app was moved.
+/// Asks whether every app is to go back to where the rules have it, which is always a built-in category. The name
+/// must not sound like sorting: that is what the wand does, and this undoes it.
 struct ResetButton: View {
     let model: DockModel
     let state: WindowState
 
     var body: some View {
-        Button("重新自動分類…") { state.confirmsReset = true }
-            .disabled(model.settings.assignments.isEmpty)
+        Button("全部移回內建類別…") {
+            // An app may have been moved away and back.
+            if model.returns.isEmpty {
+                model.status = .notice(localized("app 都已經在原本的內建類別。"))
+            } else {
+                state.confirmsReset = true
+            }
+        }
+        .disabled(model.settings.assignments.isEmpty)
     }
 }
 

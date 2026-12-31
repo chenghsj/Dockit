@@ -105,16 +105,12 @@
 "紫色" = "Lila";
 "靛色" = "Indigo";
 "棕色" = "Braun";
-"要重新自動分類嗎？" = "Erneut automatisch sortieren?";
-"重新分類" = "Erneut sortieren";
-"你調整過的 app 會回到自動判斷的分類，自建類別會清空。類別本身和 Dock 都不受影響。" = "Apps, die du bewegt hast, kehren in die automatisch gewählten Kategorien zurück, und deine eigenen Kategorien werden geleert. Die Kategorien selbst und das Dock bleiben unverändert.";
 "要還原到使用這個 app 之前的 Dock 嗎？" = "Dock von vor der Nutzung dieser App wiederherstellen?";
 "還原 Dock" = "Dock wiederherstellen";
 "Dock 會恢復成第一次套用前的 app、順序和間隔，並重新啟動一下。目前的 Dock 會先備份。" = "Das Dock erhält wieder die Apps, die Reihenfolge und die Abstände von vor dem ersten Anwenden und startet kurz neu. Vom aktuellen Dock wird zuerst ein Backup erstellt.";
 "要清除沒用到的舊檔嗎？" = "Nicht verwendete alte Dateien entfernen?";
 "清除" = "Entfernen";
 "有 %lld 個先前排列留下的分隔線、子群組或資料夾，共 %@。目前的 Dock 和所有備份都沒用到它們，清除後無法復原。" = "Von früheren Anordnungen sind %lld Trennlinien, Gruppen oder Ordner übrig, insgesamt %@. Weder das aktuelle Dock noch ein Backup verwendet sie. Dies kann nicht widerrufen werden.";
-"重新自動分類" = "Automatisch sortieren";
 "備份" = "Backups";
 "還原到使用這個 app 之前…" = "Stand vor der Nutzung dieser App wiederherstellen …";
 "還原到某次套用前" = "Stand vor einem Anwenden wiederherstellen";
@@ -281,7 +277,6 @@
 "退回這次套用" = "Anwenden widerrufen";
 "逐一顯示" = "Einzeln";
 "重新命名類別" = "Kategorie umbenennen";
-"重新自動分類…" = "Automatisch sortieren …";
 "預覽：有 %lld 處尚未套用" = "Vorschau. Noch nicht angewendete Änderungen: %lld";
 "類別名稱" = "Kategoriename";
 "顯示「%@」在哪個類別" = "Kategorie von „%@“ anzeigen";
@@ -358,3 +353,9 @@
 "加回內建類別" = "Eingebaute Kategorie wiederherstellen";
 "「%@」已加回。" = "„%@“ ist wieder da.";
 "「%@」已加回，移入 %lld 個 app。" = "„%@“ ist wieder da. Dorthin bewegte Apps: %lld.";
+"全部移回內建類別" = "Alle in eingebaute Kategorien zurückbewegen";
+"全部移回內建類別…" = "Alle in eingebaute Kategorien zurückbewegen …";
+"要把這些 app 移回內建類別嗎？" = "Diese Apps in eingebaute Kategorien zurückbewegen?";
+"你自己移的也會移回。按「套用」後 Dock 才會改變。" = "Auch Apps, die du selbst bewegt hast, kehren zurück. Das Dock ändert sich erst, wenn du auf „Anwenden“ klickst.";
+"移回" = "Zurückbewegen";
+"app 都已經在原本的內建類別。" = "Alle Apps sind schon in ihren eingebauten Kategorien.";

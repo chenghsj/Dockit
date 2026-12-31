@@ -48,6 +48,27 @@ private let music = DockCategory(id: "music", name: "Music", symbol: "music.note
         #expect(model.settings.groups.isEmpty)
     }
 
+    @Test func tellsWhichAppsGoBackAndWhere() throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        model.saveCategory(music)
+        #expect(model.returns.isEmpty)
+        model.move(tileID: "com.google.Chrome", to: "music")
+        model.move(tileID: "com.apple.mail", to: "browser")
+        #expect(model.returns.map { "\($0.tile.label): \($0.from.id) > \($0.to.id)" }
+            == ["Mail: browser > communication", "Chrome: music > browser"])
+        let places = Dictionary(uniqueKeysWithValues: model.returns.map { ($0.id, $0.to.id) })
+        model.resetAssignments()
+        #expect(places.allSatisfy { model.placement[$0.key] == $0.value } && model.returns.isEmpty)
+        #expect(model.categories.contains(music), "It is only empty")
+
+        // Moved away and back: still a choice made by hand, but nothing would move.
+        model.move(tileID: "com.apple.mail", to: "music")
+        model.move(tileID: "com.apple.mail", to: "communication")
+        #expect(!model.settings.assignments.isEmpty && model.returns.isEmpty)
+    }
+
     @Test func bringsBackABuiltInCategoryWithItsApps() throws {
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }

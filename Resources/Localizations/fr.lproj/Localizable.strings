@@ -105,16 +105,12 @@
 "紫色" = "Violet";
 "靛色" = "Indigo";
 "棕色" = "Marron";
-"要重新自動分類嗎？" = "Refaire le tri automatique ?";
-"重新分類" = "Refaire le tri";
-"你調整過的 app 會回到自動判斷的分類，自建類別會清空。類別本身和 Dock 都不受影響。" = "Les apps que vous avez déplacées reviennent dans la catégorie choisie automatiquement et vos catégories se vident. Les catégories elles-mêmes et le Dock ne changent pas.";
 "要還原到使用這個 app 之前的 Dock 嗎？" = "Restaurer le Dock tel qu’il était avant l’utilisation de cette app ?";
 "還原 Dock" = "Restaurer le Dock";
 "Dock 會恢復成第一次套用前的 app、順序和間隔，並重新啟動一下。目前的 Dock 會先備份。" = "Le Dock retrouve les apps, l’ordre et les espaces qu’il avait avant la première modification, puis redémarre brièvement. Le Dock actuel est d’abord sauvegardé.";
 "要清除沒用到的舊檔嗎？" = "Supprimer les anciens fichiers inutilisés ?";
 "清除" = "Supprimer";
 "有 %lld 個先前排列留下的分隔線、子群組或資料夾，共 %@。目前的 Dock 和所有備份都沒用到它們，清除後無法復原。" = "Les dispositions précédentes ont laissé %lld traits de séparation, groupes ou dossiers, soit %@ au total. Ni le Dock actuel ni les sauvegardes ne les utilisent. Cette action est irréversible.";
-"重新自動分類" = "Trier automatiquement";
 "備份" = "Sauvegardes";
 "還原到使用這個 app 之前…" = "Restaurer l’état avant l’utilisation de cette app…";
 "還原到某次套用前" = "Restaurer l’état avant une modification";
@@ -281,7 +277,6 @@
 "退回這次套用" = "Revenir à l’état précédent";
 "逐一顯示" = "Une par une";
 "重新命名類別" = "Renommer la catégorie";
-"重新自動分類…" = "Trier automatiquement…";
 "預覽：有 %lld 處尚未套用" = "Aperçu. Modifications non appliquées : %lld";
 "類別名稱" = "Nom de la catégorie";
 "顯示「%@」在哪個類別" = "Afficher la catégorie de « %@ »";
@@ -358,3 +353,9 @@
 "加回內建類別" = "Rétablir une catégorie intégrée";
 "「%@」已加回。" = "« %@ » est de retour.";
 "「%@」已加回，移入 %lld 個 app。" = "« %@ » est de retour. Apps déplacées ici : %lld.";
+"全部移回內建類別" = "Tout remettre dans les catégories intégrées";
+"全部移回內建類別…" = "Tout remettre dans les catégories intégrées…";
+"要把這些 app 移回內建類別嗎？" = "Remettre ces apps dans les catégories intégrées ?";
+"你自己移的也會移回。按「套用」後 Dock 才會改變。" = "Celles que vous avez déplacées vous-même aussi. Le Dock ne change que lorsque vous cliquez sur « Appliquer ».";
+"移回" = "Remettre";
+"app 都已經在原本的內建類別。" = "Toutes les apps sont déjà dans leur catégorie intégrée.";
