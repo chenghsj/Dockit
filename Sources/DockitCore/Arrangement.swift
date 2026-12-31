@@ -360,19 +360,24 @@ public struct Arrangement: Equatable {
         // Without something between two categories there is no telling where one ends.
         guard sections.count == categories.count,
               categories.dropFirst().allSatisfy({ separator(before: $0.id, isFirst: false) != .none }) else { return [] }
+        return moves(to: sections, in: categories.map(\.id))
+    }
+
+    /// The same where it is known which category each of the sections is, by its ID.
+    func moves(to sections: [[String]], in categories: [String]) -> [Move] {
         let known = Dictionary(tiles.map { ($0.key, $0) }) { first, _ in first }
         var moves: [Move] = []
         for (category, keys) in zip(categories, sections) {
             let here = Set(keys)
             for key in keys {
                 let from = known[key].flatMap { placement[$0.id] }
-                guard from != category.id else { continue }
+                guard from != category else { continue }
                 // A group is moved as one. An app of it that is somewhere else by itself has left it.
                 let group = known[key].flatMap(group).flatMap { group in
                     tiles(in: group).allSatisfy { here.contains($0.key) } ? group.id : nil
                 }
-                let isStillThere = categories.firstIndex { $0.id == from }.map { sections[$0].contains(key) } ?? false
-                moves.append(Move(key: key, from: from, to: category.id, group: isStillThere ? nil : group))
+                let isStillThere = categories.firstIndex { $0 == from }.map { sections[$0].contains(key) } ?? false
+                moves.append(Move(key: key, from: from, to: category, group: isStillThere ? nil : group))
             }
         }
         return moves
@@ -391,5 +396,32 @@ public struct Arrangement: Equatable {
                 settings.grouped[move.key] = nil
             }
         }
+    }
+
+    /// The apps in the order that is chosen here, with what was done in the Dock itself since it was `before`: those
+    /// taken out there are gone, and those added or moved there are next to the same app of their category as in the
+    /// Dock. An app that was taken out here, or given another category, stays that way. For after `adopt`.
+    public func tiles(following dock: Arrangement, from before: Arrangement) -> [DockTile] {
+        let chosen = Arrangement(tiles: tiles, settings: settings)
+        let entries = Dictionary(dock.tiles.map { ($0.id, $0) }) { first, _ in first }
+        let old = Set(before.tiles.map(\.id))
+        var result = chosen.tiles.compactMap { entries[$0.id] ?? (old.contains($0.id) ? nil : $0) }
+        let put = Set(dock.tiles.map(\.id).difference(from: before.tiles.map(\.id)).insertions.map { change in
+            switch change { case .insert(_, let id, _), .remove(_, let id, _): id }
+        })
+        for (index, tile) in dock.tiles.enumerated() where put.contains(tile.id) {
+            let category = dock.placement[tile.id]
+            // Moved in the Dock, it has to be here still and in that category. New in the Dock, it may be here already.
+            guard old.contains(tile.id) ? chosen.placement[tile.id] == category : chosen.placement[tile.id] == nil else { continue }
+            result.removeAll { $0.id == tile.id }
+            func place(of other: DockTile) -> Int? {
+                guard dock.placement[other.id] == category, (chosen.placement[other.id] ?? category) == category else { return nil }
+                return result.firstIndex { $0.id == other.id }
+            }
+            let end = dock.tiles[..<index].reversed().lazy.compactMap(place).first.map { $0 + 1 }
+                ?? dock.tiles[(index + 1)...].lazy.compactMap(place).first
+            result.insert(tile, at: end ?? result.endIndex)
+        }
+        return result
     }
 }

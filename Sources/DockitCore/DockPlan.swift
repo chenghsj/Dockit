@@ -56,6 +56,27 @@ extension Arrangement {
         )
     }
 
+    /// How many gaps or dividers the Dock has in front of each category, and at last how many after all of them.
+    struct Gaps {
+        /// By their IDs.
+        let categories: [String]
+        let counts: [Int]
+    }
+
+    func gaps(on site: DockSite) -> Gaps {
+        let counts = sections(on: site).map { section in
+            switch section.gap {
+            case .none: 0
+            case .blank(let halves): DockItem.gaps(halves: halves).count
+            case .divider: 1
+            }
+        }
+        return Gaps(
+            categories: expandedCategories.map(\.id),
+            counts: counts + [DockItem.gaps(halves: trailingGapHalves(showsRecents: site.showsRecents)).count]
+        )
+    }
+
     private func sections(on site: DockSite) -> [DockSection] {
         expandedCategories.enumerated().map { index, category in
             let separator = separator(before: category.id, isFirst: index == 0)

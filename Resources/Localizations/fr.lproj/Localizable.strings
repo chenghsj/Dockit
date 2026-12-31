@@ -234,7 +234,6 @@
 "Dock 右側的資料夾" = "Dossiers à droite du Dock";
 "Dock 和這裡的排列都回到套用前的樣子，Dock 會重新啟動一下" = "Le Dock et la disposition affichée ici reviennent à leur état précédent. Le Dock redémarre brièvement";
 "Dock 會恢復成 %@ 套用前的樣子，並重新啟動一下。目前的 Dock 會先備份，還沒套用的變更會被取代。" = "Le Dock revient à son état d’avant la modification du %@ et redémarre brièvement. Le Dock actuel est d’abord sauvegardé, et les modifications non appliquées sont remplacées.";
-"Dock 有變動，已重新載入。還沒套用的順序和新增的 app 沒有保留。" = "Le Dock a changé et a été rechargé. L’ordre et les apps ajoutées qui n’étaient pas encore appliqués n’ont pas été conservés.";
 "「%@」前面的分隔" = "Séparateur avant « %@ »";
 "「%@」前面的分隔，點一下更改" = "Séparateur avant « %@ ». Cliquez pour modifier";
 "Finder 後面" = "Après le Finder";

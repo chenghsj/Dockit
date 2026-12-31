@@ -13,6 +13,8 @@ final class DockWatcher {
     /// The Dock's setting for how long it takes to slide in or out.
     private(set) var slideTime = DockTiming.systemDuration
     private var readAt: TimeInterval = -1
+    /// The same for `refreshArrangement`.
+    private var arrangementReadAt: TimeInterval = -1
     /// Whether the places were left out when the settings were last read, as the Dock was away.
     private var lacksPlaces = false
     /// Whether the Dock is on the screen, going by what was seen of it so far.
@@ -162,6 +164,9 @@ final class DockWatcher {
     /// Whether anything keeps the Dock on the screen: the pointer, an open group or the system itself.
     private var isKept: Bool { isPointerAtDock || isHeld() || alone.isOut }
 
+    /// Whether nobody is at the Dock or about to be, as of now and not of the last look.
+    var isLeftAlone: Bool { !isKept && !isStirred && system.pressedButtons == 0 }
+
     private var now: TimeInterval { system.now }
 
     var isPointerNearDock: Bool {
@@ -305,6 +310,13 @@ final class DockWatcher {
         // Recent apps add items that are not in the settings. Clicking still works there.
         guard Self.isWorkedOut(side: edge.side, isMagnified: isMagnified, showsRecents: showsRecents) else { return }
         geometry = DockGeometry(contents: contents, extras: extras(contents), tileSize: system.tileSize, screen: screen)
+    }
+
+    /// Reads only what the Dock is made of, for while nothing is drawn at it and `look` reads nothing.
+    func refreshArrangement() {
+        guard now - max(readAt, arrangementReadAt) > 1 else { return }
+        arrangementReadAt = now
+        if let contents = system.contents { arrangement = DockLayout.signature(contents.apps) }
     }
 
     /// Whether the places of a Dock that hides are wanted now. Also before it first comes by itself: it can only

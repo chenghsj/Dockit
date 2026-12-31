@@ -30,6 +30,7 @@ final class DockLines {
     private static let log = Logger(subsystem: "local.docksorter.app", category: "lines")
     private var lastState = ""
     private var arrangement: [String]?
+    private var rest = DockRest()
 
     init(watcher: DockWatcher, model: DockModel) {
         self.watcher = watcher
@@ -133,8 +134,12 @@ final class DockLines {
             hasTint: tint != nil, hasLines: !drawing.lines.isEmpty || drawsMarks, hasBlocks: blocks.isOn,
             isSettling: ProcessInfo.processInfo.systemUptime < settlesUntil
         )
+        if !needs.any { watcher.refreshArrangement() }
         let scene = watcher.look(for: needs)
         lookedAt = scene.time
+        rest.note(scene, isKnown: needs.any && Permissions.shared.mayReadDock, isLeftAlone: watcher.isLeftAlone)
+        let rests = model.canCloseGaps ? rest.remaining(at: scene.time) : nil
+        if rests == 0 { Task { await model.closeGaps { [watcher] in watcher.isLeftAlone } } }
         let slide = scene.slide
         // What the blocks come to on this Dock: where it is cut, and which of the lines are still drawn.
         let cut = blocks.drawn(drawing.lines, showsRecents: scene.showsRecents, arrangement: scene.arrangement)
@@ -154,7 +159,9 @@ final class DockLines {
             lastState = state
             Self.log.info("\(state, privacy: .public)")
         }
-        schedule(.after(scene, needs, covers: cut.covers, isAppActive: NSApp.isActive))
+        var pace = DockPace.after(scene, needs, covers: cut.covers, isAppActive: NSApp.isActive)
+        if let rests, rests > 0 { pace.wait = min(pace.wait, rests) }
+        schedule(pace)
         // Sent to the screen now, and not when the app next comes to rest: every moment counts.
         if scene.isGrowing { CATransaction.flush() }
     }

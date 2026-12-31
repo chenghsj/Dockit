@@ -183,6 +183,31 @@ extension DockContents {
         return sections
     }
 
+    /// The same for a Dock that still has all its gaps, where `gaps` says how many are in front of each section, and at
+    /// last how many after all of them. So a section without apps is there as well, and is empty. Nil where that does not
+    /// tell which section an app is in: with nothing between two of them, or the app within a wide gap or beyond the ends.
+    func sections(folders root: URL, gaps: [Int]) -> [[String]]? {
+        guard gaps.count > 1, gaps.dropFirst().dropLast().allSatisfy({ $0 > 0 }) else { return nil }
+        var starts: [Int: Int] = [:]
+        var passed = 0
+        for (index, count) in gaps.dropLast().enumerated() {
+            passed += count
+            starts[passed] = index
+        }
+        var sections = [[String]](repeating: [], count: gaps.count - 1)
+        passed = 0
+        for item in apps.map(DockItem.init) {
+            if item.isSpacer {
+                passed += 1
+            } else if let index = starts[passed] {
+                sections[index] += DockTile.tiles(from: DockFolder.parse(item, in: root)?.apps ?? [item.raw]).map(\.key)
+            } else {
+                return nil
+            }
+        }
+        return passed == gaps.reduce(0, +) ? sections : nil
+    }
+
     /// The folders on the right side that this app made.
     func ownOthers(folders root: URL) -> [[String: Any]] {
         others.filter { DockFolder.parse(DockItem($0), in: root) != nil }
