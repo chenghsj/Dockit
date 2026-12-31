@@ -67,7 +67,7 @@ struct ContentView: View {
         .toolbar { toolbar }
         .sheet(item: $state.editing) { category in
             let isNew = !model.categories.contains { $0.id == category.id }
-            CategoryEditor(category: category, isNew: isNew) { saved in
+            CategoryEditor(model: model, category: category, isNew: isNew) { saved in
                 // A category made from the selected apps takes them in.
                 if isNew, !state.members.isEmpty {
                     model.addCategory(saved, with: state.members)
@@ -80,7 +80,8 @@ struct ContentView: View {
         .confirmationDialog("要重新自動分類嗎？", isPresented: $state.confirmsReset) {
             Button("重新分類") { model.resetAssignments() }
         } message: {
-            Text("你調整過的 app 會回到自動判斷的分類，自建類別會清空。類別本身和 Dock 都不受影響。")
+            let splits = model.resettingSplitsGroups ? "\n" + localized("有些子群組會散開。") : ""
+            Text(localized("你調整過的 app 會回到自動判斷的分類，自建類別會清空。類別本身和 Dock 都不受影響。") + splits)
         }
         .confirmationDialog("要還原到使用這個 app 之前的 Dock 嗎？", isPresented: $confirmsOriginal) {
             Button("還原 Dock") {

@@ -350,3 +350,8 @@
 "%lld 個 app 換了類別，已標圓點，%lld 個沒得到回答。" = "Apps déplacées, marquées d’un point : %lld. Sans réponse : %lld.";
 "%@，從「%@」移來" = "%@, déplacée depuis « %@ »";
 "移回「%@」" = "Remettre dans « %@ »";
+"找不到合適類別的 app 會放在這裡，所以不能刪除。" = "Les apps sans catégorie adaptée vont ici : elle ne peut pas être supprimée.";
+"另一個類別也叫「%@」。" = "Une autre catégorie s’appelle aussi « %@ ».";
+"有些子群組會散開。" = "Certains groupes seront dispersés.";
+"這是內建的「其他」。找不到合適類別的 app 會放在這裡，所以不能刪除。" = "C’est la catégorie intégrée « Autres ». Les apps sans catégorie adaptée vont ici : elle ne peut pas être supprimée.";
+"改名為「其他」" = "Renommer en « Autres »";
