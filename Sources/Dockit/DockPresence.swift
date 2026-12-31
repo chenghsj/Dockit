@@ -14,9 +14,9 @@ struct DockPresence {
         var time: TimeInterval
         /// Whether the Dock hides itself.
         var hides: Bool
-        /// Whether the pointer or an open group keeps it on the screen.
+        /// Whether the pointer, an open group or the system itself keeps it on the screen, see `DockAlone`.
         var isKept: Bool
-        /// Whether an open group keeps it there, or the pointer has called it at the screen's edge and it has
+        /// Whether an open group or the system keeps it there, or the pointer has called it at the screen's edge and it has
         /// not had the time to come yet. A pointer that only rests near the edge has not called it.
         var isCalled: Bool
         /// Where things are in it, when that is known.
@@ -38,7 +38,7 @@ struct DockPresence {
         var away: Double
         /// Whether it is to be followed now, as it may set off or is on its way.
         var isToFollow: Bool
-        /// Whether the pointer or an open group kept the Dock there, as this look had it. Whoever goes by the look
+        /// Whether the pointer, an open group or the system kept the Dock there, as this look had it. Whoever goes by the look
         /// is to go by this and not ask again: a pointer that leaves in between would have the Dock on the screen
         /// and nobody waiting for it to go.
         var isKept: Bool

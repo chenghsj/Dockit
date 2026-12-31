@@ -299,6 +299,67 @@ private final class Standin: DockSystem {
         #expect(other.followingAge < 1, "Without a place, where it is now")
     }
 
+    // MARK: A Dock that comes by itself
+
+    /// As while all windows are shown side by side, with the pointer far from the Dock all the time.
+    @Test func aDockThatComesByItselfIsDrawnAtUntilItLeaves() {
+        var away: CGFloat? = 70
+        let watcher = DockWatcher(system: system, away: { _ in away })
+        func look(_ place: CGFloat?) -> DockScene {
+            away = place
+            system.now += 1 / 60
+            return watcher.look(for: lines)
+        }
+        system.isOnScreen = false
+        #expect(pace(look(nil)) == seldom && system.count(.places) == 0)
+        watcher.frontChanged()
+        let stirred = look(70)
+        #expect(pace(stirred) == always && stirred.slide.places == nil && !stirred.isKept)
+        #expect(system.count(.places) == 1, "It is only followed once it has said how large it is")
+        _ = look(70)
+        system.isOnScreen = true
+        let coming = look(40)
+        #expect(coming.isKept && coming.slide.shown != nil && coming.slide.away > 0)
+        for _ in 0..<60 { _ = look(0) }
+        let resting = look(0)
+        #expect(resting.isKept && resting.slide.shown != nil && resting.slide.away == 0)
+        let leaving = look(20)
+        #expect(!leaving.isKept && leaving.slide.shown == nil && leaving.slide.isLeaving && pace(leaving) == always)
+        for _ in 0..<30 { _ = look(70) }
+        let gone = look(nil)
+        #expect(gone.slide.places == nil && pace(gone) == seldom)
+    }
+
+    /// The first time the Dock has to be asked how large it is, and may have arrived by the time that is known.
+    @Test func aDockThatCameWhileItWasReadIsFoundAllTheSame() {
+        let watcher = DockWatcher(system: system, away: { _ in 0 })
+        _ = watcher.look(for: lines)
+        system.happens[.places] = { [unowned system] in system.now += 0.5 }
+        watcher.frontChanged()
+        for _ in 0..<12 {
+            #expect(pace(watcher.look(for: lines)) == always)
+            system.happens = [:]
+            system.now += 1 / 60
+        }
+        // Long after the change of the app in front, as nothing else tells of it.
+        let scene = watcher.look(for: lines)
+        #expect(scene.isKept && scene.slide.shown != nil)
+    }
+
+    @Test func anotherAppInFrontDoesNotBringTheDock() {
+        let watcher = DockWatcher(system: system, away: { _ in 70 })
+        _ = watcher.look(for: lines)
+        for _ in 0..<3 {
+            watcher.frontChanged()
+            for _ in 0..<30 {
+                system.now += 1 / 60
+                #expect(watcher.look(for: lines).slide.places == nil)
+            }
+        }
+        #expect(system.count(.places) == 1 && system.count(.shown) == 0, "Nothing is asked again for each")
+        #expect(pace(watcher.look(for: lines)) == seldom)
+    }
+
     // MARK: A pointer that moves during a look
 
     @Test func aPointerThatLeavesOnceTheLookHasItKeepsTheDockForThatLook() {

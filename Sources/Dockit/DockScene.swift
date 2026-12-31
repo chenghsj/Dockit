@@ -26,8 +26,12 @@ struct DockScene {
     var arrangement: [String]
     /// Whether the Dock is on the screen or called to it, see `DockWatcher.isAbout`.
     var isAbout: Bool
+    /// Whether it may be about to come out by itself, see `DockWatcher.isStirred`.
+    var isStirred = false
+    /// Whether it is out by itself, see `DockAlone`.
+    var isAlone = false
 
-    /// Whether the pointer is at the Dock, or an open group keeps the Dock there.
+    /// Whether the pointer is at the Dock, or an open group or the system itself keeps the Dock there.
     var isKept: Bool { slide.isKept }
 
     /// Whether the Dock is there or about to come, for what takes a moment to be ready for it.
@@ -63,6 +67,7 @@ struct DockPace: Equatable {
         // While items grow, all that is asked this often is whether they have moved: see `DockWatcher.hasNews`.
         if scene.isGrowing { return DockPace(wait: 1 / 120, isFast: true) }
         if scene.slide.isSliding { return DockPace(wait: 1 / 60, isFast: true) }
+        if needs.any, scene.isStirred { return DockPace(wait: 1 / 60, isFast: true) }
         let isNear = needs.any && scene.hides && scene.isKept
         // With the pointer only resting near a Dock that is away, nothing happens until the pointer moves,
         // which is heard of as it does, unless this app is in front.

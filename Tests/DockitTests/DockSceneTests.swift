@@ -45,6 +45,24 @@ import Testing
         #expect(pace(isAppActive: true) == DockPace(wait: 1 / 30, isFast: false))
     }
 
+    @Test func aDockThatMayComeByItselfIsWaitedForWhereAnythingIsDrawn() {
+        #expect(pace { $0.isStirred = true } == DockPace(wait: 1 / 60, isFast: true))
+        #expect(pace(DockNeeds()) { $0.isStirred = true } == DockPace(wait: 1, isFast: false))
+    }
+
+    /// The windows are on the move then, and the last picture has them where they were.
+    @MainActor @Test func theCoverOfADockThatComesByItselfBeginsWithANewPicture() {
+        func waits(isShown: Bool = false, age: TimeInterval = 0.4, _ change: (inout DockScene) -> Void = { _ in }) -> Bool {
+            DockCover.awaitsPicture(scene {
+                ($0.isAlone, $0.slide.shown, $0.slide.away) = (true, Self.geometry, 0.5)
+                change(&$0)
+            }, isShown: isShown, age: age)
+        }
+        #expect(waits() && !waits(age: 0.01) && !waits(isShown: true))
+        #expect(!waits { $0.slide.away = 0 }, "Nothing may move any more, and no picture come")
+        #expect(!waits { $0.isAlone = false }, "What is behind a Dock that the pointer calls is as it was")
+    }
+
     @Test func aDockThatSlidesIsFollowedWithThePointerGone() throws {
         let always = DockPace(wait: 1 / 60, isFast: true)
         #expect(pace { $0.slide.shown = Self.geometry; $0.slide.away = 0.4 } == always)
