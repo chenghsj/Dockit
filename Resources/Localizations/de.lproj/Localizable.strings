@@ -355,3 +355,6 @@
 "有些子群組會散開。" = "Einige Gruppen werden aufgelöst.";
 "這是內建的「其他」。找不到合適類別的 app 會放在這裡，所以不能刪除。" = "Das ist die eingebaute Kategorie „Andere“. Apps ohne passende Kategorie kommen hierher, daher lässt sie sich nicht löschen.";
 "改名為「其他」" = "In „Andere“ umbenennen";
+"加回內建類別" = "Eingebaute Kategorie wiederherstellen";
+"「%@」已加回。" = "„%@“ ist wieder da.";
+"「%@」已加回，移入 %lld 個 app。" = "„%@“ ist wieder da. Dorthin bewegte Apps: %lld.";

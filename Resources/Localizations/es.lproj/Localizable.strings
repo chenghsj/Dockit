@@ -355,3 +355,6 @@
 "有些子群組會散開。" = "Algunos grupos se separarán.";
 "這是內建的「其他」。找不到合適類別的 app 會放在這裡，所以不能刪除。" = "Esta es la categoría integrada “Otros”. Aquí van las apps que no encajan en otra, por eso no se puede eliminar.";
 "改名為「其他」" = "Cambiar el nombre a “Otros”";
+"加回內建類別" = "Recuperar categoría integrada";
+"「%@」已加回。" = "“%@” se ha recuperado.";
+"「%@」已加回，移入 %lld 個 app。" = "“%@” se ha recuperado. Apps movidas ahí: %lld.";

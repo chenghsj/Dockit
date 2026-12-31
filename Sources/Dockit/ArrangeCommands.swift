@@ -39,6 +39,13 @@ struct ArrangeCommands: Commands {
             Button("用所選項目新增類別…") { state.newCategory(with: ids) }
                 .keyboardShortcut("n", modifiers: [.command, .control])
                 .disabled(ids.isEmpty)
+            if !model.deletedDefaults.isEmpty {
+                Menu("加回內建類別") {
+                    ForEach(model.deletedDefaults) { category in
+                        Button(category.name) { model.restoreDefault(category) }
+                    }
+                }
+            }
             Divider()
             Button("重新自動分類…") { state.confirmsReset = true }
                 .disabled(model.settings.assignments.isEmpty)
