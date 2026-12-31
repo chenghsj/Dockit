@@ -13,6 +13,9 @@ public struct DockCategory: Identifiable, Codable, Equatable, Sendable {
         self.color = color
     }
 
+    /// Whether its user made it. The rules put apps only in the others, which this app comes with.
+    public var isOwn: Bool { !Self.defaults.contains { $0.id == id } }
+
     /// Always present, so every app has somewhere to go.
     public static let other = DockCategory(id: "other", name: localized("其他"), symbol: "square.grid.2x2", color: .gray)
 

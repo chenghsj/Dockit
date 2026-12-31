@@ -100,6 +100,7 @@ extension DockModel {
             placement[tile.id] != origin.arrangement.placement[tile.id]
                 || settings.grouped[tile.key].map { $0 != origin.arrangement.settings.grouped[tile.key] } ?? false
         }
+        if let leadID { sorting?.moved.formUnion([leadID] + followers) }
         recordUndo(name, from: origin)
         for tile in moved { arrangement.pin(tile) }
         save()

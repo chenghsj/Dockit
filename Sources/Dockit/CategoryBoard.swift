@@ -60,6 +60,8 @@ struct AppLabel: View {
     /// Set while a dragged app is on this one's icon, before the two merge.
     var candidateColor: Color?
     var showsName = true
+    /// Set to mark an app that was just sorted.
+    var isMarked = false
 
     /// Around the image and the name.
     static let padding: CGFloat = 4
@@ -76,6 +78,7 @@ struct AppLabel: View {
     var body: some View {
         VStack(spacing: 4) {
             Image(nsImage: icon).resizable().frame(width: Self.imageSize, height: Self.imageSize)
+                .sortedDot(isMarked && outline == nil, iconSize: Self.imageSize)
                 .scaleEffect(mergeColor == nil ? 1 : 0.7)
                 .background {
                     if let mergeColor {
@@ -274,25 +277,31 @@ private struct AppCell: View {
     var body: some View {
         AppLabel(icon: model.icon(for: tile), name: tile.label, outline: isPlaceholder ? category.color.color : nil,
                  mergeColor: isMergeTarget ? category.color.color : nil,
-                 candidateColor: isMergeCandidate ? category.color.color : nil)
+                 candidateColor: isMergeCandidate ? category.color.color : nil,
+                 isMarked: model.sortedMove(of: tile.id) != nil)
             // Lights up under the pointer, to say that the app can be picked up. Not while something is carried.
             .background(.primary.opacity(isHovered && !isSelected && model.dragOrigin == nil ? 0.07 : 0), in: .rect(cornerRadius: 10))
             .background(Color.accentColor.opacity(isSelected ? 0.22 : 0), in: .rect(cornerRadius: 10))
             .overlay {
                 if isSelected { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1.5) }
             }
+            .askedAbout(model.sorting?.id == tile.id, cornerRadius: 10)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .contentShape(.rect)
             .onHover { isHovered = $0 }
             .grabPointer()
-            .help(tile.label)
-            .accessibilityElement(children: .combine)
+            .help(model.title(of: tile))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(model.title(of: tile))
             .contextMenu {
                 // For every selected app, when this one is among them.
                 let ids = model.targets(of: tile.id)
                 if ids.count > 1 {
                     let count = ids.count
                     Button("已選 \(count) 個 app") {}.disabled(true)
+                    Divider()
+                } else if let origin = model.categoryBeforeSorting(of: tile.id) {
+                    Button("移回「\(origin.name)」", systemImage: "arrow.uturn.backward") { model.moveBack(tileID: tile.id) }
                     Divider()
                 }
                 Menu("子群組", systemImage: "square.grid.2x2") {
@@ -321,6 +330,9 @@ private struct AppCell: View {
                 }
             }
             .accessibilityActions {
+                if let origin = model.categoryBeforeSorting(of: tile.id) {
+                    Button("移回「\(origin.name)」") { model.moveBack(tileID: tile.id) }
+                }
                 Button("從 Dock 移除") { model.remove(tileID: tile.id) }
                 Button("放進新的子群組") { model.createGroup(with: tile.id) }
                 Button("往前移") { model.shift(tileIDs: [tile.id], by: -1) }

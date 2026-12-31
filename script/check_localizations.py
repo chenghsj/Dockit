@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LITERAL = re.compile(r'"((?:[^"\\]|\\.)*[\u4e00-\u9fff](?:[^"\\]|\\.)*)"')
 VALUE = re.compile(r'%(?:\d\$)?(?:lld|@)')
 # Values that are whole numbers. All others are text.
-NUMBERS = {'unused.urls.count', 'failed', 'symbols.count', 'number', 'count'}
+NUMBERS = {'unused.urls.count', 'failed', 'symbols.count', 'number', 'count', 'skipped'}
 # Texts the pattern above cannot read, because a value in them holds a quotation mark.
 EXTRA = ['移出「%@」']
 # Not for translating: words to sort and search by, the popup's own small table, and the languages' own names.

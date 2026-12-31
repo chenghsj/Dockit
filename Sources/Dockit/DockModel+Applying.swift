@@ -82,12 +82,14 @@ extension DockModel {
         guard changes.changesDock else {
             applied.take(arrangement)
             revertible = nil
+            sorted = nil
             save()
             status = .success(localized("已套用到 Dock。"))
             return true
         }
         guard await put(arrangement, timing: timing == applied.timing ? nil : timing, backsUp: true) else { return false }
         revertible = backups.first
+        sorted = nil
         return true
     }
 

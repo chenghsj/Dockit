@@ -14,10 +14,13 @@ extension DockModel {
         change(name) { $0.move(tile, to: categoryID, group: groupID, before: target) }
     }
 
-    /// Adds an app to the category it seems to belong to.
+    /// Adds an app to the category it seems to belong to. That is the rules' choice and not its user's, so it does
+    /// not count as placed by hand.
     func add(tileID: String) {
-        guard let tile = tile(tileID) else { return }
-        move(tileID: tileID, to: settings.categoryID(for: tile))
+        guard let tile = tile(tileID), arrangement.tile(tileID) == nil else { return }
+        change(String(localized: "加入「\(tile.label)」", bundle: .shown)) {
+            $0.place(tile, in: $0.settings.categoryID(for: tile), group: nil, before: nil)
+        }
     }
 
     func remove(tileID: String) {
@@ -27,6 +30,8 @@ extension DockModel {
 
     func resetAssignments() {
         change(localized("重新自動分類")) { $0.forgetAssignments() }
+        // Its answers would put apps right back.
+        stopSorting()
     }
 
     func toggleCollapsed(_ id: String) {

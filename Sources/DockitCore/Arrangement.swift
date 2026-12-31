@@ -183,6 +183,24 @@ public struct Arrangement: Equatable {
         gatherGroups()
     }
 
+    /// Whether the app is where its user put it, and not just where the rules have it.
+    public func isPlacedByHand(_ tile: DockTile) -> Bool {
+        settings.assignments[tile.key] != nil || placement[tile.id] != settings.categoryID(for: tile)
+    }
+
+    /// Puts apps where `places` has them, from the ID of an app to the ID of a category. What was placed by hand
+    /// stays, and so does every group, as only its user makes one. The rules have nothing to add: all else is
+    /// already where they put it.
+    public mutating func sort(into places: [String: String]) {
+        let known = Set(categories.map(\.id))
+        for tile in tiles where group(of: tile) == nil && !isPlacedByHand(tile) {
+            guard let category = places[tile.id], known.contains(category), category != placement[tile.id] else { continue }
+            settings.assignments[tile.key] = category
+            placement[tile.id] = category
+        }
+        gatherGroups()
+    }
+
     /// A new group of these apps, with a name of its own, where its first app was.
     @discardableResult
     public mutating func addGroup(_ members: [DockTile], to categoryID: String) -> AppGroup {

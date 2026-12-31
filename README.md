@@ -18,6 +18,7 @@ It arranges the Dock that comes with macOS and does not replace it.
 ## What it does
 
 - **Categories**: apps are sorted when you first open it. Drag apps and categories around, look at the preview, then press **Apply**.
+- **Sort at one click**: the wand in the toolbar puts apps in the categories you made yourself, as judged by Apple Intelligence on your Mac (macOS 26 or later, with Apple Intelligence turned on). Nothing leaves the Mac. Groups and apps you moved to another category stay put.
 - **Separators**: a thin line, a wide line or a gap as wide as you like, for the whole Dock or one place at a time.
 - **Blocks**: the Dock breaks at its gaps, so each category is a block of its own.
 - **Groups**: several apps in one place of the Dock, which pop up under the pointer.
