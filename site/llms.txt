@@ -12,6 +12,7 @@
 ## What it does
 
 - Categories: Dockit sorts the apps in the Dock into categories the first time it opens. Apps and whole categories can be dragged to change the order.
+- One-click sorting: a wand in the toolbar moves apps into the categories the user made, as judged by Apple Intelligence on the Mac. Nothing leaves the Mac. Groups and apps moved to another category by hand stay put. Needs macOS 26 or later with Apple Intelligence turned on; everything else works without it.
 - Separators: a thin line, a wide line, or a gap of adjustable width between categories, for the whole Dock or for one place at a time.
 - Blocks: the Dock is split at its gaps, so each category sits in a block of its own.
 - Groups: several apps share one place in the Dock and pop up under the pointer.
