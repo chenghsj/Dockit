@@ -902,6 +902,14 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(model.items(in: "browser").map(\.id).last == group.id)
     }
 
+    /// macOS asks for each size of a file's icon at twice the pixels as well, and complains of one that is missing.
+    @Test func iconsHaveEverySizeAlsoAtTwiceThePixels() {
+        for icon in [HelperApps.folderIcon([], color: .blue), HelperApps.dividerIcon(DividerStyle(), before: .other)] {
+            let sizes = Set(icon.representations.map(\.pixelsWide))
+            #expect([32, 128, 256, 512].allSatisfy { sizes.contains($0) && sizes.contains(2 * $0) }, "\(sizes.sorted())")
+        }
+    }
+
     @Test func groupBackgroundMakesANewIcon() async throws {
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }

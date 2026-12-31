@@ -152,7 +152,9 @@ enum HelperApps {
 
     // MARK: Icons
 
-    static let iconSizes = [32, 128, 256, 512, 1024]
+    /// Each with its double, for a screen with twice the pixels. With one of them left out macOS shrinks the next
+    /// larger one for it, and writes a fault to its log for every icon, now and then with a diagnostic report.
+    static let iconSizes = [32, 64, 128, 256, 512, 1024]
 
     /// `points` is the width it will have. An icon in the Dock has about 53.
     /// The default is a thin line like the Dock's own, in a grey that shows on both light and dark Docks.
