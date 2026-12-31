@@ -48,6 +48,7 @@
 "允許…" = "Autoriser…";
 "要開著，子群組和分隔細線才有效果。關掉視窗沒關係。" = "Les groupes et les traits fins ne fonctionnent que lorsque l’app est ouverte. Vous pouvez fermer la fenêtre.";
 "登入時自動開啟" = "Ouvrir avec la session";
+"重新開機或登入後，要先打開這個 app，才看得到細線和區塊。" = "Après un redémarrage ou une ouverture de session, les traits fins et les blocs n’apparaissent qu’une fois cette app ouverte.";
 "不在 Dock 顯示圖示" = "Ne pas afficher l’icône dans le Dock";
 "Dock 底色" = "Couleur de fond du Dock";
 "不上色" = "Aucune couleur";

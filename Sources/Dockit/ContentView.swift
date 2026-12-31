@@ -107,6 +107,7 @@ struct ContentView: View {
         .task { await model.loadInstalledApps() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.reload()
+            LoginItem.shared.look()
             Task { await model.loadInstalledApps() }
         }
         .onChange(of: undoManager, initial: true) { model.undoManager = undoManager }

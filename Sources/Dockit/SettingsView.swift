@@ -1,12 +1,9 @@
 import DockitCore
-import ServiceManagement
 import SwiftUI
 
 /// The app itself: when it opens, where it shows, and how to remove it.
 struct GeneralSettings: View {
     let model: DockModel
-    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var loginError: String?
     @AppStorage(DockitApp.showsMenuBarIcon) private var showsMenuBarIcon = true
     @AppStorage(DockitApp.hidesDockIcon) private var hidesDockIcon = false
     @AppStorage(AppIcon.backgroundKey) private var iconBackground: String?
@@ -17,8 +14,8 @@ struct GeneralSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("登入時自動開啟", isOn: Binding { opensAtLogin } set: { setOpensAtLogin($0) })
-                if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
+                Toggle("登入時自動開啟", isOn: Binding { LoginItem.shared.isOn } set: { LoginItem.shared.set($0) })
+                if let error = LoginItem.shared.error { Text(error).font(.caption).foregroundStyle(.red) }
             } footer: {
                 note(localized("要開著，子群組和分隔細線才有效果。關掉視窗沒關係。"))
             }
@@ -96,16 +93,6 @@ struct GeneralSettings: View {
                 Text("會拿掉 Dock 裡的分隔線、子群組和資料夾，app 的順序不變。設定和所有備份會刪掉，系統給的權限會重設，app 會丟進垃圾桶。這無法復原。")
             }
         }
-    }
-
-    private func setOpensAtLogin(_ isOn: Bool) {
-        do {
-            if isOn { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            loginError = nil
-        } catch {
-            loginError = String(localized: "無法變更：\(error.localizedDescription)", bundle: .shown)
-        }
-        opensAtLogin = SMAppService.mainApp.status == .enabled
     }
 }
 
