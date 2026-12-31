@@ -39,6 +39,7 @@ The app is not notarized yet. The first time, macOS refuses to open it: allow it
 - **Screen Recording** is only needed for blocks. The gaps are covered with what is behind the Dock; the recording is shown and never saved.
 - Settings and backups are in `~/Library/Application Support/Dockit`.
 - The window is light or dark like the system, or always one of the two: Settings › General › Appearance. What the app shows at the Dock follows the system, as the Dock does.
+- Settings › About has the version, the switch for automatic updates, and links to the website, the source code and the issues, where problems can be reported.
 - The interface is in English, Traditional Chinese, Simplified Chinese, Japanese, Korean, French, German and Spanish.
 
 ## Build
