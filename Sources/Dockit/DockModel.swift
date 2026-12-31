@@ -20,6 +20,13 @@ final class DockModel {
     private var installed: [DockTile] = []
     var isApplying = false
     var status: Status?
+    /// How far the Mac's model is with being asked where the apps belong. Nil when it is not.
+    var sorting: Sorting?
+    /// What the last sorting moved, for as long as that is marked.
+    var sorted: Sorted?
+    @ObservationIgnored var sortingTask: Task<Void, Never>?
+    /// What is asked about the categories that the rules do not know. Tests answer in its place.
+    @ObservationIgnored var sortingModel = SortingModel.apple
     /// The backup from the last "apply", while going back to it is still on offer.
     var revertible: DockBackup?
 

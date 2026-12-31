@@ -11,6 +11,9 @@ struct DockPreview: View {
     private static let finder = NSWorkspace.shared.icon(forFile: "/System/Library/CoreServices/Finder.app")
     private static let trash = NSImage(named: NSImage.trashEmptyName) ?? NSImage()
 
+    /// The line under the strip is this high whatever is in it, so that what is below stays in place.
+    private static let lineHeight: CGFloat = 16
+
     @Environment(\.displayScale) private var displayScale
 
     /// How the blocks will look, with what is chosen.
@@ -73,17 +76,22 @@ struct DockPreview: View {
                 strip(size: 24)
                 ScrollView(.horizontal) { strip(size: 24).padding(.horizontal, 20) }
             }
-            HStack(spacing: 10) {
-                let count = model.changeCount
-                Text(model.hasChanges ? "預覽：有 \(count) 處尚未套用" : "與目前的 Dock 相同")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.numericText())
-                if model.canDiscard {
-                    Button("放棄變更") { model.discardChanges() }
-                        .buttonStyle(.link)
-                        .help("回到目前 Dock 的樣子，可以用 ⌘Z 還原")
+            if let sorting = model.sorting {
+                SortingProgress(sorting: sorting) { model.cancelSorting() }.frame(height: Self.lineHeight)
+            } else {
+                HStack(spacing: 10) {
+                    let count = model.changeCount
+                    Text(model.hasChanges ? "預覽：有 \(count) 處尚未套用" : "與目前的 Dock 相同")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
+                    if model.canDiscard {
+                        Button("放棄變更") { model.discardChanges() }
+                            .buttonStyle(.link)
+                            .help("回到目前 Dock 的樣子，可以用 ⌘Z 還原")
+                    }
                 }
+                .frame(height: Self.lineHeight)
             }
         }
         .frame(maxWidth: .infinity)
@@ -177,6 +185,7 @@ struct DockPreview: View {
                     if let first = members.first {
                         icon(model.icon(for: group, in: category), String(localized: "\(group.name)（子群組）", bundle: .shown), size)
                             .overlay { ring(members.contains { model.selection.contains($0.id) }, size) }
+                            .sortedDot(marks(members), iconSize: size)
                             .onTapGesture {
                                 // Its apps, which are what can be selected.
                                 model.selection = Set(members.map(\.id))
@@ -225,6 +234,7 @@ struct DockPreview: View {
             // In blocks the folder's own icon is enough.
             underlined(category, isQuiet: isSplit) {
                 icon(model.folderIcon(for: category), String(localized: "\(category.name)（資料夾）", bundle: .shown), size)
+                    .sortedDot(marks(model.tiles(in: category.id)), iconSize: size)
                     .onTapGesture { state.info = (category.id, .preview) }
             }
         }
@@ -247,12 +257,16 @@ struct DockPreview: View {
             model.select(tile.id, keys.contains(.command) ? .toggle : keys.contains(.shift) ? .extend : .replace)
             state.show(tile.id)
         }
-        return icon(model.icon(for: tile), tile.label, size)
+        return icon(model.icon(for: tile), model.title(of: tile), size)
+            .sortedDot(model.sortedMove(of: tile.id) != nil, iconSize: size)
             .overlay { ring(model.selection.contains(tile.id), size) }
+            .askedAbout(model.sorting?.id == tile.id, cornerRadius: size * 0.26, outset: 3)
             .onTapGesture(perform: select)
             // An image has no press of its own for VoiceOver.
             .accessibilityAction(.default, select)
     }
+
+    private func marks(_ tiles: [DockTile]) -> Bool { tiles.contains { model.sortedMove(of: $0.id) != nil } }
 
     @ViewBuilder
     private func ring(_ isSelected: Bool, _ size: CGFloat) -> some View {

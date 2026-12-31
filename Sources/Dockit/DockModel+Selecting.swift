@@ -147,6 +147,7 @@ extension DockModel {
     func shift(tileIDs: [String], by offset: Int) {
         let chosen = Set(tileIDs)
         let ordered = boardCategories.flatMap { tiles(in: $0.id) }.filter { chosen.contains($0.id) }
+        sorting?.moved.formUnion(chosen)
         let count = ordered.count
         let name = count == 1 ? String(localized: "移動「\(ordered[0].label)」", bundle: .shown)
             : String(localized: "移動 \(count) 個 app", bundle: .shown)
