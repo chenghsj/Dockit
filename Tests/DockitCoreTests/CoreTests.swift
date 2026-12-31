@@ -102,6 +102,8 @@ private func divider(_ index: Int) -> DockSection.Gap {
         ("com.anthropic.claudefordesktop", "Claude", "developer-tools", false, "ai"),
         ("com.apple.mail", "郵件", "productivity", false, "communication"),
         ("com.apple.Terminal", "終端機", "utilities", false, "development"),
+        ("com.apple.DiskUtility", "磁碟工具程式", nil, false, "utilities"),
+        ("com.apple.Magnifier", "放大鏡", nil, false, "utilities"),
         ("org.mozilla.firefox", "Firefox", "productivity", true, "browser"),
         ("com.t3tools.t3code", "T3 Code", "developer-tools", true, "development"),
         ("local.cheng.fubon-trading-launcher", "Fubon Trading", nil, false, "finance"),

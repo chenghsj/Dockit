@@ -121,7 +121,7 @@ public enum Categorizer {
             "utilities": [
                 "com.raycast.macos", "com.runningwithcrayons.alfred", "com.hegenberg.bettertouchtool",
                 "com.tw93.moleapp", "com.apple.passwords", "com.apple.screencontinuity",
-                "com.apple.calculator", "com.apple.clock",
+                "com.apple.calculator", "com.apple.clock", "com.apple.diskutility", "com.apple.magnifier",
             ],
         ]
         return Dictionary(uniqueKeysWithValues: groups.flatMap { category, ids in ids.map { ($0, category) } })
