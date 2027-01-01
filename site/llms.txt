@@ -3,7 +3,7 @@
 > Dockit is a free, open-source Mac app that sorts the apps in the macOS Dock into categories and separates the categories with lines, gaps, or blocks. It arranges the Dock that comes with macOS and does not replace it.
 
 - Website: https://chenghsj.github.io/Dockit/
-- Download (version {{version}}): https://github.com/chenghsj/Dockit/releases/download/v{{version}}/Dockit-{{version}}.dmg
+- Download (latest version): https://github.com/chenghsj/Dockit/releases/latest/download/Dockit.dmg
 - Requires: macOS 14 or later
 - Price: free
 - License: MIT
