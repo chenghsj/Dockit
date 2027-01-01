@@ -72,6 +72,7 @@
 "結束時還原 Dock" = "Restaurer le Dock à la fermeture de l’app";
 "拿掉所有分隔，子群組裡的 app 在原處展開，資料夾裡的排到最後，自訂指示燈換回系統的圓點。下次打開會自動套用回來。" = "Retire tous les séparateurs. Les apps de chaque groupe s’affichent à la place du groupe et celles des dossiers passent à la fin. Les points du système remplacent les indicateurs personnalisés. La disposition est automatiquement réappliquée à la prochaine ouverture de l’app.";
 "%@ 秒" = "%@ s";
+"%@ 倍" = "%@×";
 "無法變更：%@" = "Modification impossible : %@";
 "合成子群組" = "Créer un groupe";
 "往前移" = "Avancer";

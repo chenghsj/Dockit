@@ -169,13 +169,20 @@ final class DockWatcher {
 
     private var now: TimeInterval { system.now }
 
-    var isPointerNearDock: Bool {
+    var isPointerNearDock: Bool { isPointerNearDock(within: 3) }
+
+    /// Whether the pointer may be at the edge before it is next heard of, of a Dock that comes as soon as it is
+    /// there. This app hears of the pointer some twenty times a second, in which it can go this far, and what
+    /// slides with the Dock has to be ready by then. A Dock that waits leaves the time for it.
+    var isPointerComing: Bool { hides && callTime < 0.1 && isPointerNearDock(within: 150) }
+
+    private func isPointerNearDock(within distance: CGFloat) -> Bool {
         var edge = edge
         // Items that grow under the pointer reach further than the Dock says.
         if let reach { edge.thickness = isMagnified ? max(edge.thickness, reach) : reach }
         let pointer = system.pointer
         // The Dock stays until the pointer is a little beyond it.
-        return system.hasScreen { edge.band(of: $0).insetBy(dx: -3, dy: -3).contains(pointer) }
+        return system.hasScreen { edge.band(of: $0).insetBy(dx: -distance, dy: -distance).contains(pointer) }
     }
 
     /// Whether the pointer keeps the Dock on the screen: it is at the Dock, or its button went down there and
@@ -321,7 +328,7 @@ final class DockWatcher {
 
     /// Whether the places of a Dock that hides are wanted now. Also before it first comes by itself: it can only
     /// be followed once it has said how large it is.
-    private var needsPlaces: Bool { isKept || reach == nil && isStirred }
+    private var needsPlaces: Bool { isKept || isPointerComing || reach == nil && isStirred }
 
     private func folderShare(_ url: URL) -> CGFloat? { folderShares[url.standardizedFileURL.path] }
 
@@ -352,8 +359,11 @@ final class DockWatcher {
     /// has been called is part of it.
     private func sight() -> DockPresence.Sight {
         notePointer()
+        // Once for both that go by it: the pointer may have moved on by the second time.
+        let isKept = isKept
         return DockPresence.Sight(
-            time: now, hides: hides, isKept: isKept, isCalled: isCalled, geometry: geometry, slideTime: slideTime
+            time: now, hides: hides, isKept: isKept, isCalled: isCalled, isExpected: isKept || isPointerComing, geometry: geometry,
+            slideTime: slideTime
         ) { [self] in
             (system.isShown, now)
         }

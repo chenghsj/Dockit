@@ -81,6 +81,23 @@ import Testing
         .sorted { $0[0] < $1[0] }
     }
 
+    // MARK: Before the Dock comes
+
+    @Test func theCoverOfADockThatIsYetToComeWaitsOutOfSight() throws {
+        let dock = dock([place(.item(nil), 600, 55), place(.spacer, 655, 27.5), place(.item(nil), 682.5, 55)], from: 592, length: 153.5, thickness: 66)
+        let blocks = blocks(on: dock)
+        for isMagnified in [false, true] {
+            let away = scene(dock, isMagnified: isMagnified) { ($0.slide.shown, $0.slide.awaited) = (nil, dock) }
+            var cover = BlockCover(canMend: true)
+            let waiting = try look(with: &cover, at: 100, away, blocks, followed: nil)
+            #expect(waiting.path.boundingBoxOfPath.maxY - waiting.distance <= 0 && waiting.next == nil)
+            #expect((waiting.mends.inner + waiting.mends.outer).allSatisfy { $0.maxY - waiting.distance <= 0 })
+            // The same cover as the one it comes in with.
+            let coming = try look(with: &cover, at: 100.02, scene(dock, isMagnified: isMagnified) { $0.slide.away = 0.5 }, blocks, followed: 30)
+            #expect(coming.path == waiting.path && coming.mends == waiting.mends)
+        }
+    }
+
     // MARK: Where the Dock is cut
 
     @Test func aDockWithRecentAppsAndLinesOfBothKindsIsCutAtTheRestOnly() throws {

@@ -76,7 +76,7 @@ import Testing
         var presence = DockPresence()
         func look(at time: TimeInterval, isKept: Bool) -> DockPresence.Look {
             let sight = DockPresence.Sight(
-                time: time, hides: true, isKept: isKept, isCalled: isKept, geometry: Self.geometry, slideTime: 0.2
+                time: time, hides: true, isKept: isKept, isCalled: isKept, isExpected: isKept, geometry: Self.geometry, slideTime: 0.2
             ) { (true, time) }
             return presence.look(at: time, sight, followed: { nil }, pointer: .zero, isPointerAtEdge: false, isNeeded: true)
         }

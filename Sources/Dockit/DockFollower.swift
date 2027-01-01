@@ -56,6 +56,9 @@ final class DockFollower: @unchecked Sendable {
     /// What slides with the Dock: the cover of a Dock in blocks, and the thin lines.
     private var riders: [(layer: CALayer, home: CGPoint, side: DockEdge.Side)] = []
 
+    /// How much further than the Dock anything that slides with it may reach.
+    private static let spare: CGFloat = 10
+
     private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     /// Has the Dock followed for the next moments. To be said again and again for as long as it may move.
@@ -107,6 +110,8 @@ final class DockFollower: @unchecked Sendable {
 
     /// With the lock held. All that slides with the Dock, or `only` one of them.
     private func put(_ away: CGFloat, only: CALayer? = nil) {
+        // With none of the Dock on the screen, nothing of what slides with it is, which may reach further in than the Dock.
+        let away = way.map { away >= $0.length ? away + Self.spare : away } ?? away
         var hasMoved = false
         for rider in riders where only == nil || rider.layer === only {
             let outwards = rider.side.outwards
