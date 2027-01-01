@@ -156,10 +156,10 @@ private struct GuideView: View {
         guard #available(macOS 27.3, *) else {
             return [String(localized: "在系統設定的清單裡打開 \(AppIdentity.name)。", bundle: .shown)]
         }
+        // What the system does not say by itself. It asks for the password without being told of.
         return [
             String(localized: "按「+」，選 \(AppIdentity.name)", bundle: .shown),
             localized("選「覆蓋系統防護」"),
-            localized("確認警告，輸入密碼"),
         ]
     }
 
@@ -188,7 +188,6 @@ private struct GuideView: View {
                         Text(step).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                note(String(localized: "\(AppIdentity.name) 只用它讀取 Dock 的位置，和告訴 Dock 滑鼠在哪裡。", bundle: .shown))
                 if takesLong { note(String(localized: "清單裡已經有 \(AppIdentity.name) 卻沒有作用時，先移除再加一次。", bundle: .shown)) }
             case .partly:
                 Text("只允許部分 app")

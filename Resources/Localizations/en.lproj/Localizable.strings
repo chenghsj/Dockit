@@ -374,12 +374,10 @@
 "允許 %@" = "Allow %@";
 "按「+」，選 %@" = "Click “+” and choose %@";
 "選「覆蓋系統防護」" = "Choose “Override System Protections”";
-"確認警告，輸入密碼" = "Confirm the warnings and enter your password";
 "在清單裡選 %@，按「−」移除，再按「+」加一次，改選「覆蓋系統防護」。" = "Select %@ in the list, click “−” to remove it, then click “+” to add it again and choose “Override System Protections”.";
 "子群組開著時讓 Dock 留著，要重新開啟這個 app 後才有作用。" = "Keeping the Dock visible while a group is open works once this app is reopened.";
 "稍後" = "Later";
 "在系統設定的清單裡打開 %@。" = "Turn on %@ in the list in System Settings.";
-"%@ 只用它讀取 Dock 的位置，和告訴 Dock 滑鼠在哪裡。" = "%@ only uses it to read where the Dock is and to tell the Dock where the pointer is.";
 "清單裡已經有 %@ 卻沒有作用時，先移除再加一次。" = "If %@ is in the list already and it does not work, remove it and add it again.";
 "先不要" = "Not Now";
 "打開系統設定…" = "Open System Settings…";
