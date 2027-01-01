@@ -1,12 +1,9 @@
 import Foundation
 import Observation
 
-/// Whether the blocks that were applied are shown right now. Turning them off ends the recording of the screen at
-/// once, and nothing of the Dock itself changes, so this does not wait for "apply": protected films, as those of
-/// Netflix, do not play while the screen is recorded.
-///
-/// Ending the recording from the system's own menu turns them off too. A recording that came back by itself
-/// could not be got rid of.
+/// Whether the blocks that were applied are shown right now. Ending the recording of the screen from the system's own
+/// menu turns them off, until they are asked for again in the window: a recording that came back by itself could not
+/// be got rid of. Nothing of the Dock itself changes, so neither waits for "apply".
 @MainActor @Observable
 final class BlockSwitch {
     static let shared = BlockSwitch(defaults: .standard)

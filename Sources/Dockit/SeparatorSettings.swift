@@ -6,14 +6,11 @@ import SwiftUI
 /// is in blocks. The preview above the settings shows each change right away.
 struct SeparatorSettings: View {
     let model: DockModel
-    @AppStorage(DockitApp.showsMenuBarIcon) private var showsMenuBarIcon = true
     private var maySplit: Bool { Permissions.shared.mayRecordScreen }
     /// What the recording does to protected films, which is worst with a Dock that never hides.
     private var filmNote: String {
-        if model.timing.hides { return localized("錄製時可能影響部分串流影片播放。") }
-        // Without the icon the quick switch is nowhere.
-        return showsMenuBarIcon
-            ? localized("Dock 一直顯示時會持續錄製，可能影響部分串流影片播放。看影片時可以從選單列圖示關掉「顯示區塊」，或讓 Dock 自動隱藏。")
+        model.timing.hides
+            ? localized("錄製時可能影響部分串流影片播放。")
             : localized("Dock 一直顯示時會持續錄製，可能影響部分串流影片播放。看影片時可以關掉上面的開關，或讓 Dock 自動隱藏。")
     }
 

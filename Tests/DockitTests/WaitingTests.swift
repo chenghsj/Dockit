@@ -84,6 +84,10 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(!model.maySplitDock && model.hasChanges)
         model.discardChanges()
         #expect(model.maySplitDock)
+        // For the time of a film: turned on again they are back, with nothing to apply.
+        model.setSplitsDock(false)
+        model.setSplitsDock(true)
+        #expect(model.maySplitDock && !model.hasChanges && model.applied.drawnThings.contains(.blocks))
     }
 
     @Test func theTwoPlacesAfterTheLastAppWaitToo() async throws {
