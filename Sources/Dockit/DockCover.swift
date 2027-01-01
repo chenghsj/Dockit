@@ -142,6 +142,9 @@ struct WindowLooks {
 /// The cover's window stays where the Dock is when it has come up, and what it shows slides in and out
 /// with the Dock: a `DockFollower` puts it where the Dock says it is. A cover that waited at the Dock's place
 /// would have the shape of the blocks before the Dock is there, and the Dock would be seen sliding into it.
+/// So while the Dock is away with the pointer near it, the cover waits out of sight, and comes in with the Dock's
+/// first step. Put there once the Dock is seen, it was late by a picture or two, which is most of the way of a
+/// Dock that is set to slide fast.
 /// It would also be in front of the name that the Dock shows above an item, which is in the Dock's own window
 /// and so not in the recording: the name goes down with the Dock when that leaves, through where the cover was.
 /// The cover reaches no further beyond the bar than the name is from it.
@@ -204,7 +207,7 @@ final class DockCover: NSObject {
     func update(_ scene: DockScene, _ blocks: BlockLook, _ cut: BlockLook.Drawn) {
         settling?.cancel()
         guard cut.covers, let screen = NSScreen.screens.first else { return stop() }
-        let strip = scene.slide.places.map { Self.part(for: $0, of: screen.frame, recorded: recording.strip) } ?? recording.strip
+        let strip = scene.slide.carried.map { Self.part(for: $0, of: screen.frame, recorded: recording.strip) } ?? recording.strip
             ?? Self.strip(of: screen.frame, at: scene.edge)
         keepRecording(strip, on: screen, isQuick: scene.isNear, isStirred: scene.isStirred)
         guard let recorded = recording.strip, hasPicture, recording.leavesOutOwn, !awaitsPicture(scene),

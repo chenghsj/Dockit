@@ -17,7 +17,7 @@ private final class LookedAt {
     /// How often the window list was looked at, and how long it takes to answer.
     private(set) var asks = 0
     var answersAfter: TimeInterval = 0
-    let slideTime = 0.5
+    let slideTime = 1.0
 
     init() {
         let safari = URL(fileURLWithPath: "/Applications/Safari.app")
@@ -28,7 +28,7 @@ private final class LookedAt {
 
     private func sight(at time: TimeInterval) -> DockPresence.Sight {
         DockPresence.Sight(
-            time: time, hides: hides, isKept: isKept, isCalled: isCalled, geometry: geometry, slideTime: slideTime
+            time: time, hides: hides, isKept: isKept, isCalled: isCalled, isExpected: isKept, geometry: geometry, slideTime: slideTime
         ) { [self] in
             asks += 1
             return (isOnScreen, time + answersAfter)
@@ -52,8 +52,8 @@ private final class LookedAt {
 }
 
 /// How much is beyond the edge, `time` after it came or after the pointer left, for a Dock with the setting above.
-private func arriving(_ time: TimeInterval) -> Double { DockSlide.away(arrivingFor: time + DockSlide.drawingTime, duration: 0.5) }
-private func leaving(_ time: TimeInterval) -> Double { DockSlide.away(leavingFor: time, duration: 0.5) }
+private func arriving(_ time: TimeInterval) -> Double { DockSlide.away(arrivingFor: time + DockSlide.drawingTime, duration: 1) }
+private func leaving(_ time: TimeInterval) -> Double { DockSlide.away(leavingFor: time, duration: 1) }
 private func isClose(_ one: Double, _ other: Double) -> Bool { abs(one - other) < 0.000001 }
 
 /// Whether the Dock is on the screen and how much of it, from one look to the next.
@@ -225,6 +225,33 @@ private func isClose(_ one: Double, _ other: Double) -> Bool { abs(one - other) 
         #expect(!dock.look(at: 13, pointer: 9).isToFollow)
         #expect(dock.look(at: 13.1, pointer: 9, isAtEdge: true).isToFollow)
         #expect(!dock.look(at: 13.2, followed: 0, pointer: 9, isAtEdge: true).isToFollow)
+    }
+
+    /// Set to slide fast, or not at all, it is at its place by the time it is first seen on the screen.
+    @Test func whatSlidesWithTheDockIsReadyBeforeItComes() {
+        let dock = LookedAt()
+        (dock.isOnScreen, dock.isCalled) = (false, false)
+        // The pointer comes near, and does not call it yet.
+        let near = dock.look(at: 10, pointer: 1)
+        #expect(near.awaited == dock.geometry && near.carried == dock.geometry && near.carriedAway == 1)
+        #expect(near.places == nil && near.coming == 0 && !near.isSliding, "Nothing is drawn of it yet")
+        #expect(near.isToFollow && !dock.look(at: 10.02, pointer: 1).isToFollow, "Not for a pointer that only rests there")
+        // It comes, and is carried by its own place from there.
+        (dock.isOnScreen, dock.isCalled) = (true, true)
+        let coming = dock.look(at: 10.04, followed: 13, pointer: 2, isAtEdge: true)
+        #expect(coming.awaited == nil && coming.carried == dock.geometry && coming.carriedAway == 0.2)
+        // It leaves, and is not waited for with the pointer elsewhere.
+        dock.look(at: 11, followed: 0)
+        dock.isKept = false
+        let leaving = dock.look(at: 11.02, followed: 13)
+        #expect(leaving.awaited == nil && leaving.carriedAway == 0.2)
+        #expect(dock.look(at: 12, followed: 70).carried == nil)
+        // Nor is a Dock that does not hide, or one at which nothing is drawn.
+        let other = LookedAt()
+        other.isOnScreen = false
+        #expect(other.look(at: 10, isNeeded: false).carried == nil)
+        other.hides = false
+        #expect(other.look(at: 10.02).carried == nil)
     }
 
     @Test func aDockWithNothingDrawnAtItIsNotAskedFor() {

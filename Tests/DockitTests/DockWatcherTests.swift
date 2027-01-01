@@ -30,6 +30,7 @@ private final class Standin: DockSystem {
     var happens: [Question: () -> Void] = [:]
     var apps = [app("a")]
     var hides = true
+    var delay = 0.0
     var showsRecents = false
     var answer = DockAnswer.places(measure())
     var open: [String?] = []
@@ -57,7 +58,7 @@ private final class Standin: DockSystem {
     func hasScreen(where isSo: (CGRect) -> Bool) -> Bool { screen.map(isSo) ?? false }
     var contents: DockContents? {
         ask(.contents)
-        return DockContents(apps: apps, timing: DockTiming(hides: hides, delay: 0, duration: 0.2), showsRecents: showsRecents)
+        return DockContents(apps: apps, timing: DockTiming(hides: hides, delay: delay, duration: 0.2), showsRecents: showsRecents)
     }
     func places(side: DockEdge.Side, screen: CGRect) -> DockAnswer {
         ask(.places)
@@ -103,6 +104,28 @@ private final class Standin: DockSystem {
             _ = watcher.look(for: lines)
             system.now += 0.05
         }
+    }
+
+    // MARK: Before the Dock comes
+
+    /// Set not to wait, it comes as soon as the pointer is at the edge, which is too late to get anything ready.
+    @Test func aDockThatDoesNotWaitIsReadyForWhileThePointerIsOnItsWay() {
+        system.isOnScreen = false
+        system.place = CGPoint(x: 500, y: 200)
+        // What it is set to is only known from the first look on.
+        _ = watcher.look(for: lines)
+        let coming = watcher.look(for: lines)
+        #expect(watcher.isPointerComing && !watcher.isPointerNearDock)
+        #expect(coming.slide.awaited != nil && !coming.isKept && coming.slide.shown == nil)
+        system.place = Standin.away
+        #expect(watcher.look(for: lines).slide.carried == nil && !watcher.isPointerComing)
+        // One that waits is got ready for once the pointer is near it.
+        system.delay = 0.2
+        system.now += 1.1
+        system.place = CGPoint(x: 500, y: 200)
+        #expect(watcher.look(for: lines).slide.awaited == nil && !watcher.isPointerComing)
+        system.place = Standin.atDock
+        #expect(watcher.look(for: lines).slide.awaited != nil)
     }
 
     // MARK: Reading

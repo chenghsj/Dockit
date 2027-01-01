@@ -9,12 +9,13 @@ public enum DockSide: String, Codable, Sendable, CaseIterable {
 /// Nil values leave the choice to macOS.
 public struct DockTiming: Codable, Equatable, Sendable {
     public static let systemDelay = 0.2
-    public static let systemDuration = 0.5
+    /// Measured: a Dock without a setting slides as one that is set to 1 does, and one set to 0.5 twice as fast.
+    public static let systemDuration = 1.0
 
     public var hides: Bool
     /// Seconds the pointer waits at the edge before the Dock appears.
     public var delay: Double?
-    /// Length of the sliding animation. Zero turns it off.
+    /// Length of the sliding animation, as the Dock counts it: see `DockSlide.share`. Zero turns it off.
     public var duration: Double?
     /// The dots under open apps. Nil in backups from before this was kept.
     public var showsIndicators: Bool?
@@ -51,7 +52,7 @@ public struct DockTiming: Codable, Equatable, Sendable {
 /// from the time, which is only close: when the Dock set off is not known well enough for more.
 public enum DockSlide {
     /// The slide takes this much of the Dock's setting for it: 0.2 seconds with the setting it comes with.
-    public static let share = 0.4
+    public static let share = 0.2
     /// The Dock sets off this long after its windows come to the screen, and after the pointer leaves it.
     public static let delay = 0.047
     /// What this app draws for a moment is seen about this much later.
@@ -59,6 +60,9 @@ public enum DockSlide {
     /// How it gets there: a steady start that slows down as it arrives. A curve with these two control points
     /// is within a point of the Dock all the way.
     public static let curve = (0.33, 0.1, 0.58, 0.9)
+
+    /// How long after it came to the screen, or was left by the pointer, the Dock is at rest for certain.
+    public static func restsAfter(duration: TimeInterval) -> TimeInterval { delay + duration * share + 0.25 }
 
     /// How much of the Dock is still beyond the screen's edge, from 1 to 0, `time` after it came to the screen.
     /// `duration` is the Dock's setting.

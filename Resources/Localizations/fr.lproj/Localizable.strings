@@ -70,6 +70,7 @@
 "結束時還原 Dock" = "Restaurer le Dock à la fermeture de l’app";
 "拿掉所有分隔，子群組裡的 app 在原處展開，資料夾裡的排到最後，自訂指示燈換回系統的圓點。下次打開會自動套用回來。" = "Retire tous les séparateurs. Les apps de chaque groupe s’affichent à la place du groupe et celles des dossiers passent à la fin. Les points du système remplacent les indicateurs personnalisés. La disposition est automatiquement réappliquée à la prochaine ouverture de l’app.";
 "%@ 秒" = "%@ s";
+"%@ 倍" = "%@×";
 "無法變更：%@" = "Modification impossible : %@";
 "合成子群組" = "Créer un groupe";
 "往前移" = "Avancer";
@@ -271,6 +272,7 @@
 "設定" = "Réglages";
 "設定…" = "Réglages…";
 "資料夾在 Dock 右側，macOS 只允許放在那裡。" = "Les dossiers se trouvent à droite du Dock, seul emplacement autorisé par macOS.";
+"資料夾裡不分子群組，app 直接排在一起。改回「逐一顯示」，子群組就會回來。" = "Le dossier n’affiche pas les groupes : toutes les apps sont côte à côte. Les groupes reviennent avec « Une par une ».";
 "退回這次套用" = "Revenir à l’état précédent";
 "逐一顯示" = "Une par une";
 "重新命名類別" = "Renommer la catégorie";

@@ -30,8 +30,13 @@ struct DockSettings: View {
                 .pickerStyle(.segmented)
                 Toggle("自動隱藏 Dock", isOn: Binding { model.timing.hides } set: { set(\.hides, $0) })
                 Group {
-                    slider(localized("出現前等待"), \.delay, standard: DockTiming.systemDelay, zero: localized("立即"))
-                    slider(localized("動畫長度"), \.duration, standard: DockTiming.systemDuration, zero: localized("無動畫"))
+                    slider(localized("出現前等待"), \.delay, standard: DockTiming.systemDelay, zero: localized("立即")) {
+                        String(localized: "\($0) 秒", bundle: .shown)
+                    }
+                    slider(localized("動畫長度"), \.duration, standard: DockTiming.systemDuration, zero: localized("無動畫")) {
+                        // Not seconds: the Dock takes it as a share of the slide it comes with.
+                        String(localized: "\($0) 倍", bundle: .shown)
+                    }
                 }
                 .disabled(!model.timing.hides)
                 LabeledContent {
@@ -122,14 +127,14 @@ struct DockSettings: View {
     }
 
     private func slider(
-        _ name: String, _ path: WritableKeyPath<DockTiming, Double?>, standard: Double, zero: String
+        _ name: String, _ path: WritableKeyPath<DockTiming, Double?>, standard: Double, zero: String,
+        text: (String) -> String
     ) -> some View {
-        let seconds = model.timing[keyPath: path] ?? standard
+        let value = model.timing[keyPath: path] ?? standard
         return SliderRow(
             name: name, value: Binding { model.timing[keyPath: path] ?? standard } set: { set(path, $0) },
             range: 0...1, step: 0.05,
-            text: seconds == 0 ? zero
-                : String(localized: "\(seconds.formatted(.number.precision(.fractionLength(2)))) 秒", bundle: .shown),
+            text: value == 0 ? zero : text(value.formatted(.number.precision(.fractionLength(2)))),
             textWidth: 56, hold: model.holdSlider
         )
     }

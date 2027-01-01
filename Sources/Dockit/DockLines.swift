@@ -66,7 +66,7 @@ final class DockLines {
                 if isDrag { self.cover.pointerDragged() }
                 // Followed closely already, or about to look.
                 guard !self.isFast else { return self.watcher.notePointer(at: place) }
-                guard self.watcher.isPointerAtDock else { return }
+                guard self.watcher.isPointerAtDock || self.watcher.isPointerComing else { return }
                 self.watcher.notePointer(at: place)
                 // Right away, but no more often than the screen is drawn however often the pointer is heard of:
                 // near a Dock that is away, every move comes here.
@@ -146,14 +146,14 @@ final class DockLines {
         cover.update(scene, blocks, cut)
         watcher.follow(scene)
         ends.update(scene, blocks)
-        // The lines come and go with the Dock.
-        if let geometry = slide.places {
-            draw(cut.lines, in: geometry, away: slide.away)
+        // The lines come and go with the Dock, and are ready for it before it comes.
+        if let geometry = slide.carried {
+            draw(cut.lines, in: geometry, away: slide.carriedAway)
         } else {
             lines.hide()
         }
         self.tint(tint, in: slide.shown, away: slide.coming)
-        mark(drawsMarks ? slide.places : nil, drawing, away: slide.away)
+        mark(drawsMarks ? slide.carried : nil, drawing, away: slide.carriedAway)
         let state = "lines=\(cut.lines.count) splits=\(cut.splits) geometry=\(watcher.geometry != nil) shown=\(slide.shown != nil) visible=\(lines.isVisible)"
         if state != lastState {
             lastState = state
