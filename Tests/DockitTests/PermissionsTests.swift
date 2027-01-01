@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 import Testing
@@ -11,6 +12,13 @@ import Testing
         var asked: [Permissions.Use] = []
         var requested: [Permissions.Use] = []
         var opened: [Permissions.Use] = []
+        var reach = Permissions.Reach.none
+        var settingsAreOpen = false
+        var recordsNext = false
+        var looksAtRecording = 0
+        var requestWindows: Set<CGWindowID> = []
+        /// The window that the next request shows.
+        var shows: CGWindowID?
 
         func isGiven(_ use: Permissions.Use) -> Bool {
             asked.append(use)
@@ -18,9 +26,14 @@ import Testing
         }
         func request(_ use: Permissions.Use) -> Bool {
             requested.append(use)
+            if let window = shows { requestWindows.insert(window) }
             return given.contains(use)
         }
         func openSettings(for use: Permissions.Use) { opened.append(use) }
+        func recordsOnceReopened() async -> Bool {
+            looksAtRecording += 1
+            return recordsNext
+        }
     }
 
     @Test func whetherTheScreenCanBeRecordedIsAskedRarely() {
@@ -53,17 +66,101 @@ import Testing
         #expect(permissions.mayTellDock && permissions.mayTellDock && system.asked.filter { $0 == .tellingDock }.count == 1)
     }
 
-    @Test func askingOpensTheSettingsOnlyWhileThePermissionIsMissing() {
+    @Test func askingOpensTheSettingsOnlyWhileThePermissionIsMissing() async {
         let system = Fake()
-        let permissions = Permissions(system: system)
-        for use in [Permissions.Use.readingDock, .tellingDock, .recordingScreen] { permissions.ask(for: use) }
+        let permissions = Permissions(system: system, patience: .zero)
+        for use in [Permissions.Use.readingDock, .tellingDock, .recordingScreen] { await permissions.ask(for: use)?.value }
         #expect(system.requested == [.readingDock, .tellingDock, .recordingScreen] && system.opened == system.requested)
-        // Once as the app opens, there is only the system's own request.
+        // The request alone opens nothing.
         permissions.request(.tellingDock)
         #expect(system.requested.count == 4 && system.opened.count == 3 && !permissions.mayTellDock)
         system.given = [.tellingDock]
-        permissions.ask(for: .tellingDock)
+        await permissions.ask(for: .tellingDock)?.value
         #expect(system.opened.count == 3 && permissions.mayTellDock)
+    }
+
+    @Test func theSettingsStayClosedWhereTheSystemAsksItself() async {
+        let system = Fake()
+        let permissions = Permissions(system: system, patience: .milliseconds(1))
+        system.shows = 7
+        await permissions.ask(for: .recordingScreen)?.value
+        #expect(system.requested == [.recordingScreen] && system.opened.isEmpty)
+        // It is still there, maybe behind other windows, and no other one shows.
+        await permissions.ask(for: .recordingScreen)?.value
+        #expect(system.opened == [.recordingScreen])
+    }
+
+    @Test func askingTwiceInARowOpensTheSettingsOnce() async {
+        let system = Fake()
+        let permissions = Permissions(system: system, patience: .milliseconds(30))
+        let first = permissions.ask(for: .recordingScreen)
+        await permissions.ask(for: .recordingScreen)?.value
+        await first?.value
+        #expect(system.opened == [.recordingScreen])
+    }
+
+    @Test func aPermissionForOtherAppsIsNotOneForTheDock() {
+        let system = Fake()
+        let permissions = Permissions(system: system)
+        #expect(!permissions.mayReadDock && permissions.accessibility == .missing)
+        system.reach = .some
+        #expect(!permissions.mayReadDock && !permissions.readsDock && permissions.accessibility == .partly)
+        system.given = [.readingDock]
+        // For views, as of the last look.
+        #expect(!permissions.readsDock)
+        #expect(permissions.mayReadDock && permissions.readsDock && permissions.accessibility == .partly)
+    }
+
+    /// As the system has it in an app that was open when its user allowed everything.
+    @Test func allThatIsGivenToARunningAppCountsOnceItIsOpenedAgain() {
+        let system = Fake()
+        let permissions = Permissions(system: system)
+        (system.given, system.reach) = ([.readingDock], .all)
+        for use in [Permissions.Use.readingDock, .tellingDock] { permissions.look(at: use) }
+        #expect(permissions.readsDock && !permissions.mayTellDock && permissions.accessibility == .needsReopening)
+        system.given.insert(.tellingDock)
+        permissions.look(at: .tellingDock)
+        #expect(permissions.accessibility == .given)
+    }
+
+    @Test func openingAgainIsOfferedOnlyOnceRecordingIsAllowed() async {
+        let system = Fake()
+        let permissions = Permissions(system: system, pause: .milliseconds(1), patience: .zero)
+        system.settingsAreOpen = true
+        let page = Task { await permissions.watchRecording() }
+        // Asking for it is not having it.
+        await permissions.ask(for: .recordingScreen)?.value
+        while system.looksAtRecording < 3 { await Task.yield() }
+        #expect(permissions.recording == .missing)
+        system.recordsNext = true
+        while permissions.recording == .missing { await Task.yield() }
+        #expect(permissions.recording == .needsReopening)
+        // Taken back before the app was opened again.
+        system.recordsNext = false
+        while permissions.recording == .needsReopening { await Task.yield() }
+        // Should it count at once, there is nothing more to find out.
+        system.given = [.recordingScreen]
+        system.now += 10
+        await page.value
+        #expect(permissions.recording == .given)
+    }
+
+    @Test func recordingIsLookedAtOnlyWhileTheSettingsAreOpen() async throws {
+        let system = Fake()
+        let permissions = Permissions(system: system, pause: .milliseconds(1))
+        let page = Task { await permissions.watchRecording() }
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(system.looksAtRecording == 1)
+        system.settingsAreOpen = true
+        while system.looksAtRecording < 4 { await Task.yield() }
+        // Given right before they were closed.
+        (system.settingsAreOpen, system.recordsNext) = (false, true)
+        while permissions.recording == .missing { await Task.yield() }
+        let looks = system.looksAtRecording
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(system.looksAtRecording <= looks + 1)
+        page.cancel()
+        await page.value
     }
 
     @Test func aPermissionGivenWhileAPageShowsIsNoticed() async throws {

@@ -12,7 +12,12 @@ enum Launch {
 
     private static let asks = "DOCKIT_ASKS_WHICH_COPY"
 
+    /// Set for the copy that only answers whether it may record the screen, with how it ends. See `Permissions`.
+    static let asksToRecord = "DOCKIT_ASKS_TO_RECORD"
+    nonisolated static let mayRecord: Int32 = 10
+
     static func main() {
+        if ProcessInfo.processInfo.environment[asksToRecord] != nil { exit(CGPreflightScreenCaptureAccess() ? mayRecord : 0) }
         if ProcessInfo.processInfo.environment[asks] != nil { Question.ask() }
         takeCurrentName()
         runAlone()

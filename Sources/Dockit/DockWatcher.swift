@@ -133,12 +133,27 @@ final class DockWatcher {
         side == .bottom && !isMagnified && !showsRecents
     }
 
-    /// Whether nothing can be drawn at the Dock as it is now, for want of the permission under Accessibility.
-    static var lacksPermission: Bool {
-        guard !Permissions.shared.mayReadDock else { return false }
+    /// What cannot be drawn at the Dock for want of the permission under Accessibility.
+    enum Lack {
+        /// Anything: where the items are is not known.
+        case places
+        /// What is to be seen when the Dock comes by itself, as while all windows are shown side by side. Only the
+        /// Dock tells that it does. Once the pointer calls it, all is there.
+        case alone
+    }
+
+    static func lack(isAllowed: Bool, side: DockEdge.Side, isMagnified: Bool, showsRecents: Bool, hides: Bool) -> Lack? {
+        if isAllowed { return nil }
+        guard isWorkedOut(side: side, isMagnified: isMagnified, showsRecents: showsRecents) else { return .places }
+        return hides ? .alone : nil
+    }
+
+    /// The same for the Dock as it is now.
+    static var lack: Lack? {
         let preferences = DockPreferences()
-        return !isWorkedOut(
-            side: DockEdge.current.side, isMagnified: preferences.isMagnified, showsRecents: preferences.showsRecents
+        return lack(
+            isAllowed: Permissions.shared.mayReadDock, side: DockEdge.current.side, isMagnified: preferences.isMagnified,
+            showsRecents: preferences.showsRecents, hides: preferences.hides
         )
     }
 

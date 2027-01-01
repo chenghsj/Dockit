@@ -68,6 +68,8 @@ public struct DockPreferences: DockStore {
 
     // These are as of the last `read`, which has the system look for changes.
 
+    /// Whether the Dock hides itself.
+    public var hides: Bool { CFPreferencesGetAppBooleanValue(Self.hides as CFString, cfDomain, nil) }
     /// Whether items grow under the pointer.
     public var isMagnified: Bool { value(Self.magnifies) as? Bool == true }
     /// How large an item's picture is, in points.

@@ -49,6 +49,8 @@ final class WindowState {
     /// The category whose settings are open, and where.
     var info: (id: String, place: Place)?
     var confirmsReset = false
+    /// What the sheet about Accessibility is shown for.
+    var asking: Permissions.Use?
     var page = WindowPage.arrange {
         didSet { if page != .arrange { settingsPage = page } }
     }

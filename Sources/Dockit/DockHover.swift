@@ -75,9 +75,7 @@ final class DockHover {
             self.watcher.refresh(maxAge: self.watcher.followingAge)
             self.hold.hear(openByClick: groups)
         }
-        // The system asks once by itself. Its list in System Settings is only opened by the button.
         Permissions.shared.look(at: .tellingDock)
-        if keepsDock, !Permissions.shared.mayTellDock { Permissions.shared.request(.tellingDock) }
         DockWatcher.afterLaunch { [weak self] in self?.update() }
     }
 

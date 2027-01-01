@@ -5,13 +5,9 @@ import SwiftUI
 /// and goes. The latter are the Dock's own settings, so they wait for "apply" like the arrangement.
 struct DockSettings: View {
     let model: DockModel
-    /// Whether the Dock's places are not to be had, so that neither the colour nor the marks can be drawn.
-    @State private var lacksPlaces = DockWatcher.lacksPermission
 
     var body: some View {
         Form {
-            // Only with something chosen that needs it. The marks would leave the Dock with none at all.
-            if lacksPlaces, model.dockTint != nil || model.marks == .own { PlacesRequest() }
             Section {
                 LabeledContent("Dock 底色") {
                     HStack {
@@ -71,7 +67,6 @@ struct DockSettings: View {
             if model.marks == .own { indicator }
         }
         .settingsPage()
-        .watchesPlaces($lacksPlaces)
     }
 
     private var style: IndicatorStyle { model.settings.indicator }
