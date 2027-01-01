@@ -1,7 +1,7 @@
 import Observation
 import ServiceManagement
 
-/// Whether the app opens by itself at login, for every page that shows it or offers to turn it on.
+/// Whether the app opens by itself at login.
 @MainActor @Observable
 final class LoginItem {
     static let shared = LoginItem(system: SystemLoginItem())

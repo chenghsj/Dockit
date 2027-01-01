@@ -5,9 +5,13 @@ import SwiftUI
 /// and goes. The latter are the Dock's own settings, so they wait for "apply" like the arrangement.
 struct DockSettings: View {
     let model: DockModel
+    /// Whether the Dock's places are not to be had, so that neither the colour nor the marks can be drawn.
+    @State private var lacksPlaces = DockWatcher.lacksPermission
 
     var body: some View {
         Form {
+            // Only with something chosen that needs it. The marks would leave the Dock with none at all.
+            if lacksPlaces, model.dockTint != nil || model.marks == .own { PlacesRequest() }
             Section {
                 LabeledContent("Dock 底色") {
                     HStack {
@@ -53,9 +57,9 @@ struct DockSettings: View {
                 Text("Dock 的位置和出現方式")
             } footer: {
                 HStack(alignment: .top) {
-                    note(localized("按「套用」後生效。這些和系統設定裡的是同一個，在那裡改了這裡也會跟著。子群組的彈出視窗會跟著圓點的設定。"))
+                    note(localized("按「套用」後生效。位置和自動隱藏與系統設定同步。子群組的彈出視窗跟著系統圓點的設定。"))
                     Spacer()
-                    Button("系統預設") {
+                    Button("重設等待和動畫") {
                         var standard = model.timing
                         (standard.delay, standard.duration) = (nil, nil)
                         model.setTiming(standard)
@@ -67,6 +71,7 @@ struct DockSettings: View {
             if model.marks == .own { indicator }
         }
         .settingsPage()
+        .watchesPlaces($lacksPlaces)
     }
 
     private var style: IndicatorStyle { model.settings.indicator }

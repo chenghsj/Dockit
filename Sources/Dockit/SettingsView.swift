@@ -17,10 +17,13 @@ struct GeneralSettings: View {
                 Toggle("登入時自動開啟", isOn: Binding { LoginItem.shared.isOn } set: { LoginItem.shared.set($0) })
                 if let error = LoginItem.shared.error { Text(error).font(.subheadline).foregroundStyle(.red) }
             } footer: {
-                note(localized("要開著，子群組和分隔細線才有效果。關掉視窗沒關係。"))
+                note(localized("細線、區塊、Dock 底色、自訂指示燈，還有滑鼠移上去彈出子群組，都要這個 app 開著才有。"))
             }
             Section {
-                Toggle("顯示選單列圖示", isOn: $showsMenuBarIcon)
+                Toggle(isOn: $showsMenuBarIcon) {
+                    Text("顯示選單列圖示")
+                    Text("關閉這個圖示後，關掉視窗就會結束這個 app。")
+                }
                 Toggle(isOn: $hidesDockIcon) {
                     Text("不在 Dock 顯示圖示")
                     Text("視窗開著時也不出現在 Dock 和 app 切換器。")
@@ -65,7 +68,7 @@ struct GeneralSettings: View {
             Section {
                 Toggle(isOn: Binding { model.settings.leavesDockPlain } set: { model.setLeavesDockPlain($0) }) {
                     Text("結束時還原 Dock")
-                    Text("拿掉分隔線、子群組和資料夾，app 的順序不變。下次打開會自動套用回來。")
+                    Text("拿掉所有分隔，子群組裡的 app 在原處展開，資料夾裡的排到最後，自訂指示燈換回系統的圓點。下次打開會自動套用回來。")
                 }
             }
             if Uninstaller.isOffered {
@@ -90,7 +93,7 @@ struct GeneralSettings: View {
             if let other = Uninstaller.otherCopy {
                 Text("\(other) 還在這台 Mac 上，兩者共用 Dock 的排列、設定和備份，所以這些會留著。這一份自己的偏好設定和權限會刪掉，app 會丟進垃圾桶。")
             } else {
-                Text("會拿掉 Dock 裡的分隔線、子群組和資料夾，app 的順序不變。設定和所有備份會刪掉，系統給的權限會重設，app 會丟進垃圾桶。這無法復原。")
+                Text("會拿掉 Dock 裡的所有分隔，子群組和資料夾裡的 app 會放回 Dock。設定和所有備份會刪掉，系統給的權限會重設，app 會丟進垃圾桶。這無法復原。")
             }
         }
     }
@@ -112,16 +115,17 @@ struct GroupSettings: View {
                             : String(localized: "\(hover.delay.formatted(.number.precision(.fractionLength(2)))) 秒", bundle: .shown),
                         textWidth: 56
                     )
-                    Toggle("清單開著時 Dock 不收起", isOn: Binding { hover.keepsDock } set: { hover.keepsDock = $0 })
-                    if hover.keepsDock, !Permissions.shared.mayTellDock {
-                        HStack(alignment: .firstTextBaseline) {
-                            note(localized("需要系統允許。按「允許…」會打開系統設定的「覆蓋系統與 App 防護」，在那裡按「加入」並選這個 app，再重新打開它。"))
-                            Spacer()
-                            Button("允許…") { Permissions.shared.ask(for: .tellingDock) }.controlSize(.small)
-                        }
-                        Text(Bundle.main.bundlePath).font(.caption2).foregroundStyle(.tertiary).textSelection(.enabled)
-                            .lineLimit(2).truncationMode(.middle)
+                }
+                // Also for groups that open on a click.
+                Toggle("子群組開著時 Dock 不收起", isOn: Binding { hover.keepsDock } set: { hover.keepsDock = $0 })
+                if hover.keepsDock, !Permissions.shared.mayTellDock {
+                    HStack(alignment: .firstTextBaseline) {
+                        note(localized("需要系統允許。按「允許…」會打開系統設定的「覆蓋系統與 App 防護」（舊版 macOS 是「輔助使用」），在那裡按「加入」並選這個 app，再重新打開它。"))
+                        Spacer()
+                        Button("允許…") { Permissions.shared.ask(for: .tellingDock) }.controlSize(.small)
                     }
+                    Text(Bundle.main.bundlePath).font(.caption2).foregroundStyle(.tertiary).textSelection(.enabled)
+                        .lineLimit(2).truncationMode(.middle)
                 }
             } footer: {
                 HStack {
