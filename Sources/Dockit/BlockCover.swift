@@ -85,12 +85,14 @@ struct BlockCover {
     mutating func look(
         at time: () -> TimeInterval, _ scene: DockScene, _ blocks: BlockLook, _ cut: BlockLook.Drawn, followed: () -> CGFloat?
     ) -> Look? {
-        guard cut.covers, let geometry = scene.slide.places?.cut(for: blocks, cut) else { return nil }
-        // Whether the Dock is there, and not leaving.
-        let stays = scene.slide.shown != nil
+        guard cut.covers, let geometry = scene.slide.carried?.cut(for: blocks, cut) else { return nil }
+        // Whether the Dock is there or yet to come, and not leaving.
+        let stays = !scene.slide.isLeaving
+        let isAwaited = scene.slide.places == nil
         // How far from its place it is now, as far as the time tells: that is what this goes by while the Dock
         // is not followed.
-        let distance = geometry.distance(away: scene.slide.away)
+        // The cover of one that is yet to come is out of sight with all that it has beyond the bar.
+        let distance = geometry.distance(away: scene.slide.carriedAway) + (isAwaited ? Self.margin : 0)
         // The line at the edge that items grow across is taken out there, and not covered.
         let mends = blocks.trimsEdge && scene.isMagnified && canMend
         // For what the cover itself takes of the bar, at the edge by the screen: the mends have theirs always.
@@ -104,7 +106,7 @@ struct BlockCover {
             let wait = Self.settleTime - (now - movedAt)
             if wait > 0 { slack = Self.slack }
             // The cover is to take no more of a Dock that has come to rest than it has to.
-            if wait > 0, stays {
+            if wait > 0, stays, !isAwaited {
                 var rested = scene
                 rested.slide.away = 0
                 next = (wait + 0.005, rested)

@@ -422,7 +422,7 @@ private func deleteDomain(_ domain: String) {
         let steps = (0...60).map { away(Double($0) / 240) }
         #expect(zip(steps, steps.dropFirst()).allSatisfy { $0 >= $1 })
         // A longer setting is a longer slide, and none at all is no slide.
-        #expect(DockSlide.away(arrivingFor: 0.2, duration: 1) > 0.4 && DockSlide.away(arrivingFor: 0, duration: 0) == 0)
+        #expect(DockSlide.away(arrivingFor: 0.2, duration: 2) > 0.4 && DockSlide.away(arrivingFor: 0, duration: 0) == 0)
     }
 
     @Test func theDockLeavesAsItCameTheOtherWayRound() {

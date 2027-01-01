@@ -19,6 +19,8 @@ struct DockPresence {
         /// Whether an open group or the system keeps it there, or the pointer has called it at the screen's edge and it has
         /// not had the time to come yet. A pointer that only rests near the edge has not called it.
         var isCalled: Bool
+        /// Whether it may come at any moment: the pointer is near it, or on its way there.
+        var isExpected: Bool
         /// Where things are in it, when that is known.
         var geometry: DockGeometry?
         /// The Dock's setting for how long it takes to slide in or out.
@@ -42,10 +44,19 @@ struct DockPresence {
         /// is to go by this and not ask again: a pointer that leaves in between would have the Dock on the screen
         /// and nobody waiting for it to go.
         var isKept: Bool
+        /// Where things will be once the Dock has come, while it is away and expected. It may come at
+        /// any moment, and is at its place within a picture or two when it is set to slide fast, or not at all.
+        /// What slides with it has to be ready by then, out of sight: put on the screen once the Dock is seen
+        /// there, it is late by as much.
+        var awaited: DockGeometry?
 
         var isLeaving: Bool { leaving != nil }
         /// Where things are for as long as any of the Dock is on the screen.
         var places: DockGeometry? { shown ?? leaving }
+        /// The same and also before it comes, for what slides with it.
+        var carried: DockGeometry? { places ?? awaited }
+        /// `away` for that: all of it while the Dock is yet to come.
+        var carriedAway: Double { places == nil ? 1 : away }
         /// `away` for what is only there while the Dock is shown, and not while it leaves.
         var coming: Double { shown == nil ? 0 : away }
         var isSliding: Bool { shown != nil && away > 0 || isLeaving }
@@ -97,7 +108,7 @@ struct DockPresence {
         var now = dock.time
         // Asking takes a while, and this is asked many times a second. Once the Dock has arrived it is not
         // asked as often: the pointer leaving is what sends it away, and that is seen above.
-        let hasArrived = shownSince.map { now - $0 > dock.slideTime } ?? false
+        let hasArrived = shownSince.map { now - $0 > DockSlide.restsAfter(duration: dock.slideTime) } ?? false
         let wasJustSeen = hasArrived && now - seenAt < 0.1
         // Also for a Dock that does not hide: where an app fills the screen it is away, and called like one that does.
         let isAbout = shownSince != nil || dock.isCalled
@@ -154,7 +165,7 @@ struct DockPresence {
                 if isThere { lastShown?.at = now }
                 isLeaving = isThere || now - last.at < 0.05
             } else {
-                isLeaving = now - last.at < dock.slideTime + 0.1
+                isLeaving = now - last.at < DockSlide.restsAfter(duration: dock.slideTime) + 0.1
             }
         }
         // The pointer left between the last look and this one. Halfway is the closest guess.
@@ -170,11 +181,16 @@ struct DockPresence {
         let mayMove = shown != nil || isLeaving || isPointerAtEdge
         // Once it has come to rest it stays, until the pointer moves.
         if shown == nil { hasSaidItArrived = false } else if let followed { hasSaidItArrived = followed <= 0 }
-        let isToFollow = isNeeded && mayMove && (pointer != lastPointer || followed.map { $0 > 0 } ?? !hasSaidItArrived)
+        // Near the edge the pointer may be about to call it, and a Dock that is set not to wait comes right then. A
+        // pointer that only rests there does not call it.
+        let awaited = isNeeded && dock.hides && dock.isExpected && shown == nil && !isLeaving ? dock.geometry : nil
+        let hasMoved = pointer != lastPointer
+        let isToFollow = isNeeded
+            && (mayMove && (hasMoved || followed.map { $0 > 0 } ?? !hasSaidItArrived) || awaited != nil && hasMoved)
         lastPointer = pointer
         return Look(
             shown: shown?.geometry, leaving: isLeaving ? lastShown?.geometry : nil, away: away, isToFollow: isToFollow,
-            isKept: dock.isKept
+            isKept: dock.isKept, awaited: awaited
         )
     }
 }
