@@ -103,12 +103,7 @@ extension Arrangement {
     }
 
     public func folder(for category: DockCategory, in directory: URL) -> DockFolder {
-        DockFolder(
-            category: category, tiles: looseTiles(in: category.id),
-            groups: groups(in: category.id).map { DockFolder.Group(name: $0.name, tiles: tiles(in: $0), background: $0.background) }
-                .filter { !$0.tiles.isEmpty },
-            in: directory
-        )
+        DockFolder(category: category, tiles: tiles(in: category.id), in: directory)
     }
 
     /// The gap that is put after the last app, in halves of an item, for `DockLook.runningSeparator`. A Dock that shows suggested and recent apps has a line

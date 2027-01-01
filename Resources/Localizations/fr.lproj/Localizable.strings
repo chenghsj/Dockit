@@ -274,6 +274,7 @@
 "設定" = "Réglages";
 "設定…" = "Réglages…";
 "資料夾在 Dock 右側，macOS 只允許放在那裡。" = "Les dossiers se trouvent à droite du Dock, seul emplacement autorisé par macOS.";
+"資料夾裡不分子群組，app 直接排在一起。改回「逐一顯示」，子群組就會回來。" = "Le dossier n’affiche pas les groupes : toutes les apps sont côte à côte. Les groupes reviennent avec « Une par une ».";
 "退回這次套用" = "Revenir à l’état précédent";
 "逐一顯示" = "Une par une";
 "重新命名類別" = "Renommer la catégorie";

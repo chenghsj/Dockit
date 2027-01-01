@@ -274,6 +274,7 @@
 "設定" = "Settings";
 "設定…" = "Settings…";
 "資料夾在 Dock 右側，macOS 只允許放在那裡。" = "Folders are on the right side of the Dock, the only place macOS allows them.";
+"資料夾裡不分子群組，app 直接排在一起。改回「逐一顯示」，子群組就會回來。" = "Folders do not show groups: the apps are all side by side. Groups come back with “One by One”.";
 "退回這次套用" = "Undo This Apply";
 "逐一顯示" = "One by One";
 "重新命名類別" = "Rename Category";

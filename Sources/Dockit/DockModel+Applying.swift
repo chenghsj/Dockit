@@ -52,9 +52,7 @@ extension DockModel {
     private func folderIcon(for folder: DockFolder) -> NSImage {
         let id = folder.id
         if let icon = icons[id] { return icon }
-        let icon = HelperApps.folderIcon(
-            folder.tiles.map(icon) + folder.groups.map { groupIcon($0, color: folder.color) }, color: folder.color
-        )
+        let icon = HelperApps.folderIcon(folder.tiles.map(icon), color: folder.color)
         icons[id] = icon
         return icon
     }
@@ -66,10 +64,6 @@ extension DockModel {
         let icon = HelperApps.folderIcon(tiles.map(icon), color: category.color, background: group.background)
         icons[id] = icon
         return icon
-    }
-
-    private func groupIcon(_ group: DockFolder.Group, color: CategoryColor) -> NSImage {
-        HelperApps.folderIcon(group.tiles.map(icon), color: color, background: group.background)
     }
 
     // MARK: Writing
@@ -116,10 +110,7 @@ extension DockModel {
             try HelperApps.create(group, icon: HelperApps.folderIcon(
                 group.tiles.map(icon), color: group.color, background: group.background
             ))
-        case .folder(let folder):
-            try HelperApps.create(folder, icon: folderIcon(for: folder), appIcon: icon) {
-                groupIcon($0, color: folder.color)
-            }
+        case .folder(let folder): try HelperApps.create(folder, icon: folderIcon(for: folder), appIcon: icon)
         }
     }
 

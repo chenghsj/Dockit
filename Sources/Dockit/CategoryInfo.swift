@@ -56,6 +56,10 @@ struct CategoryInfo: View {
                     if isCollapsed {
                         Text("資料夾在 Dock 右側，macOS 只允許放在那裡。")
                             .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        if !model.groups(in: id).isEmpty {
+                            Text("資料夾裡不分子群組，app 直接排在一起。改回「逐一顯示」，子群組就會回來。")
+                                .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
                     } else {
                         SeparatorPicker(model: model, category: category, title: localized("前面的分隔"))
                     }

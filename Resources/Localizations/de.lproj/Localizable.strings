@@ -274,6 +274,7 @@
 "設定" = "Einstellungen";
 "設定…" = "Einstellungen …";
 "資料夾在 Dock 右側，macOS 只允許放在那裡。" = "Ordner befinden sich auf der rechten Seite des Docks. Nur dort erlaubt macOS sie.";
+"資料夾裡不分子群組，app 直接排在一起。改回「逐一顯示」，子群組就會回來。" = "Im Ordner gibt es keine Gruppen: Alle Apps liegen nebeneinander. Mit „Einzeln“ sind die Gruppen wieder da.";
 "退回這次套用" = "Anwenden widerrufen";
 "逐一顯示" = "Einzeln";
 "重新命名類別" = "Kategorie umbenennen";

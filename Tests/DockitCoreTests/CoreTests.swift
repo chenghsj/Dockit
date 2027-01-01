@@ -139,9 +139,6 @@ private func divider(_ index: Int) -> DockSection.Gap {
         #expect(first.url.lastPathComponent == "A-V- 影音")
         #expect(first.id == DockFolder(category: category, tiles: tiles, in: folder).id)
         #expect(first.id != DockFolder(category: category, tiles: tiles.reversed(), in: folder).id)
-        let grouped = DockFolder(category: category, tiles: [tiles[0]], groups: [.init(name: "G", tiles: [tiles[1]])], in: folder)
-        #expect(first.id != grouped.id)
-        #expect(grouped.allTiles.map(\.id) == ["a", "b"])
         category.name = "影音"
         #expect(first.id != DockFolder(category: category, tiles: tiles, in: folder).id)
     }
