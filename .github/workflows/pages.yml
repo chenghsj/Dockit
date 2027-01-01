@@ -1,5 +1,5 @@
-# Builds the website from site/ and publishes it on GitHub Pages.
-# Also when a release is published, so that the download button gets the new version.
+# Builds the website from site/ and publishes it on GitHub Pages, when something of it has changed.
+# Not for a release: the download button gets whatever was released last.
 name: Website
 
 on:
@@ -10,8 +10,6 @@ on:
       - docs/**
       - script/build_site.py
       - .github/workflows/pages.yml
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -24,35 +22,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # A release runs on its tag, and only main may publish to the pages. So this is started again on main.
-  restart:
-    if: github.event_name == 'release'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
-
   deploy:
-    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      # The version that can be downloaded is the latest release, which VERSION may be ahead of for a moment.
-      - name: Find the latest release
-        id: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName || true)"
-          echo "version=${tag:-$(cat VERSION)}" >> "$GITHUB_OUTPUT"
       - name: Build
-        run: python3 script/build_site.py _site --version "${{ steps.release.outputs.version }}"
+        run: python3 script/build_site.py _site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

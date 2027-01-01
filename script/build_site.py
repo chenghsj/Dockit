@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Builds the website from site/ into a folder.
 
-Usage: build_site.py <output folder> [--version 0.3.3]
+Usage: build_site.py <output folder>
 
-The version is the one the download button gets. Without it, the one in VERSION.
+Nothing on the page tells the version, so that a release does not need the website built again: the download button
+gets whatever was released last.
 """
 import argparse
 import datetime
@@ -27,7 +28,7 @@ def plain(text):
     return html.unescape(re.sub(r"<[^>]+>", "", text)).strip()
 
 
-def structured_data(page, version):
+def structured_data(page):
     """What the page says, in the form search engines and AI tools read: the app, and its questions and answers.
 
     The questions are taken from the page, so the two always say the same.
@@ -49,8 +50,7 @@ def structured_data(page, version):
                 "screenshot": [BASE + "assets/screenshots/arrange.png", BASE + "assets/screenshots/separators.png"],
                 "applicationCategory": "UtilitiesApplication",
                 "operatingSystem": "macOS 14 or later",
-                "softwareVersion": version,
-                "downloadUrl": f"{REPO}/releases/download/v{version}/Dockit-{version}.dmg",
+                "downloadUrl": f"{REPO}/releases/latest/download/Dockit.dmg",
                 "releaseNotes": f"{REPO}/releases",
                 "license": f"{REPO}/blob/main/LICENSE",
                 "isAccessibleForFree": True,
@@ -75,10 +75,7 @@ def structured_data(page, version):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("output", type=Path)
-    parser.add_argument("--version", default=(ROOT / "VERSION").read_text().strip())
-    arguments = parser.parse_args()
-    version = arguments.version.lstrip("v")
-    output = arguments.output
+    output = parser.parse_args().output
 
     if output.exists():
         shutil.rmtree(output)
@@ -91,18 +88,17 @@ def main():
     shutil.copytree(ROOT / "docs" / "screenshots", assets / "screenshots")
 
     page = (SITE / "template.html").read_text(encoding="utf-8")
-    page = page.replace("{{structured_data}}", structured_data(page, version)).replace("{{version}}", version)
+    page = page.replace("{{structured_data}}", structured_data(page))
     (output / "index.html").write_text(page, encoding="utf-8")
     # The same in plain text, for AI tools that look for it.
-    summary = (SITE / "llms.txt").read_text(encoding="utf-8").replace("{{version}}", version)
-    (output / "llms.txt").write_text(summary, encoding="utf-8")
+    shutil.copy(SITE / "llms.txt", output / "llms.txt")
     today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
     (output / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         f"  <url><loc>{BASE}</loc><lastmod>{today}</lastmod></url>\n"
         "</urlset>\n", encoding="utf-8")
-    print(f"Built the page for version {version} in {output}")
+    print(f"Built the page in {output}")
 
 
 if __name__ == "__main__":

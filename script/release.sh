@@ -62,7 +62,8 @@ for attempt in 1 2 3 4 5; do
   [[ "$attempt" != 5 ]] || { echo "The draft disk at $STAGE/$DISK would not eject." >&2; exit 1; }
   sleep 2
 done
-hdiutil convert -quiet "$STAGE/draft.dmg" -format UDZO -o "$OUT/Dockit-$VERSION.dmg"
+# The same name each time, which the website links to: releases/latest/download/Dockit.dmg.
+hdiutil convert -quiet "$STAGE/draft.dmg" -format UDZO -o "$OUT/Dockit.dmg"
 "$PROJECT_DIR/.build/artifacts/sparkle/Sparkle/bin/generate_appcast" --account "$SPARKLE_KEY_ACCOUNT" \
   --download-url-prefix "https://github.com/$GITHUB_REPO/releases/download/v$VERSION/" -o "$OUT/appcast.xml" "$OUT"
 
@@ -70,5 +71,5 @@ echo "Ready in $OUT:"
 ls "$OUT"
 read -r -p "Publish v$VERSION to github.com/$GITHUB_REPO? [y/N] " answer
 [[ "$answer" == [yY] ]] || { echo "Not published."; exit 0; }
-gh release create "v$VERSION" "$OUT/Dockit-$VERSION.dmg" "$OUT/appcast.xml" \
+gh release create "v$VERSION" "$OUT/Dockit.dmg" "$OUT/appcast.xml" \
   --repo "$GITHUB_REPO" --title "Dockit $VERSION" --generate-notes
