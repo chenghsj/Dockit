@@ -374,12 +374,10 @@
 "允許 %@" = "Autoriser %@";
 "按「+」，選 %@" = "Cliquez sur « + » et choisissez %@";
 "選「覆蓋系統防護」" = "Choisissez « Ignorer les protections système »";
-"確認警告，輸入密碼" = "Confirmez les avertissements et saisissez votre mot de passe";
 "在清單裡選 %@，按「−」移除，再按「+」加一次，改選「覆蓋系統防護」。" = "Sélectionnez %@ dans la liste, cliquez sur « − » pour la supprimer, ajoutez-la à nouveau avec « + », puis choisissez « Ignorer les protections système ».";
 "子群組開著時讓 Dock 留著，要重新開啟這個 app 後才有作用。" = "Le Dock restera visible lorsqu’un groupe est ouvert une fois cette app rouverte.";
 "稍後" = "Plus tard";
 "在系統設定的清單裡打開 %@。" = "Activez %@ dans la liste de Réglages Système.";
-"%@ 只用它讀取 Dock 的位置，和告訴 Dock 滑鼠在哪裡。" = "%@ ne s’en sert que pour lire la position du Dock et lui indiquer celle du pointeur.";
 "清單裡已經有 %@ 卻沒有作用時，先移除再加一次。" = "Si %@ figure déjà dans la liste mais que cela ne fonctionne pas, supprimez-la et ajoutez-la à nouveau.";
 "先不要" = "Plus tard";
 "打開系統設定…" = "Ouvrir Réglages Système…";
