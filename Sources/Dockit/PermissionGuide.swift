@@ -55,7 +55,7 @@ final class PermissionGuide {
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         panel.setAccessibilityLabel(String(localized: "允許 \(AppIdentity.name)", bundle: .shown))
         self.panel = panel
-        following = Task { [weak self] in await self?.follow(panel, content, use) }
+        following = Task { [weak self] in await self?.follow(panel, content) }
     }
 
     func close() {
@@ -66,7 +66,7 @@ final class PermissionGuide {
     }
 
     /// Keeps the panel beside the window until the system's settings are quit.
-    private func follow(_ panel: NSPanel, _ content: NSView, _ use: Permissions.Use) async {
+    private func follow(_ panel: NSPanel, _ content: NSView) async {
         // They take a while to open, and longer where the system's request shows first and they are opened from it.
         // Once they were there, one look that does not find them is not the end of them.
         var goneAt = ContinuousClock.now + .seconds(60)
@@ -75,11 +75,7 @@ final class PermissionGuide {
             let now = ContinuousClock.now
             let app = NSRunningApplication.runningApplications(withBundleIdentifier: Self.settings).first
             let window = app.flatMap { Self.window(of: $0.processIdentifier) }
-            if app != nil { goneAt = now + .seconds(3) } else if now > goneAt {
-                // Quit right after the permission was given: that is still to be said.
-                Permissions.shared.look(at: use)
-                if !Stage.now(for: use).isGiven { return close() }
-            }
+            if app != nil { goneAt = now + .seconds(3) } else if now > goneAt { return close() }
             let size = content.fittingSize
             if let window, let screen = Self.screen(of: window) {
                 let frame = CGRect(origin: Self.origin(of: size, beside: window, on: screen), size: size)
@@ -89,19 +85,19 @@ final class PermissionGuide {
                     movedAt = now
                 }
             }
-            // Not over another app that the user has gone to. Without a place yet, it has never shown.
-            let shows = panel.frame.width > 0 && (window != nil || app == nil) && Self.isInFront
+            let shows = window != nil && Self.isInFront
             if shows != panel.isVisible { if shows { panel.orderFrontRegardless() } else { panel.orderOut(nil) } }
             // Closely while the window is being moved.
             try? await Task.sleep(for: now - movedAt < .seconds(0.5) ? .milliseconds(16) : .milliseconds(150))
         }
     }
 
-    /// Whether the user is at the system's settings or at this app. The system asks for the password in a process
-    /// that is no app of its own.
+    /// Whether the user is at the system's settings. Over any other app the panel only covers something, and this
+    /// one says on its General page how the permission stands. The system asks for the password in a process that
+    /// is no app of its own, and this app is none either while it has no icon in the Dock.
     private static var isInFront: Bool {
-        guard let app = NSWorkspace.shared.frontmostApplication, app.activationPolicy == .regular else { return true }
-        return app.bundleIdentifier == settings || app == .current
+        guard let app = NSWorkspace.shared.frontmostApplication else { return true }
+        return app.bundleIdentifier == settings || app.activationPolicy != .regular && app != .current
     }
 
     /// The window itself, and none of what it asks, which are smaller windows of their own.
