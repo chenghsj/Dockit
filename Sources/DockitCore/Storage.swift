@@ -12,6 +12,8 @@ public struct PlainDock {
     public let others: [[String: Any]]
     /// The signature of the plain Dock that was written in its place.
     public let plain: [String]
+    /// Whether the Dock's own dots were turned on with it, in place of the marks of this app.
+    public var returnedDots = false
 }
 
 /// Settings and Dock backups, kept in one folder.
@@ -124,7 +126,7 @@ public struct Storage {
     var hasPlain: Bool { FileManager.default.fileExists(atPath: plainURL.path) }
 
     func savePlain(_ dock: PlainDock) throws {
-        let values: [String: Any] = ["apps": dock.apps, "others": dock.others, "plain": dock.plain]
+        let values: [String: Any] = ["apps": dock.apps, "others": dock.others, "plain": dock.plain, "returnedDots": dock.returnedDots]
         try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
             .write(to: plainURL, options: .atomic)
     }
@@ -134,7 +136,11 @@ public struct Storage {
               let values = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               let apps = values["apps"] as? [[String: Any]], let others = values["others"] as? [[String: Any]]
         else { return nil }
-        return PlainDock(apps: apps, others: others, plain: values["plain"] as? [String] ?? [])
+        // Earlier versions left the dots off.
+        return PlainDock(
+            apps: apps, others: others, plain: values["plain"] as? [String] ?? [],
+            returnedDots: values["returnedDots"] as? Bool ?? false
+        )
     }
 
     func removePlain() { try? FileManager.default.removeItem(at: plainURL) }
