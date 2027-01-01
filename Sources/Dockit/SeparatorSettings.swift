@@ -7,8 +7,6 @@ import SwiftUI
 struct SeparatorSettings: View {
     let model: DockModel
     private var maySplit: Bool { Permissions.shared.mayRecordScreen }
-    /// Whether the Dock's places are not to be had, so that neither lines nor blocks can be drawn.
-    @State private var lacksPlaces = DockWatcher.lacksPermission
 
     private var style: DividerStyle { model.settings.dividerStyle }
     /// Each has a place in front of it. For the first one that is the place after the Finder.
@@ -26,7 +24,6 @@ struct SeparatorSettings: View {
 
     var body: some View {
         Form {
-            if lacksPlaces { PlacesRequest() }
             // Which Dock the separators below are for comes first: each of the two has its own.
             Section {
                 Toggle(isOn: Binding { model.settings.splitsDock } set: { model.setSplitsDock($0) }) {
@@ -35,9 +32,11 @@ struct SeparatorSettings: View {
                 }
                 if model.settings.splitsDock, !maySplit {
                     HStack(alignment: .firstTextBaseline) {
-                        note(localized("需要系統允許。按「允許…」會打開系統設定的「螢幕與系統錄音」，在那裡打開這個 app，再重新打開它。"))
+                        note(Permissions.shared.recording == .needsReopening
+                            ? localized("已允許，重新開啟這個 app 後才有作用。")
+                            : localized("要允許「螢幕與系統錄音」才有，允許後要重新開啟這個 app。"))
                         Spacer()
-                        Button("允許…") { Permissions.shared.ask(for: .recordingScreen) }.controlSize(.small)
+                        RecordingButtons(saysWhy: false)
                     }
                 }
             } footer: {
@@ -95,7 +94,6 @@ struct SeparatorSettings: View {
             if model.settings.splitsDock { blocks }
         }
         .settingsPage()
-        .watchesPlaces($lacksPlaces)
     }
 
     private var lines: some View {
@@ -190,36 +188,6 @@ struct SeparatorSettings: View {
 
     private var colors: some View {
         TintSwatches(tint: choice(\.tint))
-    }
-}
-
-/// Asks for the permission that it takes to know where the Dock's items are, on a page with something that is drawn there.
-struct PlacesRequest: View {
-    var body: some View {
-        Section {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("現在畫不出細線、區塊、Dock 底色和自訂指示燈")
-                    note(localized("Dock 在螢幕側邊、會放大或顯示最近使用的 app 時，各個項目在哪裡只有 Dock 自己知道，要系統允許才問得到。按「允許…」會打開系統設定的「覆蓋系統與 App 防護」（舊版 macOS 是「輔助使用」），在那裡按「加入」並選這個 app。"))
-                }
-                Spacer()
-                Button("允許…") { Permissions.shared.ask(for: .readingDock) }.controlSize(.small)
-            }
-        }
-    }
-}
-
-extension View {
-    /// Keeps up with whether `PlacesRequest` is needed, while the page shows.
-    /// The permission counts as soon as it is given, in the system's settings and so while the page is open.
-    /// It is no longer needed once the Dock is made a plain one there, either.
-    func watchesPlaces(_ lacksPlaces: Binding<Bool>) -> some View {
-        task {
-            repeat {
-                lacksPlaces.wrappedValue = DockWatcher.lacksPermission
-                try? await Task.sleep(for: .seconds(1))
-            } while lacksPlaces.wrappedValue && !Task.isCancelled
-        }
     }
 }
 

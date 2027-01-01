@@ -33,6 +33,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             DockPreview(model: model, state: state)
             Divider()
+            ShortfallStrip(model: model, state: state)
             ZStack {
                 // Kept while the settings are in its place, only out of sight and out of reach: putting all
                 // the apps on the board again took the main thread a good part of a second each time, which is
@@ -45,8 +46,8 @@ struct ContentView: View {
                 case .arrange: EmptyView()
                 case .separators: settings { SeparatorSettings(model: model) }
                 case .dock: settings { DockSettings(model: model) }
-                case .groups: settings { GroupSettings(model: model, hover: hover) }
-                case .general: settings { GeneralSettings(model: model) }
+                case .groups: settings { GroupSettings(model: model, hover: hover, state: state) }
+                case .general: settings { GeneralSettings(model: model, state: state) }
                 case .about: settings { AboutSettings(updater: updater) }
                 }
             }
@@ -78,6 +79,8 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $state.confirmsReset) { ReturnSheet(model: model) }
+        .sheet(item: $state.asking) { AccessibilitySheet(use: $0) }
+        .onAppear { AccessibilitySheet.showAtFirst(model, state) }
         .confirmationDialog("要還原到使用這個 app 之前的 Dock 嗎？", isPresented: $confirmsOriginal) {
             Button("還原 Dock") {
                 if let original = model.originalBackup { Task { await model.restore(original) } }
