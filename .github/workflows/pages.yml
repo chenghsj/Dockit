@@ -1,5 +1,5 @@
 # Builds the website from site/ and publishes it on GitHub Pages, when something of it has changed.
-# Not for a release: the download button gets whatever was released last.
+# Not for a release: the download button gets whatever was released last, and the page asks for its number.
 name: Website
 
 on:
