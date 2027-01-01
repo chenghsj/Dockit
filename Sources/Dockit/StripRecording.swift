@@ -15,15 +15,16 @@ final class StripRecording: NSObject {
         case outdated
         /// The recording could not be started or changed. There is none now.
         case failed
-        /// The system has stopped the recording. It is started again when it is next asked for.
-        case stopped
+        /// The recording was stopped from outside: by the user, in the system's menu, or by the system. It is
+        /// started again when it is next asked for.
+        case stopped(byUser: Bool)
     }
 
     /// Told on the main thread.
     var onEvent: (Event) -> Void = { _ in }
 
-    /// What is recorded, in the coordinates of `NSScreen`. Kept when a recording fails or is stopped by the
-    /// system, to begin again with: only `stop` forgets it.
+    /// What is recorded, in the coordinates of `NSScreen`. Kept when there is no recording any more, to begin
+    /// again with.
     private(set) var strip: CGRect?
     /// The windows that were last asked to be left out.
     private(set) var leftOut: Set<CGWindowID> = []
@@ -34,6 +35,15 @@ final class StripRecording: NSObject {
     var isOn: Bool { stream != nil }
 
     private var stream: SCStream?
+    /// What the last recording was made with, or the next will be. Asking the system for all windows and displays
+    /// takes longer than anything else about starting one, and is not needed where the same windows are to be left out.
+    private var prepared: Prepared?
+    private struct Prepared {
+        let filter: SCContentFilter
+        let leftOut: Set<CGWindowID>
+        let leavesOutOwn: Bool
+        let screen: CGRect
+    }
     /// How many pictures a second there are at most.
     private(set) var rate: Int32 = 0
     private let own: NSWindow
@@ -65,11 +75,26 @@ final class StripRecording: NSObject {
         }
     }
 
+    /// Whether a recording could begin right away.
+    var isPrepared: Bool { prepared?.leavesOutOwn == true }
+
+    /// Gets ready for a recording without the windows `ids`, without starting one.
+    func prepare(on screen: NSScreen, leavingOut ids: Set<CGWindowID>) {
+        guard !isChanging, !isOn else { return }
+        isChanging = true
+        Task {
+            do { prepared = try await made(on: screen, leavingOut: ids) } catch {
+                log.error("preparing failed: \(error.localizedDescription, privacy: .public)")
+            }
+            isChanging = false
+        }
+    }
+
     /// Ends the recording. False when there was none, and nothing is forgotten then.
     @discardableResult
     func stop() -> Bool {
         guard let stream else { return false }
-        (self.stream, strip) = (nil, nil)
+        self.stream = nil
         Task { try? await stream.stopCapture() }
         return true
     }
@@ -95,37 +120,43 @@ final class StripRecording: NSObject {
         return configuration
     }
 
-    private func record(_ strip: CGRect, on screen: NSScreen, leavingOut ids: Set<CGWindowID>, upTo rate: Int32) async throws {
+    private func made(on screen: NSScreen, leavingOut ids: Set<CGWindowID>) async throws -> Prepared? {
         let ownID = CGWindowID(own.windowNumber)
-        if stream == nil || ids != leftOut {
-            var content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-            // A window that was never on the screen may not be among those that can be left out.
-            // Nothing is in it yet, so it is not seen.
-            if !content.displays.isEmpty, !content.windows.contains(where: { $0.windowID == ownID }) {
-                own.orderFrontRegardless()
-                content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-            }
-            let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
-            // No display while the screen is locked or off.
-            guard let display = content.displays.first(where: { $0.displayID == number }) ?? content.displays.first else { return }
-            let windows = content.windows.filter { ids.contains($0.windowID) }
-            let filter = SCContentFilter(display: display, excludingWindows: windows)
-            leavesOutOwn = windows.contains { $0.windowID == ownID }
+        var content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        // A window that was never on the screen may not be among those that can be left out.
+        // Nothing is in it yet, so it is not seen.
+        if !content.displays.isEmpty, !content.windows.contains(where: { $0.windowID == ownID }) {
+            own.orderFrontRegardless()
+            content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        }
+        let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        // No display while the screen is locked or off.
+        guard let display = content.displays.first(where: { $0.displayID == number }) ?? content.displays.first else { return nil }
+        let windows = content.windows.filter { ids.contains($0.windowID) }
+        return Prepared(
+            filter: SCContentFilter(display: display, excludingWindows: windows), leftOut: ids,
+            leavesOutOwn: windows.contains { $0.windowID == ownID }, screen: screen.frame
+        )
+    }
+
+    private func record(_ strip: CGRect, on screen: NSScreen, leavingOut ids: Set<CGWindowID>, upTo rate: Int32) async throws {
+        // To leave out a window more than is asked for does no harm where a recording begins, as it is gone by now.
+        if stream == nil, let prepared, prepared.leavesOutOwn, prepared.screen == screen.frame, ids.isSubset(of: prepared.leftOut) {
+            try await start(strip, on: screen, with: prepared, upTo: rate)
+        } else if stream == nil || ids != leftOut {
+            guard let new = try await made(on: screen, leavingOut: ids) else { return }
+            prepared = new
             if let stream, strip == self.strip {
-                try await stream.updateContentFilter(filter)
+                leavesOutOwn = new.leavesOutOwn
+                try await stream.updateContentFilter(new.filter)
+                leftOut = ids
             } else {
                 if let old = stream {
                     stream = nil
                     try? await old.stopCapture()
                 }
-                // A picture of another part of the screen is of no use.
-                onEvent(.outdated)
-                let new = SCStream(filter: filter, configuration: configuration(strip, on: screen, upTo: rate), delegate: self)
-                try new.addStreamOutput(self, type: .screen, sampleHandlerQueue: frames)
-                try await new.startCapture()
-                (stream, self.strip, self.rate) = (new, strip, rate)
+                try await start(strip, on: screen, with: new, upTo: rate)
             }
-            leftOut = ids
         }
         if let stream, strip != self.strip || rate != self.rate {
             if strip != self.strip { onEvent(.outdated) }
@@ -134,17 +165,27 @@ final class StripRecording: NSObject {
         }
     }
 
+    private func start(_ strip: CGRect, on screen: NSScreen, with prepared: Prepared, upTo rate: Int32) async throws {
+        // A picture of another part of the screen is of no use.
+        onEvent(.outdated)
+        (leavesOutOwn, leftOut) = (prepared.leavesOutOwn, prepared.leftOut)
+        let new = SCStream(filter: prepared.filter, configuration: configuration(strip, on: screen, upTo: rate), delegate: self)
+        try new.addStreamOutput(self, type: .screen, sampleHandlerQueue: frames)
+        try await new.startCapture()
+        (stream, self.strip, self.rate) = (new, strip, rate)
+    }
+
     private func received(_ picture: CVPixelBuffer, from stream: ObjectIdentifier) {
         // One that was still on its way from a recording that has ended.
         guard let current = self.stream, ObjectIdentifier(current) == stream else { return }
         onEvent(.picture(picture))
     }
 
-    private func stopped(_ stream: ObjectIdentifier, _ reason: String) {
+    private func stopped(_ stream: ObjectIdentifier, _ reason: String, byUser: Bool) {
         log.error("recording stopped: \(reason, privacy: .public)")
         guard let current = self.stream, ObjectIdentifier(current) == stream else { return }
         self.stream = nil
-        onEvent(.stopped)
+        onEvent(.stopped(byUser: byUser))
     }
 }
 
@@ -164,6 +205,7 @@ extension StripRecording: SCStreamOutput, SCStreamDelegate {
     nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
         let id = ObjectIdentifier(stream)
         let reason = error.localizedDescription
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.stopped(id, reason) } }
+        let byUser = (error as? SCStreamError)?.code == .userStopped
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.stopped(id, reason, byUser: byUser) } }
     }
 }

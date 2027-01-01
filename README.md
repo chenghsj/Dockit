@@ -37,7 +37,7 @@ The app is not notarized yet. The first time, macOS refuses to open it: allow it
 
 - Thin lines, blocks and pop-up groups are drawn by the app, so it has to be running. The menu bar icon is enough.
 - **Accessibility** (optional) tells the app where each item of the Dock is, and where the Dock is while it slides in or out. Without it the places are worked out from the Dock's settings, which only works for a Dock at the bottom without magnification or recent apps, and not while a Dock that hides comes out by itself, as in Mission Control. The app explains it the first time it opens, and “Settings › General” shows both permissions.
-- **Screen Recording** is only needed for blocks. The gaps are covered with what is behind the Dock; the recording is shown and never saved.
+- **Screen Recording** is only needed for blocks. The gaps are covered with what is behind the Dock; this is recorded only while the Dock is there, shown and never saved.
 - Settings and backups are in `~/Library/Application Support/Dockit`.
 - The window is light or dark like the system, or always one of the two: Settings › General › Appearance. What the app shows at the Dock follows the system, as the Dock does.
 - Settings › About has the version, the switch for automatic updates, and links to the website, the source code and the issues, where problems can be reported.

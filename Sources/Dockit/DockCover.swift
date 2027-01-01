@@ -105,14 +105,13 @@ struct WindowLooks {
     private var checkedAt = -Double.infinity
     private var glancedAt = -Double.infinity
 
-    /// The look to take at `now`, if any. `isQuick` while the Dock is there or about to be: what comes in front
-    /// of it then is to be left out before it is seen. `isDue` while there is no recording or the Dock is new.
-    mutating func due(at now: Double, isQuick: Bool, isDue: Bool) -> Look? {
-        if now - checkedAt > (isQuick ? 1 : isDue ? 2 : 15) {
+    /// The look to take at `now`, if any. What comes in front of the Dock is to be left out before it is seen.
+    mutating func due(at now: Double) -> Look? {
+        if now - checkedAt > 1 {
             (checkedAt, glancedAt) = (now, now)
             return .all
         }
-        return isQuick && glances(at: now) ? .onScreen : nil
+        return glances(at: now) ? .onScreen : nil
     }
 
     /// Whether the cover has to glance by itself, on a clock of its own. A Dock that hides is looked at as
@@ -173,15 +172,14 @@ final class DockCover: NSObject {
     /// The Dock's part of the screen without the Dock, which is what the cover shows. A recording with the cover
     /// in it would show the cover in the cover.
     private let recording: StripRecording
+    /// When the recording was last needed.
+    private var neededAt = -Double.infinity
     private var hasPicture = false
     /// When the last picture came.
     private var picturedAt = -Double.infinity
     private var looks = WindowLooks()
     /// Glances at the windows on the screen for a Dock that is always there: see `WindowLooks.glancesByItself`.
     private var glancing: Timer?
-    /// The Dock's process when its windows were last looked for, and since when it has been that one.
-    private var checkedDock: pid_t?
-    private var dockSince = -Double.infinity
     private var shownPath: CGPath?
     /// The part of the screen that the shown path was laid out in.
     private var shownIn: CGRect?
@@ -201,15 +199,27 @@ final class DockCover: NSObject {
         panel.contentView?.layer?.addSublayer(picture)
     }
 
-    /// Follows the Dock for as long as any of it may be on the screen, and records it from a little before: a
-    /// recording takes a moment to start, and the Dock would be in one piece for as long.
+    /// For how long a recording is kept once it is not needed, so that a single look that misses the Dock does not
+    /// end it. Hardly seen: the system shows the sign of a recording for a quarter of a second more.
+    static let afterwards: TimeInterval = 0.1
+
+    /// Whether there is a recording, which has to be ended in time.
+    var isRecording: Bool { recording.isOn || recording.isChanging }
+
+    /// Follows the Dock for as long as any of it may be on the screen, and records what is behind it from when it
+    /// is called: a recording takes about a tenth of a second to start, which the Dock waits before it comes.
     /// `cut` is what `blocks` come to on this Dock.
     func update(_ scene: DockScene, _ blocks: BlockLook, _ cut: BlockLook.Drawn) {
         settling?.cancel()
         guard cut.covers, let screen = NSScreen.screens.first else { return stop() }
         let strip = scene.slide.carried.map { Self.part(for: $0, of: screen.frame, recorded: recording.strip) } ?? recording.strip
             ?? Self.strip(of: screen.frame, at: scene.edge)
-        keepRecording(strip, on: screen, isQuick: scene.isNear, isStirred: scene.isStirred)
+        if scene.isToRecord { neededAt = scene.time }
+        guard scene.time - neededAt < Self.afterwards else {
+            stop()
+            return prepare(near: strip, on: screen)
+        }
+        keepRecording(strip, on: screen)
         guard let recorded = recording.strip, hasPicture, recording.leavesOutOwn, !awaitsPicture(scene),
               let look = cover.look(
                   at: { ProcessInfo.processInfo.systemUptime }, scene, blocks, cut, followed: { follower.away() }
@@ -337,6 +347,8 @@ final class DockCover: NSObject {
         hide()
         guard recording.stop() else { return }
         (hasPicture, shownPath, shownIn) = (false, nil, nil)
+        // The windows are looked at anew before the next one, however soon that is.
+        looks = WindowLooks()
         picture.contents = nil
     }
 
@@ -413,18 +425,20 @@ final class DockCover: NSObject {
     /// a little thicker or thinner with the Dock between two looks at the windows.
     nonisolated static let nearness: CGFloat = 40
 
-    private func keepRecording(_ strip: CGRect, on screen: NSScreen, isQuick: Bool, isStirred: Bool) {
+    /// Does what takes longest about a recording before the first one is needed.
+    private func prepare(near strip: CGRect, on screen: NSScreen) {
+        guard !recording.isPrepared, !recording.isChanging,
+              looks.due(at: ProcessInfo.processInfo.systemUptime) == .all else { return }
+        recording.prepare(on: screen, leavingOut: windowsToLeaveOut(near: strip))
+    }
+
+    private func keepRecording(_ strip: CGRect, on screen: NSScreen) {
         guard !recording.isChanging else { return }
         let now = ProcessInfo.processInfo.systemUptime
         var ids = recording.leftOut
-        let dock = DockWatcher.dockPID
-        if dock != checkedDock { (checkedDock, dockSince) = (dock, now) }
-        // The Dock gets a new window when it starts again. Looking for it takes a while, so not every time,
-        // and seldom while there is a recording, the Dock is away and has been the same for a while:
-        // nothing is covered then. A recording that could not start, as with the screen locked, is tried again
-        // as rarely as the windows are looked for.
-        let isDue = !recording.isOn || isQuick || now - dockSince < 10
-        switch looks.due(at: now, isQuick: isQuick, isDue: isDue) {
+        // Looking at all windows takes a while, so not every time. A recording that could not start, as with the
+        // screen locked, is tried again as rarely.
+        switch looks.due(at: now) {
         case .all:
             ids = windowsToLeaveOut(near: strip)
         case .onScreen where recording.isOn:
@@ -434,9 +448,8 @@ final class DockCover: NSObject {
         default:
             guard recording.isOn else { return }
         }
-        // As often as the screen is drawn while the Dock is there. While it is away, only so that the picture
-        // is not an old one when the Dock comes. It takes a moment to change, so also once the Dock may come by itself.
-        recording.keep(strip, on: screen, leavingOut: ids, upTo: isQuick || isStirred ? 120 : 2)
+        // As often as the screen is drawn.
+        recording.keep(strip, on: screen, leavingOut: ids, upTo: 120)
     }
 
     /// The pointer has moved with its button down, so something may be on its way to the Dock: the picture
@@ -467,8 +480,9 @@ final class DockCover: NSObject {
             (hasPicture, picture.contents) = (false, nil)
         case .failed:
             break
-        case .stopped:
+        case .stopped(let byUser):
             hasPicture = false
+            if byUser { BlockSwitch.shared.isOn = false }
             hide()
         }
     }

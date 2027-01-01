@@ -30,12 +30,22 @@ struct DockScene {
     var isStirred = false
     /// Whether it is out by itself, see `DockAlone`.
     var isAlone = false
+    /// Whether it is on the screen with nobody keeping it there, see `DockAlone`: it may be coming by itself.
+    var isUnexplained = false
+    /// Whether it was called, and comes or is there, see `DockWatcher.isCalled`.
+    var isCalled = false
 
     /// Whether the pointer is at the Dock, or an open group or the system itself keeps the Dock there.
     var isKept: Bool { slide.isKept }
 
     /// Whether the Dock is there or about to come, for what takes a moment to be ready for it.
     var isNear: Bool { slide.shown != nil || slide.isLeaving || isKept }
+
+    /// Whether what is behind the Dock has to be recorded: only while the Dock is on the screen or was called to it.
+    /// Protected films do not play beside a recording. So a pointer that is only where the Dock would be is not
+    /// enough, as it is at the buttons of a film that fills the screen, and nor is another app coming to the front.
+    /// A Dock that was called comes only for as long as it is kept: once the pointer has left, it was there or never will be.
+    var isToRecord: Bool { slide.shown != nil || slide.isLeaving || isCalled && isKept || isUnexplained }
 }
 
 /// What is to be drawn at the Dock, for how closely it has to be looked at.

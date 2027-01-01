@@ -22,6 +22,8 @@ struct Shortfall: Equatable {
         case places
         /// The screen cannot be recorded, which only blocks take.
         case recording
+        /// It can be, and the blocks were turned off, see `BlockSwitch`.
+        case hidden
         /// All is drawn once the pointer calls the Dock, and nothing when that comes by itself.
         case alone
     }
@@ -31,12 +33,14 @@ struct Shortfall: Equatable {
 
     /// The one to tell of: what is missing all the time comes before what is missing now and then.
     /// `things` are those that were applied.
-    init?(of things: [Thing], lack: DockWatcher.Lack?, mayRecord: Bool) {
+    init?(of things: [Thing], lack: DockWatcher.Lack?, mayRecord: Bool, showsBlocks: Bool = true) {
         guard !things.isEmpty else { return nil }
         if lack == .places {
             (reason, self.things) = (.places, things)
         } else if things.contains(.blocks), !mayRecord {
             (reason, self.things) = (.recording, [.blocks])
+        } else if things.contains(.blocks), !showsBlocks {
+            (reason, self.things) = (.hidden, [.blocks])
         } else if lack == .alone {
             (reason, self.things) = (.alone, things)
         } else {
@@ -48,6 +52,7 @@ struct Shortfall: Equatable {
         let names = things.map(\.name).formatted(.list(type: .and, width: .narrow).locale(AppLanguage.shared.locale))
         return switch reason {
         case .places, .recording: String(localized: "Dock 上現在看不到：\(names)", bundle: .shown)
+        case .hidden: localized("區塊已關閉，螢幕沒有在錄製。")
         case .alone: String(localized: "Dock 自己出現時（例如在指揮中心）看不到：\(names)", bundle: .shown)
         }
     }

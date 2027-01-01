@@ -6,7 +6,16 @@ import SwiftUI
 /// is in blocks. The preview above the settings shows each change right away.
 struct SeparatorSettings: View {
     let model: DockModel
+    @AppStorage(DockitApp.showsMenuBarIcon) private var showsMenuBarIcon = true
     private var maySplit: Bool { Permissions.shared.mayRecordScreen }
+    /// What the recording does to protected films, which is worst with a Dock that never hides.
+    private var filmNote: String {
+        if model.timing.hides { return localized("錄製時可能影響部分串流影片播放。") }
+        // Without the icon the quick switch is nowhere.
+        return showsMenuBarIcon
+            ? localized("Dock 一直顯示時會持續錄製，可能影響部分串流影片播放。看影片時可以從選單列圖示關掉「顯示區塊」，或讓 Dock 自動隱藏。")
+            : localized("Dock 一直顯示時會持續錄製，可能影響部分串流影片播放。看影片時可以關掉上面的開關，或讓 Dock 自動隱藏。")
+    }
 
     private var style: DividerStyle { model.settings.dividerStyle }
     /// Each has a place in front of it. For the first one that is the place after the Finder.
@@ -38,9 +47,18 @@ struct SeparatorSettings: View {
                         Spacer()
                         RecordingButtons(saysWhy: false)
                     }
+                } else if model.settings.splitsDock, !BlockSwitch.shared.isOn {
+                    HStack(alignment: .firstTextBaseline) {
+                        note(localized("區塊已關閉，螢幕沒有在錄製。"))
+                        Spacer()
+                        Button("顯示區塊") { BlockSwitch.shared.isOn = true }.controlSize(.small)
+                    }
                 }
             } footer: {
-                note(localized("間隔處顯示的是 Dock 後面的畫面，所以要錄下螢幕上 Dock 所在的那一條。畫面只用來顯示，不會存下來。"))
+                VStack(alignment: .leading, spacing: 6) {
+                    note(localized("間隔處顯示的是 Dock 後面的畫面，所以 Dock 出現時要錄下它所在的那一條。畫面只用來顯示，不會存下來。"))
+                    if model.settings.splitsDock { note(filmNote) }
+                }
             }
             Section {
                 LabeledContent {

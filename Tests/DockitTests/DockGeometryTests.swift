@@ -599,22 +599,22 @@ import Testing
 
     @Test func glancesAtTheScreenBetweenLooksAtAllWindowsWhileTheDockIsThere() {
         var looks = WindowLooks()
-        #expect(looks.due(at: 100, isQuick: true, isDue: true) == .all)
-        #expect(looks.due(at: 100.05, isQuick: true, isDue: true) == nil)
-        #expect(looks.due(at: 100.11, isQuick: true, isDue: true) == .onScreen)
-        #expect(looks.due(at: 100.15, isQuick: true, isDue: true) == nil)
-        #expect(looks.due(at: 100.22, isQuick: true, isDue: true) == .onScreen)
-        #expect(looks.due(at: 101.01, isQuick: true, isDue: true) == .all)
-        #expect(looks.due(at: 101.05, isQuick: true, isDue: true) == nil, "A look at all windows has those on the screen too")
+        #expect(looks.due(at: 100) == .all)
+        #expect(looks.due(at: 100.05) == nil)
+        #expect(looks.due(at: 100.11) == .onScreen)
+        #expect(looks.due(at: 100.15) == nil)
+        #expect(looks.due(at: 100.22) == .onScreen)
+        #expect(looks.due(at: 101.01) == .all)
+        #expect(looks.due(at: 101.05) == nil, "A look at all windows has those on the screen too")
     }
 
     /// A drag asks by itself, however seldom the Dock is looked at.
     @Test func aDragGlancesNoMoreOftenThanTheDockDoes() {
         var looks = WindowLooks()
-        #expect(looks.due(at: 100, isQuick: false, isDue: false) == .all)
+        #expect(looks.due(at: 100) == .all)
         let glanced = [100.05, 100.11, 100.15].map { looks.glances(at: $0) }
         #expect(glanced == [false, true, false])
-        #expect(looks.due(at: 100.2, isQuick: true, isDue: false) == nil, "The drag has just glanced")
+        #expect(looks.due(at: 100.2) == nil, "The drag has just glanced")
         let later = looks.glances(at: 100.25)
         #expect(later)
     }
@@ -623,14 +623,5 @@ import Testing
     @Test func glancesByItselfOnlyAtADockThatIsAlwaysThere() {
         #expect(WindowLooks.glancesByItself(dockHides: false))
         #expect(!WindowLooks.glancesByItself(dockHides: true), "Looked at often enough while it is there")
-    }
-
-    @Test func looksSeldomAndNeverGlancesWhileTheDockIsAway() {
-        var looks = WindowLooks()
-        #expect(looks.due(at: 100, isQuick: false, isDue: false) == .all)
-        #expect(looks.due(at: 102.5, isQuick: false, isDue: true) == .all)
-        #expect(looks.due(at: 110, isQuick: false, isDue: false) == nil)
-        #expect(looks.due(at: 117, isQuick: false, isDue: false) == nil)
-        #expect(looks.due(at: 117.6, isQuick: false, isDue: false) == .all)
     }
 }
