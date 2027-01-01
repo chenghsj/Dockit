@@ -29,37 +29,23 @@ enum HelperApps {
         }
     }
 
-    static func create(
-        _ folder: DockFolder, icon: NSImage, appIcon: (DockTile) -> NSImage, groupIcon: (DockFolder.Group) -> NSImage
-    ) throws {
+    static func create(_ folder: DockFolder, icon: NSImage, appIcon: (DockTile) -> NSImage) throws {
         // The Dock gets the inner folder. The record beside it stays out of sight.
         try create(at: folder.url.deletingLastPathComponent()) { draft in
             let contents = draft.appending(path: folder.url.lastPathComponent, directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-            var count = 0
-            @MainActor func addLaunchers(_ tiles: [DockTile], to directory: URL, used: inout Set<String>) throws {
-                for tile in tiles {
-                    let name = freeName(tile.label, used: &used)
-                    count += 1
-                    // Aliases would do, but macOS draws an arrow on their icons.
-                    try makeApp(
-                        at: directory.appending(path: "\(name).app", directoryHint: .isDirectory), name: name,
-                        identifier: "local.docksorter.launcher.\(folder.id).\(count)", icon: appIcon(tile),
-                        resource: ("target", Data("\(tile.url?.path ?? "")\n\(tile.bundleIdentifier ?? "")\n".utf8))
-                    )
-                }
-            }
             var used: Set<String> = []
-            try addLaunchers(folder.tiles, to: contents, used: &used)
-            for group in folder.groups {
-                let directory = contents.appending(path: freeName(group.name, used: &used), directoryHint: .isDirectory)
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                var usedInside: Set<String> = []
-                try addLaunchers(group.tiles, to: directory, used: &usedInside)
-                try setIcon(groupIcon(group), of: directory)
+            for (index, tile) in folder.tiles.enumerated() {
+                let name = freeName(tile.label, used: &used)
+                // Aliases would do, but macOS draws an arrow on their icons.
+                try makeApp(
+                    at: contents.appending(path: "\(name).app", directoryHint: .isDirectory), name: name,
+                    identifier: "local.docksorter.launcher.\(folder.id).\(index + 1)", icon: appIcon(tile),
+                    resource: ("target", Data("\(tile.url?.path ?? "")\n\(tile.bundleIdentifier ?? "")\n".utf8))
+                )
             }
             try setIcon(icon, of: contents)
-            try PropertyListSerialization.data(fromPropertyList: folder.allTiles.map(\.raw), format: .binary, options: 0)
+            try PropertyListSerialization.data(fromPropertyList: folder.tiles.map(\.raw), format: .binary, options: 0)
                 .write(to: draft.appending(path: folder.recordURL.lastPathComponent))
         }
     }

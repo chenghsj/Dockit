@@ -23,26 +23,13 @@ public struct DockContents {
 ///
 /// A folder is never changed once made: its path depends on what is in it. That way a backup
 /// that refers to a folder always brings back the same apps.
+///
+/// The apps of a group are in it like all others. In a folder of their own the Dock would show them
+/// behind a back button that does not go with the rest, and which only the Dock can change.
 public struct DockFolder {
-    /// A folder inside the folder.
-    public struct Group {
-        public let name: String
-        public let tiles: [DockTile]
-        public let background: String?
-
-        public init(name: String, tiles: [DockTile], background: String? = nil) {
-            self.background = background
-            self.name = name
-            self.tiles = tiles
-        }
-    }
-
     public let name: String
     public let color: CategoryColor
-    /// The apps directly inside, not those in groups.
     public let tiles: [DockTile]
-    public let groups: [Group]
-    public var allTiles: [DockTile] { tiles + groups.flatMap(\.tiles) }
     /// The folder the Dock shows.
     public let url: URL
     public let id: String
@@ -50,14 +37,12 @@ public struct DockFolder {
     /// The entries of the apps inside, for moving them back into the Dock later.
     public var recordURL: URL { url.deletingLastPathComponent().appending(path: "apps.plist") }
 
-    public init(category: DockCategory, tiles: [DockTile], groups: [Group] = [], in root: URL) {
+    public init(category: DockCategory, tiles: [DockTile], in root: URL) {
         name = category.name
         color = category.color
         self.tiles = tiles
-        self.groups = groups
-        func describe(_ tiles: [DockTile]) -> [String] { tiles.flatMap { [$0.key, $0.label, $0.url?.path ?? ""] } }
-        let parts = ["3", category.name, category.color.rawValue] + describe(tiles)
-            + groups.flatMap { ["group", $0.name] + ($0.background.map { [$0] } ?? []) + describe($0.tiles) }
+        let parts = ["3", category.name, category.color.rawValue]
+            + tiles.flatMap { [$0.key, $0.label, $0.url?.path ?? ""] }
         id = Self.hash(parts)
         url = root.appending(path: id).appending(path: Self.fileName(category.name), directoryHint: .isDirectory)
     }

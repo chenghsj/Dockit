@@ -45,7 +45,7 @@ private func tiles(_ ids: String...) -> [DockTile] { DockTile.tiles(from: ids.ma
         defer { try? FileManager.default.removeItem(at: root) }
         let category = DockCategory(id: "c", name: "C", symbol: "star", color: .red)
         let group = DockGroup(name: "G", color: .red, tiles: tiles("b", "c"), in: root)
-        let folder = DockFolder(category: category, tiles: tiles("e"), groups: [.init(name: "H", tiles: tiles("f"))], in: root)
+        let folder = DockFolder(category: category, tiles: tiles("e", "f"), in: root)
         let (first, second) = (divider(0), divider(1))
         let plan = DockPlan(sections: [
             DockSection(gap: .divider(first), items: [.tile(tiles("a")[0]), .group(group)]),
@@ -57,7 +57,7 @@ private func tiles(_ ids: String...) -> [DockTile] { DockTile.tiles(from: ids.ma
             "folder:\(folder.id)",
         ])
         // A folder is known by the record beside it, which is made with it.
-        for (url, inside) in [(group.recordURL, group.tiles), (folder.recordURL, folder.allTiles)] {
+        for (url, inside) in [(group.recordURL, group.tiles), (folder.recordURL, folder.tiles)] {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try PropertyListSerialization.data(fromPropertyList: inside.map(\.raw), format: .binary, options: 0).write(to: url)
         }

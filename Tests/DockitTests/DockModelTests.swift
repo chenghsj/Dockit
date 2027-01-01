@@ -960,13 +960,21 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(model.looseTiles(in: "other").map(\.label) == ["Mail"])
     }
 
-    @Test func groupsBecomeFoldersInsideTheFolder() async throws {
+    @Test func aFolderHasTheAppsOfGroupsSideBySideAndTheGroupsComeBack() async throws {
         let fixture = try Fixture(apps + [("company.thebrowser.dia", "Dia")])
         defer { fixture.tearDown() }
         let model = fixture.model
         model.createGroup(with: "com.apple.Safari")
         model.newName = "A/B"
         model.endRenaming()
+        let group = try #require(model.groups(in: "browser").first)
+        model.setBackground("black", of: group)
+        model.move(tileID: "company.thebrowser.dia", to: "browser", group: group.id)
+        await model.apply()
+        let before = (
+            groups: model.groups(in: "browser"), labels: model.tiles(in: "browser").map(\.label),
+            dock: try fixture.dock.map { $0.hasPrefix("group:") ? "group" : $0 }
+        )
         model.toggleCollapsed("browser")
         await model.apply()
         #expect(model.status == .success("已套用到 Dock。"))
@@ -976,12 +984,17 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
             try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
                 .map(\.lastPathComponent).sorted()
         }
-        #expect(try names(folder) == ["A-B", "Chrome.app", "Dia.app"])
-        #expect(try names(folder.appending(path: "A-B")) == ["Safari.app"])
-        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "A-B/Icon\r").path), "It has its own icon")
+        #expect(try names(folder) == ["Chrome.app", "Dia.app", "Safari.app"])
         let again = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory), appFolders: [])
-        #expect(Set(again.tiles(in: "browser").map(\.label)) == ["Safari", "Chrome", "Dia"])
+        #expect(again.tiles(in: "browser").map(\.label) == before.labels)
         #expect(!again.hasChanges)
+        #expect(again.groups(in: "browser") == before.groups)
+        again.setCollapsed(false, "browser")
+        await again.apply()
+        #expect(!again.hasChanges && again.groups(in: "browser") == before.groups)
+        #expect(again.tiles(in: "browser").map(\.label) == before.labels)
+        #expect(again.tiles(in: try #require(before.groups.first)).map(\.label) == ["Safari", "Dia"])
+        #expect(try fixture.dock.map { $0.hasPrefix("group:") ? "group" : $0 } == before.dock)
     }
 
     @Test func aLineCanSetRunningAppsApart() async throws {
