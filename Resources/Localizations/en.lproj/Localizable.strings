@@ -65,7 +65,6 @@
 "比 Dock 原本更方時，兩端的角是照旁邊的顏色補上去的。Dock 開了放大效果時不會補，維持原本的圓角。" = "If you make the corners less round, those at both ends of the Dock are filled in with the colour next to them. With magnification on, the Dock keeps its own corners.";
 "間隔處顯示的是 Dock 後面的畫面，所以 Dock 出現時要錄下它所在的那一條。畫面只用來顯示，不會存下來。" = "The gaps show what is behind the Dock, so its strip of the screen is recorded while the Dock is there. The recording is only shown, never saved.";
 "錄製時可能影響部分串流影片播放。" = "The recording may disturb some streaming videos.";
-"Dock 一直顯示時會持續錄製，可能影響部分串流影片播放。看影片時可以從選單列圖示關掉「顯示區塊」，或讓 Dock 自動隱藏。" = "With a Dock that is always there, the screen is recorded all the time, which may disturb some streaming videos. To watch one, turn off “Show Blocks” in the menu of the menu bar icon, or have the Dock hide automatically.";
 "Dock 一直顯示時會持續錄製，可能影響部分串流影片播放。看影片時可以關掉上面的開關，或讓 Dock 自動隱藏。" = "With a Dock that is always there, the screen is recorded all the time, which may disturb some streaming videos. To watch one, turn off the switch above, or have the Dock hide automatically.";
 "區塊已關閉，螢幕沒有在錄製。" = "Blocks are turned off, and the screen is not being recorded.";
 "顯示區塊" = "Show Blocks";

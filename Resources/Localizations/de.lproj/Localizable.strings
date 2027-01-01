@@ -65,7 +65,6 @@
 "比 Dock 原本更方時，兩端的角是照旁邊的顏色補上去的。Dock 開了放大效果時不會補，維持原本的圓角。" = "Wählst du eine geringere Rundung, werden die Ecken an beiden Enden des Docks mit der angrenzenden Farbe aufgefüllt. Ist die Vergrößerung aktiviert, bleiben die ursprünglichen Rundungen erhalten.";
 "間隔處顯示的是 Dock 後面的畫面，所以 Dock 出現時要錄下它所在的那一條。畫面只用來顯示，不會存下來。" = "Die Lücken zeigen, was hinter dem Dock liegt. Dafür wird der Bildschirmstreifen, in dem sich das Dock befindet, aufgenommen, solange das Dock zu sehen ist. Die Aufnahme wird nur angezeigt und nie gesichert.";
 "錄製時可能影響部分串流影片播放。" = "Während der Aufnahme kann die Wiedergabe mancher Streaming-Videos gestört sein.";
-"Dock 一直顯示時會持續錄製，可能影響部分串流影片播放。看影片時可以從選單列圖示關掉「顯示區塊」，或讓 Dock 自動隱藏。" = "Solange das Dock ständig zu sehen ist, wird durchgehend aufgenommen. Das kann die Wiedergabe mancher Streaming-Videos stören. Schalte dafür im Menü des Menüleistensymbols „Blöcke anzeigen“ aus oder blende das Dock automatisch aus.";
 "Dock 一直顯示時會持續錄製，可能影響部分串流影片播放。看影片時可以關掉上面的開關，或讓 Dock 自動隱藏。" = "Solange das Dock ständig zu sehen ist, wird durchgehend aufgenommen. Das kann die Wiedergabe mancher Streaming-Videos stören. Schalte dafür den Schalter oben aus oder blende das Dock automatisch aus.";
 "區塊已關閉，螢幕沒有在錄製。" = "Die Blöcke sind ausgeschaltet, der Bildschirm wird nicht aufgenommen.";
 "顯示區塊" = "Blöcke anzeigen";

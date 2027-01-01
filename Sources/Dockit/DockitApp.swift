@@ -50,7 +50,7 @@ struct DockitApp: App {
         }
 
         MenuBarExtra(isInserted: $showsMenuBarIcon) {
-            MenuBarMenu(model: model, lines: lines, updater: updater, state: state)
+            MenuBarMenu(updater: updater, state: state)
                 .environment(\.locale, AppLanguage.shared.locale)
         } label: {
             Image(nsImage: MenuBarIcon.image).accessibilityLabel(AppIdentity.name)
@@ -59,11 +59,8 @@ struct DockitApp: App {
 }
 
 /// What is about the app as a whole: its window, its settings, new versions, and quitting. Apps are opened
-/// from the Dock itself, and what waits for "apply" is applied where it was changed. Blocks can be turned off for
-/// the time of a film, which has to be quick.
+/// from the Dock itself, and what waits for "apply" is applied where it was changed.
 private struct MenuBarMenu: View {
-    let model: DockModel
-    let lines: DockLines
     let updater: Updater
     let state: WindowState
     @Environment(\.openWindow) private var openWindow
@@ -71,13 +68,6 @@ private struct MenuBarMenu: View {
     var body: some View {
         Button("打開 \(AppIdentity.name)") { show() }
         Divider()
-        if model.settings.splitsDock, model.applied.drawnThings.contains(.blocks) {
-            Toggle("顯示區塊", isOn: Binding { BlockSwitch.shared.isOn } set: {
-                BlockSwitch.shared.isOn = $0
-                lines.lookAgain()
-            })
-            Divider()
-        }
         Button("設定…") {
             state.showsSettings = true
             show()

@@ -110,9 +110,6 @@ final class DockLines {
         schedule(DockPace(wait: 0, isFast: false))
     }
 
-    /// For what is to be seen at the Dock right away.
-    func lookAgain() { schedule(DockPace(wait: 0, isFast: false)) }
-
     private func schedule(_ pace: DockPace) {
         timer?.invalidate()
         let timer = Timer(timeInterval: pace.wait, target: self, selector: #selector(tick), userInfo: pace.isFast, repeats: false)
