@@ -242,9 +242,12 @@ final class DockModel {
     func readDock() throws -> DockContents {
         let current = try preferences.read()
         foundDock = current.signature(folders: storage.folderDirectory)
-        guard isPlainForNow, var arranged = writer.arranged(current) else { return current }
-        arranged.timing = current.timing
-        return arranged
+        guard isPlainForNow else { return current }
+        var contents = writer.arranged(current) ?? current
+        contents.timing = current.timing
+        // On only until the marks of this app are back.
+        if writer.beforePlain?.returnedDots == true { contents.timing?.showsIndicators = false }
+        return contents
     }
 
     /// Takes what the Dock is made of. The answer is what its user moved in it.

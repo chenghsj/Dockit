@@ -164,13 +164,14 @@ extension DockModel {
 
     // MARK: Quitting
 
-    /// Takes dividers, groups and folders out of the Dock. Its apps stay, in their order.
+    /// Takes dividers, groups and folders out of the Dock. Its apps stay, in their order. Where this app marks open
+    /// apps, the Dock does that again.
     /// Only where the settings say so, or `always`, as when the app is taken off the Mac.
     func makeDockPlain(always: Bool = false) async {
         guard settings.leavesDockPlain || always, !isApplying else { return }
         reload()
         isApplying = true
-        let outcome = await writer.makePlain(over: foundDock)
+        let outcome = await writer.makePlain(over: foundDock, returningDots: applied.settings.indicator.isOwn)
         isApplying = false
         guard let outcome else { return }
         // What waits here is for the Dock that will be arranged again, and has to outlast quitting.
@@ -193,7 +194,10 @@ extension DockModel {
             guard let current = try? preferences.read() else { continue }
             let root = storage.folderDirectory
             if current.hasHelpers(folders: root) {
-                isDone = true
+                isDone = await turnDotsOff(before, in: current)
+            } else if DockContents(apps: before.apps, others: before.others).signature(folders: root) == before.plain {
+                // Nothing was taken out of it, so whatever it has by now is its user's.
+                isDone = await turnDotsOff(before, in: current)
             } else if current.signature(folders: root) == before.plain {
                 isDone = await write(message: localized("已套用到 Dock。")) {
                     await writer.arrangeAgain(before, over: before.plain)
@@ -202,8 +206,9 @@ extension DockModel {
                 let arranged = applied.arrangement
                 // Nothing to arrange is as good as done.
                 let isArranged = arranged.plan(on: applied.site(side: applied.timing.side)).signature == applied.signature
-                isDone = if arranged.tiles.isEmpty || isArranged { true } else {
-                    await put(arranged, timing: nil, backsUp: false)
+                isDone = if arranged.tiles.isEmpty || isArranged { await turnDotsOff(before, in: current) } else {
+                    // With the dots off where they were turned on meanwhile, as `readDock` has it.
+                    await put(arranged, timing: before.returnedDots ? applied.timing : nil, backsUp: false)
                 }
             }
         }
@@ -217,12 +222,10 @@ extension DockModel {
         }
     }
 
-    /// Has the Dock mark open apps again, where this app marks them and had its dots turned off.
-    /// For when the app is taken off the Mac. Whatever waits is left alone.
-    func returnMarks() async {
-        guard applied.settings.indicator.isOwn, !isApplying else { return }
-        reload()
-        await write(message: "") { await writer.setIndicators(true, over: foundDock) }
+    /// The Dock's own dots make way again for the marks of this app, where `makeDockPlain` turned them on.
+    private func turnDotsOff(_ before: PlainDock, in current: DockContents) async -> Bool {
+        guard before.returnedDots, current.timing?.showsIndicators != false else { return true }
+        return await write(message: localized("已套用到 Dock。")) { await writer.setIndicators(false, over: foundDock) }
     }
 
     func restore(_ backup: DockBackup) async {

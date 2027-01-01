@@ -28,10 +28,7 @@ enum Uninstaller {
     static func run(_ model: DockModel) async {
         guard isOffered, let leftovers else { return }
         // The Dock first, while the small apps in it are still there to be told from the others.
-        if otherCopy == nil {
-            await model.returnMarks()
-            await model.makeDockPlain(always: true)
-        }
+        if otherCopy == nil { await model.makeDockPlain(always: true) }
         try? await SMAppService.mainApp.unregister()
         // The rest once this copy has ended: until then it would write its preferences back.
         let cleaner = Process()

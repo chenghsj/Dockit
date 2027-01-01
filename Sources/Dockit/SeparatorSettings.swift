@@ -26,18 +26,7 @@ struct SeparatorSettings: View {
 
     var body: some View {
         Form {
-            if lacksPlaces {
-                Section {
-                    HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("現在畫不出線和區塊")
-                            note(localized("Dock 在螢幕側邊、會放大或顯示最近使用的 app 時，各個項目在哪裡只有 Dock 自己知道，要系統允許才問得到。按「允許…」會打開系統設定的「覆蓋系統與 App 防護」，在那裡按「加入」並選這個 app。"))
-                        }
-                        Spacer()
-                        Button("允許…") { Permissions.shared.ask(for: .readingDock) }.controlSize(.small)
-                    }
-                }
-            }
+            if lacksPlaces { PlacesRequest() }
             // Which Dock the separators below are for comes first: each of the two has its own.
             Section {
                 Toggle(isOn: Binding { model.settings.splitsDock } set: { model.setSplitsDock($0) }) {
@@ -51,7 +40,6 @@ struct SeparatorSettings: View {
                         Button("允許…") { Permissions.shared.ask(for: .recordingScreen) }.controlSize(.small)
                     }
                 }
-                if model.settings.splitsDock, maySplit { loginHint }
             } footer: {
                 note(localized("間隔處顯示的是 Dock 後面的畫面，所以要錄下螢幕上 Dock 所在的那一條。畫面只用來顯示，不會存下來。"))
             }
@@ -84,7 +72,14 @@ struct SeparatorSettings: View {
                     EndSeparatorPicker(model: model, place: .running)
                 } label: {
                     Text(EndPlace.running.name)
-                    Text("開著但不在排列裡的 app 會排在最後面，子群組裡的 app 也是。")
+                    // Together, as a third text of a label would be smaller than the second.
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("開著但不在排列裡的 app 會排在最後面，子群組和資料夾裡的 app 也是。")
+                        // See `Arrangement.trailingGapHalves`.
+                        if model.applied.showsRecents, !model.settings.splitsDock {
+                            Text("Dock 顯示最近使用的 app 時，這裡用的是 Dock 自己的線，選什麼都一樣。")
+                        }
+                    }
                 }
                 // In one piece the Dock has its own line there, and that is all.
                 if model.settings.splitsDock {
@@ -95,38 +90,12 @@ struct SeparatorSettings: View {
                         Text("細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。")
                     }
                 }
-                // Here, where a thin line is chosen, and not with the look of the lines, which is out of sight at first.
-                // With blocks it is up there with them.
-                if usesThinLines, !(model.settings.splitsDock && maySplit) { loginHint }
             }
             if showsLines { lines }
             if model.settings.splitsDock { blocks }
         }
         .settingsPage()
-        // The permission counts as soon as it is given, in the system's settings and so while this page is open.
-        // It is no longer needed once the Dock is made a plain one there, either.
-        .task {
-            repeat {
-                lacksPlaces = DockWatcher.lacksPermission
-                try? await Task.sleep(for: .seconds(1))
-            } while lacksPlaces && !Task.isCancelled
-        }
-    }
-
-    /// Lines and blocks are gone after a restart until the app is opened, which nothing else here says.
-    /// Not while they cannot be drawn anyway: one thing to see to at a time.
-    @ViewBuilder
-    private var loginHint: some View {
-        if !LoginItem.shared.isOn, !lacksPlaces {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    note(localized("重新開機或登入後，要先打開這個 app，才看得到細線和區塊。"))
-                    if let error = LoginItem.shared.error { Text(error).font(.subheadline).foregroundStyle(.red) }
-                }
-                Spacer()
-                Button("登入時自動開啟") { LoginItem.shared.set(true) }.controlSize(.small)
-            }
-        }
+        .watchesPlaces($lacksPlaces)
     }
 
     private var lines: some View {
@@ -157,9 +126,10 @@ struct SeparatorSettings: View {
             Text("線的樣式")
         } footer: {
             HStack(alignment: .top) {
-                note(usesWideLines
-                    ? localized("寬線在 Dock 上佔一個 app 的寬度，滑過會顯示名稱。細線沒有名稱，寬度和位置都可以調。")
-                    : localized("細線由這個 app 畫在 Dock 上，app 要開著才看得到，否則只會看到間隔。"))
+                VStack(alignment: .leading, spacing: 2) {
+                    if usesWideLines { note(localized("寬線在 Dock 上佔一個 app 的寬度，滑過會顯示「分隔線」。")) }
+                    if usesThinLines { note(localized("細線由這個 app 畫在 Dock 上，app 要開著才看得到，否則只會看到間隔。")) }
+                }
                 Spacer()
                 Button("恢復預設") { model.setDividerStyle(DividerStyle()) }
                     .controlSize(.small)
@@ -196,7 +166,7 @@ struct SeparatorSettings: View {
                 )
             } label: {
                 Text("圓角")
-                Text("比 Dock 原本更方時，兩端的角是照旁邊的顏色補上去的。")
+                Text("比 Dock 原本更方時，兩端的角是照旁邊的顏色補上去的。Dock 開了放大效果時不會補，維持原本的圓角。")
             }
         } footer: {
             // The sliders show no numbers, so where they stood to begin with is not found by hand.
@@ -220,6 +190,36 @@ struct SeparatorSettings: View {
 
     private var colors: some View {
         TintSwatches(tint: choice(\.tint))
+    }
+}
+
+/// Asks for the permission that it takes to know where the Dock's items are, on a page with something that is drawn there.
+struct PlacesRequest: View {
+    var body: some View {
+        Section {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("現在畫不出細線、區塊、Dock 底色和自訂指示燈")
+                    note(localized("Dock 在螢幕側邊、會放大或顯示最近使用的 app 時，各個項目在哪裡只有 Dock 自己知道，要系統允許才問得到。按「允許…」會打開系統設定的「覆蓋系統與 App 防護」（舊版 macOS 是「輔助使用」），在那裡按「加入」並選這個 app。"))
+                }
+                Spacer()
+                Button("允許…") { Permissions.shared.ask(for: .readingDock) }.controlSize(.small)
+            }
+        }
+    }
+}
+
+extension View {
+    /// Keeps up with whether `PlacesRequest` is needed, while the page shows.
+    /// The permission counts as soon as it is given, in the system's settings and so while the page is open.
+    /// It is no longer needed once the Dock is made a plain one there, either.
+    func watchesPlaces(_ lacksPlaces: Binding<Bool>) -> some View {
+        task {
+            repeat {
+                lacksPlaces.wrappedValue = DockWatcher.lacksPermission
+                try? await Task.sleep(for: .seconds(1))
+            } while lacksPlaces.wrappedValue && !Task.isCancelled
+        }
     }
 }
 

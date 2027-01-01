@@ -53,21 +53,24 @@ public struct DockWriter {
 
     /// Takes dividers, groups and folders out of the Dock. Its apps stay, in their order.
     /// What was there is kept for `arrangeAgain`, so no backup is made.
-    /// Nil where there is nothing to take out, or it could not be kept. The Dock is left as it is then.
-    public func makePlain(over known: [String]) async -> Outcome? {
+    /// With `returningDots`, the Dock also marks open apps itself again: for a Dock whose dots are off because this
+    /// app makes marks of its own, which end with it. That alone is enough to write it.
+    /// Nil where there is nothing to do, or it could not be kept. The Dock is left as it is then.
+    public func makePlain(over known: [String], returningDots: Bool = false) async -> Outcome? {
         guard let current = try? store.read() else { return nil }
         let signature = current.signature(folders: root)
         // A Dock that this app never arranged is left as it is, with any gaps its user put there.
         // One that still is as the last "apply" left it is ours to make plain, gaps included.
-        guard current.hasHelpers(folders: root) || storage.loadArranged() == signature else { return nil }
-        let apps = current.tiles(folders: root).map(\.raw)
-        let plain = DockLayout.signature(apps)
-        guard plain != signature,
-              (try? storage.savePlain(PlainDock(apps: current.apps, others: current.others, plain: plain))) != nil
-        else { return nil }
+        let isOurs = current.hasHelpers(folders: root) || storage.loadArranged() == signature
+        let apps = isOurs ? current.tiles(folders: root).map(\.raw) : current.apps
+        let plain = isOurs ? DockLayout.signature(apps) : signature
+        var timing = returningDots && current.timing?.showsIndicators == false ? current.timing : nil
+        timing?.showsIndicators = true
+        let record = PlainDock(apps: current.apps, others: current.others, plain: plain, returnedDots: timing != nil)
+        guard plain != signature || timing != nil, (try? storage.savePlain(record)) != nil else { return nil }
         // Quitting should not wait for the Dock.
         let outcome = await write(over: known, checks: false) { _ in
-            DockContents(apps: apps, others: current.foreignOthers(folders: root))
+            DockContents(apps: apps, others: current.foreignOthers(folders: root), timing: timing)
         }
         if outcome != .success { forgetPlain() }
         return outcome
@@ -81,7 +84,14 @@ public struct DockWriter {
     /// Puts back what `makePlain` took out. The record of it stays until `forgetPlain`.
     /// What its user has put on the right side since, or taken from it, stays as it is.
     public func arrangeAgain(_ before: PlainDock, over known: [String]) async -> Outcome {
-        await write(over: known, isArrangement: true) { arranged(before, over: $0) }
+        await write(over: known, isArrangement: true) { current in
+            var contents = arranged(before, over: current)
+            if before.returnedDots {
+                contents.timing = current.timing
+                contents.timing?.showsIndicators = false
+            }
+            return contents
+        }
     }
 
     /// A Dock that is plain for now, as it is with what `makePlain` took out of it.
