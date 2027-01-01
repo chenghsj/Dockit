@@ -129,8 +129,11 @@ final class Permissions {
     func request(_ use: Use) -> Bool {
         let isGiven = system.request(use)
         // Whether the screen can be recorded is for `mayRecordScreen` to find out.
-        if use != .recordingScreen { note(isGiven, for: use) }
-        return isGiven
+        if use == .recordingScreen { return isGiven }
+        // Not by what the request says: for telling the Dock it is a yes as soon as Accessibility is allowed, also
+        // while this app cannot do it yet. The button then did nothing at all.
+        look(at: use)
+        return given.contains(use)
     }
 
     /// Shows the system's request, or its list in System Settings where no request shows: it puts the app in that

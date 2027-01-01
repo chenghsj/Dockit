@@ -9,6 +9,8 @@ import Testing
     private final class Fake: PermissionSystem {
         var now: TimeInterval = 100
         var given: Set<Permissions.Use> = []
+        /// What a request says yes to, though it is not given.
+        var wronglySaidYesTo: Set<Permissions.Use> = []
         var asked: [Permissions.Use] = []
         var requested: [Permissions.Use] = []
         var opened: [Permissions.Use] = []
@@ -27,7 +29,7 @@ import Testing
         func request(_ use: Permissions.Use) -> Bool {
             requested.append(use)
             if let window = shows { requestWindows.insert(window) }
-            return given.contains(use)
+            return given.contains(use) || wronglySaidYesTo.contains(use)
         }
         func openSettings(for use: Permissions.Use) { opened.append(use) }
         func recordsOnceReopened() async -> Bool {
@@ -77,6 +79,15 @@ import Testing
         system.given = [.tellingDock]
         await permissions.ask(for: .tellingDock)?.value
         #expect(system.opened.count == 3 && permissions.mayTellDock)
+    }
+
+    /// Accessibility is allowed for some apps, and telling the Dock where the pointer is takes more.
+    @Test func askingOpensTheSettingsWhereOnlyTheRequestSaysYes() async {
+        let system = Fake()
+        let permissions = Permissions(system: system, patience: .zero)
+        (system.given, system.reach, system.wronglySaidYesTo) = ([.readingDock], .some, [.tellingDock])
+        await permissions.ask(for: .tellingDock)?.value
+        #expect(system.opened == [.tellingDock] && !permissions.mayTellDock)
     }
 
     @Test func theSettingsStayClosedWhereTheSystemAsksItself() async {
