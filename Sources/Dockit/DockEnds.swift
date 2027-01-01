@@ -130,8 +130,8 @@ extension DockGeometry {
 /// parts of the bar, which makes corners rounder. For less round ones there has to be more bar, and that is
 /// drawn here from a recording of the screen with the Dock in it: see `DockGeometry.endFills`.
 ///
-/// The recording runs while the Dock is there or about to come. Only a Dock at rest is where its places say,
-/// so the pictures are made then. While it slides in, the last ones go with it, and when it leaves they go at once.
+/// The recording runs while the Dock is there or was called to come. Only a Dock at rest is where its places
+/// say, so the pictures are made then. While it slides in, the last ones go with it, and when it leaves they go at once.
 @MainActor
 final class DockEnds: NSObject {
     private struct Wanted: Equatable {
@@ -162,6 +162,9 @@ final class DockEnds: NSObject {
         window.contentView?.wantsLayer = true
     }
 
+    /// Whether there is a recording, which has to be ended in time.
+    var isRecording: Bool { recording.isOn || recording.isChanging }
+
     /// Only for blocks that are less round than the Dock, and not where items grow under the pointer: the bar is
     /// then never where it was a moment ago.
     func update(_ scene: DockScene, _ blocks: BlockLook) {
@@ -171,9 +174,8 @@ final class DockEnds: NSObject {
             return stop()
         }
         let now = ProcessInfo.processInfo.systemUptime
-        if scene.isNear { neededAt = now }
-        // A recording takes a moment to start, so it is kept for a while after the Dock has gone.
-        if now - neededAt < 5 {
+        if scene.isToRecord { neededAt = now }
+        if now - neededAt < DockCover.afterwards {
             // The part that is recorded already for as long as all of the Dock is in it, as for the cover.
             let strip = geometry.map { DockCover.part(for: $0, of: screen.frame, recorded: recording.strip) }
                 ?? recording.strip ?? DockCover.strip(of: screen.frame, at: scene.edge)
@@ -295,8 +297,11 @@ final class DockEnds: NSObject {
             guard recording.leavesOutOwn else { return }
             newest = picture
             fill()
-        case .outdated, .failed, .stopped:
+        case .outdated, .failed:
             newest = nil
+        case .stopped(let byUser):
+            newest = nil
+            if byUser { BlockSwitch.shared.isOn = false }
         }
     }
 }

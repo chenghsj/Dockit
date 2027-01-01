@@ -158,7 +158,10 @@ struct ShortfallStrip: View {
     @AppStorage("closedShortfall") private var closed: String?
 
     private var shortfall: Shortfall? {
-        Shortfall(of: model.applied.drawnThings, lack: lack, mayRecord: Permissions.shared.mayRecordScreen)
+        Shortfall(
+            of: model.applied.drawnThings, lack: lack, mayRecord: Permissions.shared.mayRecordScreen,
+            showsBlocks: BlockSwitch.shared.isOn
+        )
     }
 
     var body: some View {
@@ -169,10 +172,10 @@ struct ShortfallStrip: View {
                     Label { Text(shortfall.text) } icon: {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
-                    if shortfall.reason == .recording {
-                        RecordingButtons()
-                    } else {
-                        Button("允許…") { state.asking = .readingDock }.controlSize(.small)
+                    switch shortfall.reason {
+                    case .recording: RecordingButtons()
+                    case .hidden: Button("顯示區塊") { BlockSwitch.shared.isOn = true }.controlSize(.small)
+                    case .places, .alone: Button("允許…") { state.asking = .readingDock }.controlSize(.small)
                     }
                     Spacer(minLength: 0)
                     Button("關閉訊息", systemImage: "xmark") { closed = shortfall.id }

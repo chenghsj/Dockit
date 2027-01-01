@@ -110,6 +110,9 @@ final class DockLines {
         schedule(DockPace(wait: 0, isFast: false))
     }
 
+    /// For what is to be seen at the Dock right away.
+    func lookAgain() { schedule(DockPace(wait: 0, isFast: false)) }
+
     private func schedule(_ pace: DockPace) {
         timer?.invalidate()
         let timer = Timer(timeInterval: pace.wait, target: self, selector: #selector(tick), userInfo: pace.isFast, repeats: false)
@@ -127,7 +130,7 @@ final class DockLines {
         }
         // As last applied: what is chosen in the window since waits.
         let drawing = model.applied.drawing
-        let blocks = BlockLook(drawing.look, isAllowed: Permissions.shared.mayRecordScreen)
+        let blocks = BlockLook(drawing.look, isAllowed: model.maySplitDock && Permissions.shared.mayRecordScreen)
         let tint = drawing.look.tint
         let drawsMarks = model.applied.drawsMarks
         let needs = DockNeeds(
@@ -161,6 +164,8 @@ final class DockLines {
         }
         var pace = DockPace.after(scene, needs, covers: cut.covers, isAppActive: NSApp.isActive)
         if let rests, rests > 0 { pace.wait = min(pace.wait, rests) }
+        // A Dock that is away is looked at once a second, and the recording would go on until then.
+        if cover.isRecording || ends.isRecording, !scene.isToRecord { pace.wait = min(pace.wait, DockCover.afterwards / 2) }
         schedule(pace)
         // Sent to the screen now, and not when the app next comes to rest: every moment counts.
         if scene.isGrowing { CATransaction.flush() }

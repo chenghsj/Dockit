@@ -31,7 +31,7 @@ Dockit updates itself afterwards. Settings › About shows the version and turns
 
 - Thin lines, blocks, and pop-up groups are drawn by Dockit while it runs, so it has to stay open for those. Its window can be closed; it stays in the menu bar.
 - Accessibility is optional. It lets Dockit locate each item of the Dock and follow the Dock as it slides in and out. Without it, Dockit works the places out from the Dock's settings, which only works for a Dock at the bottom with magnification off and recent apps hidden, and not while a Dock that hides comes out by itself, as in Mission Control.
-- Screen Recording is only needed for blocks. Dockit shows what is behind the Dock in the gaps between blocks, and never saves the recording.
+- Screen Recording is only needed for blocks. Dockit shows what is behind the Dock in the gaps between blocks. It records only while the Dock is there, and never saves the recording.
 - Settings and backups are kept on the Mac in ~/Library/Application Support/Dockit.
 
 ## Links

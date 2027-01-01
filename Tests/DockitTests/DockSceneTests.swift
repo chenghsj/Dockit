@@ -50,6 +50,18 @@ import Testing
         #expect(pace(DockNeeds()) { $0.isStirred = true } == DockPace(wait: 1, isFast: false))
     }
 
+    /// A recording keeps a film from playing, whose buttons are where the pointer would be near the Dock.
+    @Test func whatIsBehindTheDockIsRecordedOnlyOnceTheDockComes() {
+        #expect(!scene().isToRecord)
+        #expect(!scene { $0.slide.isKept = true; $0.isAbout = true }.isToRecord, "The pointer is only near")
+        #expect(!scene { $0.isStirred = true }.isToRecord, "Another app came to the front")
+        #expect(scene { $0.isCalled = true; $0.slide.isKept = true }.isToRecord)
+        #expect(!scene { $0.isCalled = true }.isToRecord, "The pointer has left again")
+        #expect(scene { $0.isUnexplained = true }.isToRecord)
+        #expect(scene { $0.slide.shown = Self.geometry }.isToRecord)
+        #expect(scene { $0.slide.leaving = Self.geometry }.isToRecord)
+    }
+
     /// The windows are on the move then, and the last picture has them where they were.
     @MainActor @Test func theCoverOfADockThatComesByItselfBeginsWithANewPicture() {
         func waits(isShown: Bool = false, age: TimeInterval = 0.4, _ change: (inout DockScene) -> Void = { _ in }) -> Bool {

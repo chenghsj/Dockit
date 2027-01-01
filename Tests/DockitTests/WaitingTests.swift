@@ -71,6 +71,21 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(!model.hasChanges && model.applied.drawing.colors[path] == .green)
     }
 
+    /// The screen is recorded for them, which whoever turns them off does not expect to go on.
+    @Test func blocksThatAreTurnedOffDoNotWait() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        model.setSplitsDock(true)
+        #expect(!model.applied.drawnThings.contains(.blocks), "Turned on, they wait")
+        await model.apply()
+        #expect(model.maySplitDock && model.applied.drawnThings.contains(.blocks))
+        model.setSplitsDock(false)
+        #expect(!model.maySplitDock && model.hasChanges)
+        model.discardChanges()
+        #expect(model.maySplitDock)
+    }
+
     @Test func theTwoPlacesAfterTheLastAppWaitToo() async throws {
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }

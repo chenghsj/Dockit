@@ -414,7 +414,7 @@ final class DockWatcher {
         return DockScene(
             time: start, edge: edge, slide: slide, hides: hides, isMagnified: isMagnified, isGrowing: isGrowing,
             showsRecents: showsRecents, arrangement: arrangement, isAbout: isAbout,
-            isStirred: isStirred, isAlone: alone.isOut
+            isStirred: isStirred, isAlone: alone.isOut, isUnexplained: alone.isUnexplained, isCalled: isCalled
         )
     }
 

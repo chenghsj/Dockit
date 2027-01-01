@@ -63,7 +63,12 @@
 "圓角" = "Redondeo de las esquinas";
 "最圓" = "Máximo";
 "比 Dock 原本更方時，兩端的角是照旁邊的顏色補上去的。Dock 開了放大效果時不會補，維持原本的圓角。" = "Si reduces el redondeo, las esquinas de ambos extremos del Dock se rellenan con el color contiguo. Con la ampliación activada, se conserva el redondeo original.";
-"間隔處顯示的是 Dock 後面的畫面，所以要錄下螢幕上 Dock 所在的那一條。畫面只用來顯示，不會存下來。" = "Los espacios muestran lo que hay detrás del Dock, por lo que se graba la franja de la pantalla donde está. La grabación solo se muestra; nunca se guarda.";
+"間隔處顯示的是 Dock 後面的畫面，所以 Dock 出現時要錄下它所在的那一條。畫面只用來顯示，不會存下來。" = "Los espacios muestran lo que hay detrás del Dock, por lo que se graba su franja de la pantalla mientras el Dock está visible. La grabación solo se muestra; nunca se guarda.";
+"錄製時可能影響部分串流影片播放。" = "La grabación puede afectar a algunos vídeos en streaming.";
+"Dock 一直顯示時會持續錄製，可能影響部分串流影片播放。看影片時可以從選單列圖示關掉「顯示區塊」，或讓 Dock 自動隱藏。" = "Con el Dock siempre visible, la pantalla se graba todo el tiempo, lo que puede afectar a algunos vídeos en streaming. Para verlos, desactiva “Mostrar bloques” en el menú del icono de la barra de menús o haz que el Dock se oculte automáticamente.";
+"Dock 一直顯示時會持續錄製，可能影響部分串流影片播放。看影片時可以關掉上面的開關，或讓 Dock 自動隱藏。" = "Con el Dock siempre visible, la pantalla se graba todo el tiempo, lo que puede afectar a algunos vídeos en streaming. Para verlos, desactiva el interruptor de arriba o haz que el Dock se oculte automáticamente.";
+"區塊已關閉，螢幕沒有在錄製。" = "Los bloques están desactivados y la pantalla no se está grabando.";
+"顯示區塊" = "Mostrar bloques";
 "圖示底色" = "Fondo del icono";
 "預設" = "Por omisión";
 "視窗開著時也不出現在 Dock 和 app 切換器。" = "No aparece en el Dock ni en el selector de apps, ni siquiera con la ventana abierta.";
