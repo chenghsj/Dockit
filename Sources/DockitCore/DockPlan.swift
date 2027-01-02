@@ -136,7 +136,7 @@ extension Arrangement {
         }
         // Whether it is drawn is for `BlockLook` to tell: not where a gap sets those apps apart.
         if settings.runningSeparator.kind != .none, !tiles.isEmpty, !expandedCategories.isEmpty {
-            lines.append(DockLine(url: nil, category: .other, style: style))
+            lines.append(DockLine(url: nil, category: .other, style: style, position: settings.runningSeparator.position))
         }
         let colors = Dictionary(categories.map { ($0.id, $0.color) }) { first, _ in first }
         return DockDrawing(look: settings.look, lines: lines, colors: Dictionary(tiles.compactMap { tile in

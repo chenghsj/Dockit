@@ -13,7 +13,7 @@ import Testing
         var settings = SorterSettings()
         settings.splitsDock = splits
         settings.blockCorner = corner
-        settings.separatesRunning = separatesRunning
+        settings.currentRunning = separatesRunning ? .overall : .none
         return BlockLook(settings.look, isAllowed: isAllowed)
     }
 
@@ -55,11 +55,11 @@ import Testing
         #expect(settings.runningSeparator == .none && settings.cutsAtFolders)
         #expect(!BlockLook(settings.look, isAllowed: true).cutsAtRunning && BlockLook(settings.look, isAllowed: true).cutsAtFolders)
         // Set apart, by a gap as wide as those between the other blocks.
-        settings.separatesRunning = true
+        settings.currentRunning = .overall
         settings.blockSpacer = .regular
         #expect(settings.runningSeparator == Separator(.gap, halves: 2))
         // A thin line there leaves them in the block before them, and is drawn in its gap, which is left whole.
-        settings.blockSeparators[DockLook.beforeRunning] = .line
+        settings.currentRunning = .line
         let line = BlockLook(settings.look, isAllowed: true)
         #expect(settings.runningSeparator == .line && !line.cutsAtRunning && line.drawsRunningLine)
         #expect(line.drawn(lines, showsRecents: true, arrangement: gaps).lines.count == 2)
@@ -69,13 +69,14 @@ import Testing
         #expect(!settings.cutsAtFolders && !BlockLook(settings.look, isAllowed: true).cutsAtFolders)
         // A Dock in one piece has its own places, and is cut nowhere.
         settings.splitsDock = false
-        #expect(settings.runningSeparator == .line && !settings.cutsAtFolders)
-        settings.separators[DockLook.beforeRunning] = .small
+        #expect(settings.runningSeparator == .none && !settings.cutsAtFolders)
+        settings.currentRunning = .gap
         let plain = BlockLook(settings.look, isAllowed: true)
         #expect(settings.runningSeparator == .small && !plain.drawsRunningLine && !plain.cutsAtRunning)
         // Without the permission a Dock that was to be in blocks has a line in the gap, which sets nothing apart alone.
         settings.splitsDock = true
         settings.blockSeparators = [:]
+        settings.currentRunning = .gap
         #expect(BlockLook(settings.look, isAllowed: false).drawsRunningLine && !BlockLook(settings.look, isAllowed: false).cutsAtFolders)
     }
 

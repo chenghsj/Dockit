@@ -224,7 +224,7 @@ extension DockGeometry {
         let apps = Array(measure.places.prefix { $0.kind != .separator })
         let gap = apps.lastIndex { $0.kind == .spacer }.map { last in apps[...last].reversed().prefix { $0.kind == .spacer } } ?? []
         let ends = gap.flatMap { [$0.start, $0.start + $0.length] }
-        runningGap = endsWithGap ? ends.min().flatMap { start in ends.max().map { (start + $0) / 2 } } : nil
+        runningPlace = endsWithGap ? ends.min().flatMap { start in ends.max().map { start...$0 } } : nil
         // Items that are longer than the shortest one are growing under the pointer. What shows of an item
         // is a share of its length, a little nearer the middle of the screen than the middle of the bar,
         // and further that way as it grows: measured on a Dock at the right of the screen, see `shownShare`.
@@ -269,10 +269,15 @@ extension DockGeometry {
 
     /// Where `line` is along the Dock.
     private func middle(of line: DockLine) -> CGFloat? {
-        guard let path = line.path else { return runningGap }
-        guard let index = items.firstIndex(where: { $0.path == path }) else { return nil }
         // The line stays clear of the items on both sides, wherever in its gap it is put.
         let reach = (line.style.shape == .dot ? line.style.thickness + 1 : line.style.thickness / 2) + 2
+        guard let path = line.path else {
+            return runningPlace.map { place in
+                axes.runsDown ? Self.place(from: place.upperBound, to: place.lowerBound, line.position, reach)
+                    : Self.place(from: place.lowerBound, to: place.upperBound, line.position, reach)
+            }
+        }
+        guard let index = items.firstIndex(where: { $0.path == path }) else { return nil }
         return index > 0
             ? gap(between: items[index - 1].frame, and: items[index].frame, at: line.position, margin: reach)
             : gap(before: items[index].frame, at: line.position, margin: reach)

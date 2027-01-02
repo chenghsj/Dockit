@@ -98,27 +98,18 @@ extension DockModel {
 
     /// What there is to choose from in front of the apps that are open without a place of their own, and in
     /// front of the folders and the Trash: there the Dock has a line of its own, which a gap covers.
-    var runningSeparatorKinds: [Separator.Kind] { settings.splitsDock ? [.gap, .line, .none] : [.line, .gap, .none] }
+    var runningChoices: [RunningChoice] { [.overall] + (settings.splitsDock ? [.gap, .line, .none] : [.line, .gap, .none]) }
     var foldersSeparatorKinds: [Separator.Kind] { [.gap, .line] }
     var foldersSeparatorKind: Separator.Kind { settings.cutsAtFolders ? .gap : .line }
 
-    /// Only which of them is kept: how wide a gap there is follows the gaps between the categories.
-    func setRunningSeparator(_ kind: Separator.Kind) {
-        guard kind != settings.runningSeparator.kind, runningSeparatorKinds.contains(kind) else { return }
-        changeLook(localized("變更分隔方式")) {
-            $0.separatesRunning = kind != .none
-            if kind != .none { $0.currentSeparators[DockLook.beforeRunning] = Separator(kind) }
-        }
+    func setRunning(_ choice: RunningChoice) {
+        changeLook(localized("變更分隔方式")) { $0.currentRunning = choice }
     }
 
     /// Only a Dock in blocks has the choice: in one piece the Dock's own line is all there is.
     func setFoldersSeparator(_ kind: Separator.Kind) {
         guard settings.splitsDock, kind != foldersSeparatorKind, foldersSeparatorKinds.contains(kind) else { return }
         changeLook(localized("變更分隔方式")) { $0.currentSeparators[DockLook.beforeFolders] = kind == .line ? .line : nil }
-    }
-
-    func setSeparatesRunning(_ separates: Bool) {
-        changeLook(localized("變更分隔方式")) { $0.separatesRunning = separates }
     }
 
     /// Nothing of the arrangement, and so no step to undo.
@@ -169,14 +160,15 @@ extension DockModel {
         }
     }
 
-    /// Whether a place between the categories has a separator of its own. The two places after the last
-    /// app are not among them: those follow nothing, and have their own choice.
-    var hasOwnSeparators: Bool { settings.currentSeparators.keys.contains { !DockLook.ends.contains($0) } }
+    /// Whether a place between the categories has a separator of its own, or the one after the Finder. The two places
+    /// after the last app are not among them: nothing is what the first of those has to begin with, so that a reset
+    /// would put a gap there, and the other one follows nothing.
+    var hasOwnSeparators: Bool { settings.currentSeparators.keys.contains { $0 != DockLook.beforeFolders } }
 
     func resetSeparators() {
         guard hasOwnSeparators else { return }
         changeLook(localized("變更分隔方式")) { look in
-            look.currentSeparators = look.currentSeparators.filter { DockLook.ends.contains($0.key) }
+            look.currentSeparators = look.currentSeparators.filter { $0.key == DockLook.beforeFolders }
         }
     }
 

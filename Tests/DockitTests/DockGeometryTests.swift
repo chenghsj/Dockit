@@ -157,8 +157,9 @@ import Testing
         #expect(middle(line(before: mail, at: 0, shape: .dot, thickness: 12)) == 402)
         // The Finder is not among the items, so the first app has no neighbour to measure from.
         #expect(middle(line(before: safari)) == 330 && middle(line(before: safari, at: 1, thickness: 2)) == 339)
-        // In front of the apps without a place it is always in the middle.
-        #expect(middle(line(before: nil, at: 0)) == 474)
+        // In front of the apps without a place it is the same.
+        #expect(middle(line(before: nil)) == 474)
+        #expect(middle(line(before: nil, at: 0, thickness: 2)) == 465 && middle(line(before: nil, at: 1, thickness: 2)) == 483)
     }
 
     @Test func aLineWithoutAGapIsLeftOut() {

@@ -25,9 +25,11 @@ struct DockGeometry: Equatable {
     /// Between places on the screen, which all of these are, and places at this Dock. Those are what everything
     /// about it is worked out in: along the Dock, and in from the screen's edge.
     let axes: DockAxes
-    /// The middle of a gap after the last app, when running apps without a place of their own follow it.
-    /// A wide gap is several side by side, and counts as one.
-    let runningGap: CGFloat?
+    /// From where to where along the Dock the gap after the last app is, when running apps without a place of their
+    /// own follow it. A wide gap is several side by side, and counts as one.
+    let runningPlace: ClosedRange<CGFloat>?
+    /// The middle of it.
+    var runningGap: CGFloat? { runningPlace.map { ($0.lowerBound + $0.upperBound) / 2 } }
     /// Whether the places are the Dock's own word, and not worked out from its settings.
     var isMeasured = false
     /// How far the bar goes on beyond its first item and beyond its last, along the Dock: as far at both ends
@@ -104,7 +106,7 @@ struct DockGeometry: Equatable {
         endRoom = padding
         axes = DockAxes(side: .bottom, screen: screen)
         let last = entries.reversed().prefix { $0.isGap }.map(width).reduce(0, +)
-        runningGap = last > 0 && extras > 0 ? x - last / 2 : nil
+        runningPlace = last > 0 && extras > 0 ? x - last...x : nil
     }
 
     /// Frames that touch, as one.

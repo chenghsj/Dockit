@@ -577,7 +577,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         model.undoManager = undo
         model.setSeparator(.regular, before: "development")
         model.setSeparator(.divider, before: "entertainment")
-        model.setSeparatesRunning(true)
+        model.setRunning(.overall)
         await model.apply()
         let plain = [
             "app:com.apple.Safari", "app:com.google.Chrome", "spacer:small-spacer-tile", "app:com.apple.mail",
@@ -587,6 +587,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(try fixture.dock == plain)
         // A Dock in blocks has separators of its own, to begin with a small gap everywhere.
         model.setSplitsDock(true)
+        model.setRunning(.overall)
         #expect(model.hasChanges)
         #expect(model.separatorKinds == [.gap, .line, .divider, .none], "It can have thin lines as well")
         // Each place can have its own width. The gap in front of the running apps is as wide as most are.
@@ -1003,7 +1004,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         let model = fixture.model
         await model.apply()
         #expect(!model.hasChanges && model.applied.drawing.lines.count == 1)
-        model.setSeparatesRunning(true)
+        model.setRunning(.overall)
         #expect(model.hasChanges)
         await model.apply()
         // The gap is after the last app, where the Dock puts running apps that have no place of their own.
@@ -1014,10 +1015,10 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(!model.hasChanges)
         #expect(model.applied.drawing.lines.map(\.url?.lastPathComponent) == ["Mail.app", nil])
         let again = DockModel(preferences: fixture.preferences, storage: Storage(directory: fixture.directory), appFolders: [])
-        #expect(again.settings.separatesRunning && !again.hasChanges)
+        #expect(again.settings.running == .overall && !again.hasChanges)
         #expect(again.tiles.map(\.id) == model.tiles.map(\.id))
         model.undoManager = UndoManager()
-        model.setSeparatesRunning(false)
+        model.setRunning(.none)
         #expect(model.hasChanges && model.applied.drawing.lines.count == 2)
         await model.apply()
         #expect(!model.hasChanges && model.applied.drawing.lines.count == 1)
@@ -1030,9 +1031,9 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         await model.apply()
         let plain = ["app:com.apple.Safari", "app:com.google.Chrome", "spacer:small-spacer-tile", "app:com.apple.mail"]
         // In one piece: a thin line, a gap without one, or nothing. The Dock's own line is all there is at the folders.
-        #expect(model.runningSeparatorKinds == [.line, .gap, .none] && model.settings.runningSeparator == .none)
-        model.setRunningSeparator(.gap)
-        #expect(model.settings.separatesRunning && model.settings.runningSeparator == .small && model.hasChanges)
+        #expect(model.runningChoices == [.overall, .line, .gap, .none] && model.settings.running == .none)
+        model.setRunning(.gap)
+        #expect(model.settings.runningSeparator == .small && model.hasChanges)
         await model.apply()
         #expect(try fixture.dock == plain + ["spacer:small-spacer-tile"])
         // The gap has no line in it.
@@ -1042,15 +1043,18 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         // In blocks: a gap, where the Dock is cut, as wide as the gaps between the other blocks.
         model.setSplitsDock(true)
         model.setSpacer(.regular)
-        #expect(model.runningSeparatorKinds == [.gap, .line, .none])
+        #expect(model.runningChoices == [.overall, .gap, .line, .none])
+        // What was chosen for the one in one piece says nothing about this one.
+        #expect(model.settings.runningSeparator == .none)
+        model.setRunning(.gap)
         #expect(model.settings.runningSeparator == .regular && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 2)
         model.setSpacer(.large)
         #expect(model.settings.runningSeparator == .large)
-        model.setRunningSeparator(.line)
+        model.setRunning(.line)
         #expect(model.settings.runningSeparator == .line && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 1)
-        model.setRunningSeparator(.none)
-        #expect(!model.settings.separatesRunning && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 0)
-        model.setRunningSeparator(.gap)
+        model.setRunning(.none)
+        #expect(model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 0)
+        model.setRunning(.gap)
         #expect(model.settings.runningSeparator == .large)
         // The Dock is cut at its own line in front of the folders, unless that line is chosen.
         #expect(model.foldersSeparatorKind == .gap)
@@ -1065,8 +1069,9 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(!model.hasOwnSeparators)
         model.setSeparator(.divider, before: "communication")
         model.resetSeparators()
-        #expect(model.settings.blockSeparators == [DockLook.beforeRunning: Separator(.gap), DockLook.beforeFolders: .line])
-        // What was chosen in one piece is still there.
+        #expect(model.settings.blockSeparators == [DockLook.beforeFolders: .line] && model.settings.blockRunning == .gap)
+        // What was chosen in one piece is still there, also after nothing was chosen in blocks.
+        model.setRunning(.none)
         model.setSplitsDock(false)
         #expect(model.settings.runningSeparator == .small)
     }
@@ -1075,7 +1080,7 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }
         let model = fixture.model
-        model.setSeparatesRunning(true)
+        model.setRunning(.overall)
         await model.apply()
         let apart = ["app:com.apple.Safari", "app:com.google.Chrome", "spacer:small-spacer-tile", "app:com.apple.mail"]
         #expect(try fixture.dock == apart + ["spacer:small-spacer-tile"])
@@ -1086,10 +1091,11 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(model.applied.showsRecents && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 0 && model.hasChanges && model.changes.changesDock)
         await model.apply()
         #expect(try fixture.dock == apart)
-        #expect(!model.hasChanges && model.settings.separatesRunning)
+        #expect(!model.hasChanges && model.settings.running == .overall)
         // In blocks the line's own place is cut along with the gap, and is about half an item wide:
         // the gap is that much narrower, and gone where a small one is all there would be.
         model.setSplitsDock(true)
+        model.setRunning(.overall)
         #expect(model.settings.runningSeparator.halves == 1 && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 0)
         model.setSpacer(.regular)
         #expect(model.settings.runningSeparator.halves == 2 && model.arrangement.trailingGapHalves(showsRecents: model.applied.showsRecents) == 1)

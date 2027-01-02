@@ -52,12 +52,7 @@ struct DockPreview: View {
             switch separator.kind {
             // Still wide enough to be clicked.
             case .none: Color.clear.frame(width: 6, height: size)
-            case .line:
-                Image(nsImage: dividerImage(before: category, size: size))
-                    .resizable().frame(width: size, height: size)
-                    // As far from the middle as in the Dock, where it stays clear of the items on both sides.
-                    .offset(x: (separator.position - 0.5) * max(width - 6, 0))
-                    .frame(width: width).accessibilityHidden(true)
+            case .line: thinLine(separator, before: category, size: size)
             case .gap: Color.clear.frame(width: width, height: size)
             case .divider:
                 // The real icon, which fills a whole place in the Dock.
@@ -65,6 +60,16 @@ struct DockPreview: View {
                     .resizable().frame(width: size, height: size).accessibilityHidden(true)
             }
         }
+    }
+
+    /// A thin line in its gap.
+    private func thinLine(_ separator: Separator, before category: DockCategory, size: CGFloat) -> some View {
+        let width = room(size).blank(separator.halves)
+        return Image(nsImage: dividerImage(before: category, size: size))
+            .resizable().frame(width: size, height: size)
+            // As far from the middle as in the Dock, where it stays clear of the items on both sides.
+            .offset(x: (separator.position - 0.5) * max(width - 6, 0))
+            .frame(width: width).accessibilityHidden(true)
     }
 
     var body: some View {
@@ -138,7 +143,8 @@ struct DockPreview: View {
             }
         }
         if piece.hasRunning {
-            if piece.cut?.place != .end(.running) { endGap(.running, size: size) }
+            // As near the items on both sides as the places between the categories are.
+            if piece.cut?.place != .end(.running) { endGap(.running, size: size).padding(.horizontal, -4) }
             running(size: size)
         }
         if piece.hasFolders {
@@ -202,20 +208,36 @@ struct DockPreview: View {
     /// choice: a Dock in one piece has its own line in front of the folders, and that is all.
     @ViewBuilder
     private func endGap(_ place: EndPlace, size: CGFloat) -> some View {
-        let running = model.settings.runningSeparator
         let isOpen = Binding { openEnd == place } set: { openEnd = $0 ? place : openEnd == place ? nil : openEnd }
         if place == .folders, !isSplit {
             line(size)
         } else {
             EndGapButton(model: model, place: place, isOpen: isOpen) {
-                switch place == .running ? running.kind : model.foldersSeparatorKind {
-                case .gap: Color.clear.frame(width: room(size).blank(place == .running ? running.halves : DockPieces.ownLine), height: size)
-                // The Dock's own line is as strong as it is, and the one this app draws a little fainter here.
-                case .line, .divider: line(size).opacity(place == .running ? 0.6 : 1).frame(width: 12)
-                // Still wide enough to be clicked.
-                case .none: Color.clear.frame(width: 6, height: size)
+                if place == .running {
+                    runningGap(size: size)
+                } else if model.foldersSeparatorKind == .gap {
+                    Color.clear.frame(width: room(size).blank(DockPieces.ownLine), height: size)
+                } else {
+                    line(size).frame(width: 12)
                 }
             }
+        }
+    }
+
+    /// What is in front of the apps that are open without a place in the Dock.
+    @ViewBuilder
+    private func runningGap(size: CGFloat) -> some View {
+        let running = model.settings.runningSeparator
+        if model.applied.showsRecents, !look.cutsAtRunning {
+            // With suggested and recent apps the Dock has its own line there, and no gap is put next to it: see
+            // `Arrangement.trailingGapHalves`.
+            line(size).frame(width: 12)
+        } else if look.drawsRunningLine {
+            // In the colour of the category that the Dock has it in: see `Arrangement.drawing`.
+            thinLine(running, before: .other, size: size)
+        } else {
+            // Without a gap still wide enough to be clicked.
+            Color.clear.frame(width: running.isGap ? room(size).blank(running.halves) : 6, height: size)
         }
     }
 
@@ -350,10 +372,11 @@ private struct EndGapButton<Content: View>: View {
                 EndSeparatorPicker(model: model, place: place, isList: true)
                 Group {
                     if place == .folders {
-                        Text("細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。")
+                        Text("間隔會蓋掉 Dock 自己的線，資料夾和垃圾桶自成一塊。")
                         if model.coversFoldersLine { Text("只開著固定在 Dock 上的 app 時，這條線也會蓋掉。") }
-                    } else if model.settings.splitsDock {
-                        Text("間隔處斷開，細線和無則連成一塊。")
+                    } else {
+                        if let note = model.runningNote { Text(note) }
+                        if model.settings.splitsDock { Text("間隔處斷開，細線和無則連成一塊。") }
                     }
                 }
                 .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

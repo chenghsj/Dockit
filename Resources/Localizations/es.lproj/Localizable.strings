@@ -139,10 +139,11 @@
 "寬線在 Dock 上佔一個 app 的寬度，滑過會顯示「分隔線」。" = "Una línea ancha ocupa el ancho de una app en el Dock y muestra “Separador” al pasar el puntero.";
 "細線由這個 app 畫在 Dock 上，app 要開著才看得到，否則只會看到間隔。" = "Las líneas finas las dibuja esta app sobre el Dock. Solo se ven mientras está abierta; si no, solo queda un espacio.";
 "恢復預設" = "Restaurar valores por omisión";
-"全部跟隨整體" = "Todo igual que el general";
+"重設個別分隔" = "Restablecer lugares concretos";
 "「%@」前面" = "Antes de “%@”";
 "依類別" = "Según la categoría";
 "自訂顏色" = "Color personalizado";
+"跟隨整體" = "Igual que el general";
 "跟隨整體（%@）" = "Igual que el general (%@)";
 "細線" = "Línea fina";
 "寬線" = "Línea ancha";
@@ -311,6 +312,7 @@
 "%@ 個圖示" = "%@× icono";
 "%@ %@ · %@ %@ 個圖示" = "%@ %@ · %@ %@ (× icono)";
 "寬線佔一個圖示，線在正中間。" = "Una línea ancha ocupa el ancho de un icono, con la línea en el centro.";
+"這裡沒有寬線，跟隨整體時用細線。" = "Aquí no hay línea ancha; en su lugar se usa una fina.";
 "兩塊看起來相距約 %@ 個圖示。" = "La separación visible entre dos bloques es de unas %@ veces el ancho de un icono.";
 "一塊裡面圖示和圖示的距離由 Dock 決定，這裡改不了。" = "La distancia entre los iconos de un mismo bloque la decide el Dock y no se puede cambiar aquí.";
 "還原" = "Deshacer";
@@ -326,7 +328,8 @@
 "開著但不在排列裡的 app 會排在最後面，子群組和資料夾裡的 app 也是。" = "Las apps abiertas que no están en la organización aparecen al final, igual que las que están dentro de grupos y carpetas.";
 "Dock 顯示最近使用的 app 時，這裡用的是 Dock 自己的線，選什麼都一樣。" = "Mientras el Dock muestre las apps recientes, aquí se usa su propia línea, elijas lo que elijas.";
 "間隔處斷開，細線和無則連成一塊。" = "El Dock se divide en los espacios. Con una línea fina o “Ninguno”, ambos lados forman un solo bloque.";
-"細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。" = "La línea fina es la del propio Dock. Un espacio la cubre, y las carpetas y la Papelera forman su propio bloque.";
+"間隔會蓋掉 Dock 自己的線，資料夾和垃圾桶自成一塊。" = "Un espacio cubre la línea del propio Dock, y las carpetas y la Papelera forman su propio bloque.";
+"Dock 的線" = "Línea del Dock";
 "只開著固定在 Dock 上的 app 時，這條線也會蓋掉。" = "Si solo hay abiertas apps fijas en el Dock, esta línea también queda cubierta.";
 "正在分類…" = "Clasificando…";
 "正在分類：%@" = "Clasificando: %@";
