@@ -389,7 +389,7 @@ dialog::backdrop {
   max-height: 84dvh;
   overscroll-behavior: contain;
 }
-.viewer img { width: min(100%, 112.9dvh); margin-inline: auto; height: auto; cursor: zoom-in; }
+.viewer img { width: min(100%, 106.7dvh); margin-inline: auto; height: auto; cursor: zoom-in; }
 .viewer.zoomed { align-items: flex-start; }
 .viewer.zoomed img { width: clamp(910px, 144vw, 1540px); max-height: none; flex-shrink: 0; cursor: zoom-out; }
 dialog button {
@@ -406,7 +406,7 @@ dialog .zoom { right: 68px; }
 @media (max-height: 690px) {
   dialog button { top: 6px; }
   .viewer { max-height: min(84dvh, 100dvh - 105px); }
-  .viewer:not(.zoomed) img { max-width: calc((100dvh - 105px) * 1.344); }
+  .viewer:not(.zoomed) img { max-width: calc((100dvh - 105px) * 1.271); }
 }
 
 /* Setup and permissions */
