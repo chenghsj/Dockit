@@ -228,16 +228,12 @@ struct DockPreview: View {
     @ViewBuilder
     private func runningGap(size: CGFloat) -> some View {
         let running = model.settings.runningSeparator
-        if model.applied.showsRecents, !look.cutsAtRunning {
-            // With suggested and recent apps the Dock has its own line there, and no gap is put next to it: see
-            // `Arrangement.trailingGapHalves`.
-            line(size).frame(width: 12)
-        } else if look.drawsRunningLine {
-            // In the colour of the category that the Dock has it in: see `Arrangement.drawing`.
-            thinLine(running, before: .other, size: size)
-        } else {
-            // Without a gap still wide enough to be clicked.
-            Color.clear.frame(width: running.isGap ? room(size).blank(running.halves) : 6, height: size)
+        switch model.runningPlace.mark {
+        case .docksLine: line(size).frame(width: 12)
+        // In the colour of the category that the Dock has it in: see `Arrangement.drawing`.
+        case .line: thinLine(running, before: .other, size: size)
+        // As wide as it was chosen, with the place of the Dock's own line in it. Without a gap still wide enough to be clicked.
+        case .cut, .nothing: Color.clear.frame(width: running.isGap ? room(size).blank(running.halves) : 6, height: size)
         }
     }
 

@@ -20,8 +20,7 @@ struct SeparatorSettings: View {
     /// Whether there is any line, wide or thin, so that there is something to choose for them.
     private var showsLines: Bool { usesWideLines || usesThinLines }
     private var usesThinLines: Bool {
-        // In a Dock in blocks the gap in front of the running apps is where it is cut, and has no line.
-        BlockLook(model.settings.look, isAllowed: maySplit).drawsRunningLine
+        model.runningPlace.mark == .line
             || model.settings.currentSpacer.kind == .line || separated.contains { model.separator(before: $0.id).kind == .line }
     }
     private var usesWideLines: Bool {
@@ -312,8 +311,8 @@ struct EndSeparatorPicker: View {
 extension DockModel {
     /// Where the place in front of the running apps is not as its choice says.
     var runningNote: String? {
-        // See `Arrangement.trailingGapHalves`.
-        if applied.showsRecents, !settings.splitsDock {
+        // In blocks a gap makes a difference there.
+        if runningPlace.mark == .docksLine, !settings.splitsDock {
             return localized("Dock 顯示最近使用的 app 時，這裡用的是 Dock 自己的線，選什麼都一樣。")
         }
         return settings.currentRunning == .overall && settings.currentSpacer.kind == .divider

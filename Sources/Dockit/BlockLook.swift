@@ -11,29 +11,27 @@ struct BlockLook: Equatable {
     let corner: Double
     /// How far a block reaches beyond its items where the Dock is cut, as a share of a small gap.
     let padding: Double
-    /// What goes in front of the apps that are open without a place of their own.
-    private let running: Separator.Kind
+    /// What is in front of the apps that are open without a place of their own, in a Dock that shows suggested and
+    /// recent apps and in one that does not.
+    private let runningWithRecents, runningWithout: RunningPlace.Mark
     /// Whether the Dock is cut at its own line in front of the folders and the Trash. A line of the Dock's
     /// own with a gap next to it is under that cut whatever is chosen here: see `DockGeometry.ends`.
     let cutsAtFolders: Bool
-    /// Whether the Dock was to be in blocks and may not be, for want of the permission.
-    private let isHeldBack: Bool
 
     init(_ look: DockLook, isAllowed: Bool) {
         isOn = look.splitsDock && isAllowed
         corner = look.blockCorner
         padding = look.blockPadding
-        running = look.runningSeparator.kind
+        runningWithRecents = look.runningPlace(showsRecents: true, maySplit: isAllowed).mark
+        runningWithout = look.runningPlace(showsRecents: false, maySplit: isAllowed).mark
         cutsAtFolders = isOn && look.cutsAtFolders
-        isHeldBack = look.splitsDock && !isAllowed
     }
 
     /// The gap in front of the running apps sets them apart, in a block of their own: it is one more
     /// place where a Dock in blocks is cut, and so has no line.
-    var cutsAtRunning: Bool { isOn && running == .gap }
-    /// Whether a line goes in front of the running apps, in a gap that is left whole: where that was chosen,
-    /// and in the gap of a Dock that may not be in blocks, which would set nothing apart without it.
-    var drawsRunningLine: Bool { running == .line || running == .gap && isHeldBack }
+    var cutsAtRunning: Bool { runningWithout == .cut }
+    /// What is there. Whether the Dock is cut does not depend on the suggested and recent apps, and a line does.
+    func running(showsRecents: Bool) -> RunningPlace.Mark { showsRecents ? runningWithRecents : runningWithout }
 
     /// A block has no line at its edge, as the corners that the cover makes have none. Items that grow
     /// under the pointer reach across that edge: the cover is cut to them, see `DockGeometry.grown`.
@@ -49,7 +47,7 @@ struct BlockLook: Equatable {
     /// What the blocks come to on the Dock as it is.
     struct Drawn {
         /// With suggested and recent apps the Dock has a line of its own where those begin, which is cut too
-        /// when the apps without a place are set apart: see `Arrangement.trailingGapHalves`.
+        /// when the apps without a place are set apart: see `RunningPlace`.
         let cutsRecents: Bool
         /// Whether the gap that sets the apps without a place apart is not in the Dock, as with none of them open:
         /// see `AppliedDock.followsExtras`. The last of the other apps are to be a block of their own all the same.
@@ -66,15 +64,16 @@ struct BlockLook: Equatable {
     }
 
     /// Only a Dock with gaps can be in blocks. A gap with a thin line in it is left whole, within a block.
-    /// A gap in front of the running apps sets them apart, and so has no line.
+    /// The line in front of the running apps is only there where that place has one from this app.
     /// `arrangement` is what the Dock is made of, as `DockLayout.signature` gives it.
     func drawn(_ lines: [DockLine], showsRecents: Bool, arrangement: [String]) -> Drawn {
         func isGap(_ item: String) -> Bool { item.hasPrefix("spacer:") && item.hasSuffix("spacer-tile") }
         let cutsRecents = cutsAtRunning && showsRecents
         let splits = isOn && (cutsRecents || arrangement.contains(where: isGap))
-        let lines = lines.filter { $0.url != nil || drawsRunningLine }
+        let lines = lines.filter { $0.url != nil || running(showsRecents: showsRecents) == .line }
         return Drawn(
-            cutsRecents: cutsRecents, lacksRunningGap: cutsAtRunning && arrangement.last.map { !isGap($0) } == true, splits: splits, covers: splits || roundsEnds || trimsEdge,
+            cutsRecents: cutsRecents, lacksRunningGap: cutsAtRunning && arrangement.last.map { !isGap($0) } == true,
+            splits: splits, covers: splits || roundsEnds || trimsEdge,
             lines: lines, whole: splits ? lines.compactMap(\.path) : []
         )
     }
@@ -82,11 +81,19 @@ struct BlockLook: Equatable {
 
 extension DockModel {
     /// Whether a line that is chosen in front of the folders is covered while no app is open that has no place of its
-    /// own: see `DockGeometry.ends`.
-    var coversFoldersLine: Bool { foldersSeparatorKind == .line && settings.splitsDock && settings.runningSeparator.kind == .gap }
+    /// own: see `DockGeometry.ends`. Suggested and recent apps are between the two places, which are then never one.
+    var coversFoldersLine: Bool {
+        foldersSeparatorKind == .line && !applied.showsRecents
+            && settings.look.runningPlace(showsRecents: false, maySplit: true).mark == .cut
+    }
 
     /// How the blocks will look, with what is chosen.
     var blockLook: BlockLook { BlockLook(settings.look, isAllowed: Permissions.shared.mayRecordScreen) }
+
+    /// What is chosen in front of the running apps, as it will be on this Dock.
+    var runningPlace: RunningPlace {
+        settings.look.runningPlace(showsRecents: applied.showsRecents, maySplit: Permissions.shared.mayRecordScreen)
+    }
 }
 
 extension DockLook {

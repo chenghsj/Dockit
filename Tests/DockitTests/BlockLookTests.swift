@@ -31,21 +31,24 @@ import Testing
 
     @Test func withoutBlocksNothingIsCoveredAndEveryLineIsDrawn() {
         for look in [look(splits: false, separatesRunning: true), look(isAllowed: false, corner: 0, separatesRunning: true)] {
-            let drawn = look.drawn(lines, showsRecents: true, arrangement: gaps)
+            let drawn = look.drawn(lines, showsRecents: false, arrangement: gaps)
             #expect(!drawn.covers && !drawn.splits && !drawn.cutsRecents)
             #expect(drawn.lines.count == 2 && drawn.whole.isEmpty)
             #expect(!look.trimsEdge && !look.roundsEnds && !look.squaresEnds)
-            #expect(look.drawsRunningLine && !look.cutsAtRunning)
+            #expect(look.running(showsRecents: false) == .line && !look.cutsAtRunning)
+            // With suggested and recent apps the Dock has its own line in front of the running ones.
+            let withRecents = look.drawn(lines, showsRecents: true, arrangement: gaps)
+            #expect(withRecents.lines.map(\.url) == [mail] && !withRecents.covers && !withRecents.cutsRecents)
         }
     }
 
     @Test func aDockInBlocksIsCutAtTheRunningAppsAndHasNoLineThere() {
         let look = look(separatesRunning: true)
-        #expect(look.cutsAtRunning && !look.drawsRunningLine)
+        #expect(look.cutsAtRunning && look.running(showsRecents: false) == .cut && look.running(showsRecents: true) == .cut)
         let drawn = look.drawn(lines, showsRecents: false, arrangement: gaps)
         #expect(drawn.splits && drawn.lines.map(\.url) == [mail])
         // Not set apart, the running apps have neither a cut nor a line.
-        #expect(!self.look().cutsAtRunning && !self.look().drawsRunningLine)
+        #expect(self.look().running(showsRecents: false) == .nothing)
     }
 
     @Test func theTwoPlacesAfterTheLastAppAreAsChosen() {
@@ -61,8 +64,9 @@ import Testing
         // A thin line there leaves them in the block before them, and is drawn in its gap, which is left whole.
         settings.currentRunning = .line
         let line = BlockLook(settings.look, isAllowed: true)
-        #expect(settings.runningSeparator == .line && !line.cutsAtRunning && line.drawsRunningLine)
-        #expect(line.drawn(lines, showsRecents: true, arrangement: gaps).lines.count == 2)
+        #expect(settings.runningSeparator == .line && line.running(showsRecents: false) == .line)
+        #expect(line.drawn(lines, showsRecents: false, arrangement: gaps).lines.count == 2)
+        #expect(line.drawn(lines, showsRecents: true, arrangement: gaps).lines.map(\.url) == [mail], "The Dock's own line does")
         #expect(!line.drawn(lines, showsRecents: true, arrangement: gaps).cutsRecents)
         // A line in front of the folders is the Dock's own, which is then not cut there.
         settings.blockSeparators[DockLook.beforeFolders] = .line
@@ -72,12 +76,12 @@ import Testing
         #expect(settings.runningSeparator == .none && !settings.cutsAtFolders)
         settings.currentRunning = .gap
         let plain = BlockLook(settings.look, isAllowed: true)
-        #expect(settings.runningSeparator == .small && !plain.drawsRunningLine && !plain.cutsAtRunning)
+        #expect(settings.runningSeparator == .small && plain.running(showsRecents: false) == .nothing)
         // Without the permission a Dock that was to be in blocks has a line in the gap, which sets nothing apart alone.
         settings.splitsDock = true
         settings.blockSeparators = [:]
         settings.currentRunning = .gap
-        #expect(BlockLook(settings.look, isAllowed: false).drawsRunningLine && !BlockLook(settings.look, isAllowed: false).cutsAtFolders)
+        #expect(BlockLook(settings.look, isAllowed: false).running(showsRecents: false) == .line && !BlockLook(settings.look, isAllowed: false).cutsAtFolders)
     }
 
     @Test func theGapInFrontOfTheRunningAppsIsMissedWhereItIsWanted() {
