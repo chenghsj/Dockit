@@ -117,7 +117,8 @@ public struct Storage {
         return Pending(apps: apps, dock: dock, timing: pair)
     }
 
-    // Those above are for `AppliedDock`, and the two below for `DockWriter`. No one else uses them.
+    // Those above are for `AppliedDock`, and the two below for `DockWriter`. No one else uses them, but that
+    // `AppliedDock` also goes by the second.
 
     private var plainURL: URL { directory.appending(path: "plain-dock.plist") }
     /// The signature of the Dock as the last "apply" left it.

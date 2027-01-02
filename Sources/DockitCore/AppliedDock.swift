@@ -3,8 +3,9 @@ import Foundation
 /// The Dock as it is, with the arrangement that was last applied to it. What is chosen since waits.
 ///
 /// Everything about "now" is asked here: what this app draws on the Dock, how many places wait to be changed,
-/// and what giving up those changes goes back to. The apps and their order come from the Dock itself, and what
-/// the Dock does not say, as which category an app is in and what is drawn, from the settings it was arranged with.
+/// what giving up those changes goes back to, and what the Dock is to be written with, whatever it is written for.
+/// The apps and their order come from the Dock itself, and what the Dock does not say, as which category an app is in
+/// and what is drawn, from the settings it was arranged with.
 ///
 /// Those settings are kept on disk from here, and so is what has to outlast quitting of an arrangement that waits.
 public struct AppliedDock {
@@ -57,18 +58,60 @@ public struct AppliedDock {
 
     public var settings: SorterSettings { arrangement.settings }
 
-    /// What an arrangement goes by that is made for this Dock, when that hides and is where `timing` says.
-    /// `hasExtras` is whether the gap after the last app is to be there for apps without a place of their own, in a
-    /// Dock that is arranged as `chosen`, or else as it was. Without it, that stays as it is in the Dock.
-    public func site(for timing: DockTiming, chosen: Arrangement? = nil, hasExtras: Bool? = nil) -> DockSite {
+    /// What an arrangement goes by that is made for this Dock, when that hides and is where `timing` says. Without
+    /// `lacksEndGap`, the gap after the last app stays as it is in the Dock.
+    private func site(for timing: DockTiming, lacksEndGap: Bool? = nil) -> DockSite {
         // A Dock that stays on the screen cannot be changed unseen, so it always has the gap.
-        let lacksEndGap = timing.hides
-            && (hasExtras.map { mayLackEndGap(chosen ?? arrangement, timing) && !$0 } ?? self.lacksEndGap)
-        return DockSite(storage: storage, side: timing.side, showsRecents: showsRecents, lacksEndGap: lacksEndGap)
+        DockSite(
+            storage: storage, side: timing.side, showsRecents: showsRecents,
+            lacksEndGap: timing.hides && lacksEndGap ?? self.lacksEndGap
+        )
     }
 
     /// The Dock as it is, with what was applied to it.
     private var site: DockSite { site(for: timing) }
+
+    /// Whether the Dock is made of just what was applied.
+    public var isAsApplied: Bool { arrangement.plan(on: site).signature == signature }
+
+    // MARK: What to write
+
+    // All three leave the gap after the last app out where it may come and go by itself and no app is open that it
+    // would set apart: see `followsExtras`. It would have to go again otherwise, and is a hole until then. That goes
+    // by the Dock as it will be, and not as it is: what is written can also make it hide, or stay on the screen.
+
+    /// For a Dock that is arranged as `chosen` and then hides and is where `timing` says. `openApps` are those that
+    /// show in the Dock, by identifier. Nil where nothing tells: the gap then stays as it is.
+    public func plan(for chosen: Arrangement, timing: DockTiming, openApps: [String?]?) -> DockPlan {
+        let plan = chosen.plan(on: site(for: timing))
+        guard let openApps else { return plan }
+        let lacksEndGap = mayLackEndGap(chosen, timing) && !Self.hasExtras(openApps, beside: plan.apps)
+        return chosen.plan(on: site(for: timing, lacksEndGap: lacksEndGap))
+    }
+
+    /// For the Dock as it was applied, without the gaps that an emptied category left. `hasExtras` is whether apps are
+    /// open that have no place of their own. Nil where that is not settled.
+    public func tidyPlan(hasExtras: Bool?) -> DockPlan {
+        arrangement.plan(on: site(for: timing, lacksEndGap: hasExtras.map { mayLackEndGap(arrangement, timing) && !$0 }))
+    }
+
+    /// For putting back a Dock with these `apps` that was arranged with `settings`, and then hides or not as `timing`
+    /// says. A backup without settings has gaps that are its user's, or nothing tells whose they are.
+    public func apps(
+        _ apps: [[String: Any]], arrangedWith settings: SorterSettings?, timing: DockTiming?, openApps: [String?]?
+    ) -> [[String: Any]] {
+        guard let settings, let openApps, !Self.hasExtras(openApps, beside: apps) else { return apps }
+        let arrangement = Arrangement(settings: settings)
+        let count = DockItem.gaps(halves: arrangement.trailingGapHalves(showsRecents: false)).count
+        // An early backup has no timing, and leaves that of the Dock as it is.
+        guard mayLackEndGap(arrangement, timing ?? self.timing), Self.trailing(DockLayout.signature(apps)) == count else { return apps }
+        return apps.dropLast(count)
+    }
+
+    /// Whether apps are open that would have no place of their own in a Dock with these.
+    private static func hasExtras(_ openApps: [String?], beside apps: [[String: Any]]) -> Bool {
+        DockContents(apps: apps, others: []).extras(among: openApps) > 0
+    }
 
     // MARK: The gap after the last app
 
@@ -82,15 +125,6 @@ public struct AppliedDock {
         mayTidyEnd && timing.hides && !showsRecents && arrangement.trailingGapHalves(showsRecents: false) > 0
     }
 
-    /// The apps of a Dock that was arranged with `settings`, to put back into this one: without the gap after the last,
-    /// where that is to go as no app is open that it would set apart.
-    public func apps(_ apps: [[String: Any]], arrangedWith settings: SorterSettings, hasExtras: Bool?) -> [[String: Any]] {
-        let arrangement = Arrangement(settings: settings)
-        let count = DockItem.gaps(halves: arrangement.trailingGapHalves(showsRecents: false)).count
-        guard hasExtras == false, mayLackEndGap(arrangement, timing), Self.trailing(DockLayout.signature(apps)) == count else { return apps }
-        return apps.dropLast(count)
-    }
-
     /// Whether the Dock does without that gap for now. That is no change that waits, unlike a gap that its user took
     /// out: the Dock was written without it. An emptied category may have left its own gap at the end.
     private var lacksEndGap: Bool {
@@ -102,7 +136,7 @@ public struct AppliedDock {
     /// arranged here otherwise, or will be without its leftover gaps.
     public func isEndWrong(hasExtras: Bool) -> Bool {
         followsExtras && lacksEndGap == hasExtras
-            && (hasLeftoverGaps || !signature.isEmpty && arrangement.plan(on: site).signature == signature)
+            && (hasLeftoverGaps || !signature.isEmpty && isAsApplied)
     }
 
     /// Whether this app marks open apps now. Not next to the Dock's own dots, should those have been
