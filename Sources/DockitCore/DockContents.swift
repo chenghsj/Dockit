@@ -131,6 +131,12 @@ extension DockContents {
         apps.compactMap { DockItem($0).identifier }
     }
 
+    /// How many of the `open` apps, by identifier, have no place of their own here. The Dock shows those at the end.
+    public func extras(among open: [String?]) -> Int {
+        let kept = Set(bundleIdentifiers + ["com.apple.finder"])
+        return open.filter { !kept.contains($0 ?? "") }.count
+    }
+
     /// All apps, including those inside groups and folders made by this app.
     public func tiles(folders root: URL) -> [DockTile] {
         // An app can be in the Dock by itself and in a group as well, when the Dock or the user put it back.

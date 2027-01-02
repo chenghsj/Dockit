@@ -351,6 +351,7 @@ private struct EndGapButton<Content: View>: View {
                 Group {
                     if place == .folders {
                         Text("細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。")
+                        if model.coversFoldersLine { Text("只開著固定在 Dock 上的 app 時，這條線也會蓋掉。") }
                     } else if model.settings.splitsDock {
                         Text("間隔處斷開，細線和無則連成一塊。")
                     }

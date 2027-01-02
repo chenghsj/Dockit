@@ -327,6 +327,7 @@
 "Dock 顯示最近使用的 app 時，這裡用的是 Dock 自己的線，選什麼都一樣。" = "Solange das Dock zuletzt verwendete Apps anzeigt, erscheint hier unabhängig von deiner Auswahl seine eigene Trennlinie.";
 "間隔處斷開，細線和無則連成一塊。" = "An Lücken ist das Dock unterbrochen. Bei „Dünne Linie“ und „Ohne“ bleibt es ein Block.";
 "細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。" = "Die dünne Linie ist die des Docks. Eine Lücke verdeckt sie, und die Ordner und der Papierkorb bilden einen eigenen Block.";
+"只開著固定在 Dock 上的 app 時，這條線也會蓋掉。" = "Sind nur Apps geöffnet, die im Dock behalten werden, wird auch diese Linie verdeckt.";
 "正在分類…" = "Wird sortiert …";
 "正在分類：%@" = "Wird sortiert: %@";
 "可以繼續調整，移過的 app 不會動。" = "Du kannst weiter anordnen. Bewegte Apps bleiben.";

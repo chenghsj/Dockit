@@ -34,6 +34,7 @@ private final class Standin: DockSystem {
     var showsRecents = false
     var answer = DockAnswer.places(measure())
     var open: [String?] = []
+    var hasMinimizedWindows: Bool? = false
     var isOnScreen = true
 
     var now: TimeInterval = 100
@@ -431,6 +432,28 @@ private final class Standin: DockSystem {
         #expect(watcher.restingPlace == CGPoint(x: 302, y: 799))
         system.screen = nil
         #expect(watcher.restingPlace == nil)
+    }
+
+    @Test func aDockWithMinimizedWindowsIsNotStartedAgain() {
+        let watcher = DockWatcher(system: system)
+        #expect(watcher.mayStartAgain)
+        for answer in [true, nil] {
+            system.hasMinimizedWindows = answer
+            #expect(!watcher.mayStartAgain)
+        }
+    }
+
+    @Test func knowsOfAppsWithoutAPlaceWhileTheDockIsAway() {
+        let watcher = DockWatcher(system: system)
+        (system.apps, system.open) = ([app("a"), gap], ["a", "com.apple.finder"])
+        #expect(watcher.hasExtras() == false)
+        system.open.append("b")
+        #expect(watcher.hasExtras() == false && system.count(.apps) == 1, "Kept until apps come or go")
+        watcher.appsChanged()
+        #expect(watcher.hasExtras() == true && system.count(.places) == 0)
+        // Given a place in the Dock.
+        system.apps.append(app("b"))
+        #expect(watcher.hasExtras(isFresh: true) == false)
     }
 }
 

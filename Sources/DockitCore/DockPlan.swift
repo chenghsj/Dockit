@@ -38,12 +38,15 @@ public struct DockSite {
     let isAcross: Bool
     /// Whether it shows suggested and recent apps, and so has a line of its own in front of them.
     let showsRecents: Bool
+    /// Whether the gap after the last app is left out, as no app is open that it would set apart.
+    let lacksEndGap: Bool
 
-    init(storage: Storage, side: DockSide?, showsRecents: Bool) {
+    init(storage: Storage, side: DockSide?, showsRecents: Bool, lacksEndGap: Bool = false) {
         dividers = storage.dividerDirectory
         folders = storage.folderDirectory
         isAcross = (side ?? .bottom) != .bottom
         self.showsRecents = showsRecents
+        self.lacksEndGap = lacksEndGap
     }
 }
 
@@ -52,7 +55,7 @@ extension Arrangement {
     public func plan(on site: DockSite) -> DockPlan {
         DockPlan(
             sections: sections(on: site), folders: collapsedCategories.map { folder(for: $0, in: site.folders) },
-            trailingGap: trailingGapHalves(showsRecents: site.showsRecents)
+            trailingGap: trailingGapHalves(on: site)
         )
     }
 
@@ -73,7 +76,7 @@ extension Arrangement {
         }
         return Gaps(
             categories: expandedCategories.map(\.id),
-            counts: counts + [DockItem.gaps(halves: trailingGapHalves(showsRecents: site.showsRecents)).count]
+            counts: counts + [DockItem.gaps(halves: trailingGapHalves(on: site)).count]
         )
     }
 
@@ -115,6 +118,11 @@ extension Arrangement {
         guard showsRecents else { return running.halves }
         // A thin line there is the Dock's own in a Dock in blocks as well.
         return settings.splitsDock && running.kind == .gap ? max(running.halves - 1, 0) : 0
+    }
+
+    /// The same for the Dock as it is, which may do without that gap for now.
+    private func trailingGapHalves(on site: DockSite) -> Int {
+        site.lacksEndGap ? 0 : trailingGapHalves(showsRecents: site.showsRecents)
     }
 
     /// What this app draws on top of a Dock that is arranged like this.

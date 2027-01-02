@@ -79,6 +79,17 @@ import Testing
         #expect(BlockLook(settings.look, isAllowed: false).drawsRunningLine && !BlockLook(settings.look, isAllowed: false).cutsAtFolders)
     }
 
+    @Test func theGapInFrontOfTheRunningAppsIsMissedWhereItIsWanted() {
+        let without = ["app:a", "spacer:small-spacer-tile", "app:b"]
+        func lacks(_ look: BlockLook, _ arrangement: [String]) -> Bool {
+            look.drawn(lines, showsRecents: false, arrangement: arrangement).lacksRunningGap
+        }
+        #expect(lacks(look(separatesRunning: true), without) && !lacks(look(separatesRunning: true), without + ["spacer:spacer-tile"]))
+        #expect(!lacks(look(), without) && !lacks(look(splits: false, separatesRunning: true), without))
+        // Nothing is known of the Dock yet.
+        #expect(!lacks(look(separatesRunning: true), []))
+    }
+
     @Test func aGapWithAThinLineInItIsLeftWhole() {
         let drawn = look().drawn(lines, showsRecents: false, arrangement: gaps)
         #expect(drawn.whole == [mail.path])

@@ -36,6 +36,9 @@ struct BlockCover {
         /// followed.
         let side: DockEdge.Side
         let distance: CGFloat
+        /// Where the folders, the Trash and the end of the bar are seen a little further from the apps than they are:
+        /// see `EndMove`. Nil where they are seen where they are.
+        let moved: EndMove.Place?
         /// Set while the Dock may only just have come to rest: how long to wait before the next look, and the
         /// scene to look with then. Nothing may be heard of a Dock that has come to rest.
         let next: (wait: TimeInterval, scene: DockScene)?
@@ -72,7 +75,7 @@ struct BlockCover {
     private var movedAt = -TimeInterval.infinity
     /// What the cover was last worked out from, and the cover. Working it out takes long for something
     /// that is asked for as often as the screen is drawn, and the Dock is mostly where it was.
-    private var worked: (geometry: DockGeometry, shape: Shape, path: CGPath)?
+    private var worked: (geometry: DockGeometry, shape: Shape, opens: CGFloat, path: CGPath, moved: EndMove.Place?)?
 
     init(canMend: Bool) { self.canMend = canMend }
 
@@ -82,8 +85,12 @@ struct BlockCover {
     /// `followed` is how far the Dock is from its place, in points, by its own word, and nil while it is not
     /// followed. That and the time are only asked for where they matter. The time is that of the look at the
     /// cover, and not the scene's, which may be an old one: see `Look.next`.
+    ///
+    /// `room` is the screen and how many pixels a point has there, for the end of the Dock to be seen further along.
+    /// Without it nothing is seen anywhere else than it is.
     mutating func look(
-        at time: () -> TimeInterval, _ scene: DockScene, _ blocks: BlockLook, _ cut: BlockLook.Drawn, followed: () -> CGFloat?
+        at time: () -> TimeInterval, _ scene: DockScene, _ blocks: BlockLook, _ cut: BlockLook.Drawn,
+        in room: (screen: CGRect, scale: CGFloat)? = nil, followed: () -> CGFloat?
     ) -> Look? {
         guard cut.covers, let geometry = scene.slide.carried?.cut(for: blocks, cut) else { return nil }
         // Whether the Dock is there or yet to come, and not leaving.
@@ -117,14 +124,28 @@ struct BlockCover {
             trim: blocks.trimsEdge ? Self.trim : 0, beside: scene.isMagnified ? Self.marginBesideGrowingItems : Self.margin,
             mends: mends, slack: slack
         )
-        if worked?.shape != shape || worked?.geometry != geometry { worked = (geometry, shape, geometry.cover(shape)) }
+        // Not while items grow, which changes how far they are from each other, and reach beyond the bar. Nor where
+        // the bar's own corners are seen at its end, with what is behind the Dock beside them: that would be moved too.
+        // And only for places that the Dock gave.
+        let opens = canMend && geometry.isMeasured && !scene.isMagnified && blocks.roundsEnds && blocks.trimsEdge ? room?.scale ?? 0 : 0
+        if worked?.shape != shape || worked?.geometry != geometry || worked?.opens != opens {
+            var (seen, moved) = (geometry, EndMove.Place?.none)
+            // By whole pixels, or icons would be a blur.
+            let more = opens > 0 ? (geometry.lackAtFolders(inset: shape.inset) * opens).rounded() / opens : 0
+            if more > 0, let screen = room?.screen {
+                let opened = geometry.opened(by: more)
+                moved = opened.move(by: more, in: screen)
+                if moved != nil { seen = opened }
+            }
+            worked = (geometry, shape, opens, seen.cover(shape), moved)
+        }
         // Gaps that are too narrow leave nothing to cover.
         guard let path = worked?.path, !path.isEmpty else { return nil }
         return Look(
             path: path,
             // Only a Dock that comes in is ahead of what follows it, or one that gets thicker where it is.
             mends: mends ? (geometry.mends(grown: stays), stays ? geometry.outerMends() : []) : ([], []),
-            side: geometry.side, distance: distance, next: next
+            side: geometry.side, distance: distance, moved: worked?.moved, next: next
         )
     }
 }
@@ -133,16 +154,22 @@ extension DockGeometry {
     /// Where the Dock is cut into blocks: its gaps, less the room that the blocks on both sides take
     /// beyond their items, which is `inset` beyond an app's place. They take less of a gap that is too narrow
     /// for all of it, and a gap that is narrower than the least to leave open is no cut.
+    ///
+    /// The place of a line of the Dock's own is a little narrower than a small gap, and a folder after it is wider than
+    /// an app. In front of the folders the Dock is seen `opened` by as much, where it can be. What is short then is shared by the blocks and the cuts around it, see `shared`: all in one place it
+    /// would be seen, as a narrower cut or as a picture that is not in the middle of its block.
     func cuts(inset: CGFloat) -> [CGRect] { parts(inset: inset).map { axes.onScreen($0.cut) } }
 
     /// The cuts along the Dock, each with what the block in front of it and the one after it would take of
-    /// the gap and could not: for the room in the gap, or for a line of the Dock's own in it.
+    /// the gap and do not: for the room in the gap, or for a line of the Dock's own in it. Less than nothing where
+    /// they take more.
     fileprivate func parts(inset: CGFloat) -> [(cut: DockRect, lackBefore: CGFloat, lackAfter: CGFloat)] {
-        spaces.map(axes.atDock).compactMap { space -> (cut: DockRect, lackBefore: CGFloat, lackAfter: CGFloat)? in
+        let gaps = gaps(inset: inset)
+        let less = Self.shared(gaps.map(\.short))
+        return gaps.enumerated().map { index, gap in
+            let (space, wanted) = (gap.space, gap.wanted)
+            var (before, after) = (wanted.before - less[index], wanted.after - less[index + 1])
             let room = space.length - Self.leastCut
-            guard room >= 0 else { return nil }
-            let wanted = (before: inset + bulge(at: space.start), after: inset + bulge(at: space.end))
-            var (before, after) = wanted
             if before + after > room {
                 // Both give way, by as large a share of what they would take.
                 let share = room / (before + after)
@@ -150,12 +177,109 @@ extension DockGeometry {
             }
             var (from, to) = (space.start + before, space.end - after)
             // A line of the Dock's own in this gap is under the cut, wherever in the gap it is.
-            for line in ownLines.map(axes.atDock) where line.start >= space.start - 0.5 && line.end <= space.end + 0.5 {
-                (from, to) = (min(from, line.start), max(to, line.end))
-            }
-            return (space.along(from: from, to: to), max(wanted.before - (from - space.start), 0), max(wanted.after - (space.end - to), 0))
+            for line in gap.lines { (from, to) = (min(from, line.start), max(to, line.end)) }
+            return (space.along(from: from, to: to), wanted.before - (from - space.start), wanted.after - (space.end - to))
         }
-        .sorted { $0.cut.start < $1.cut.start }
+    }
+
+    /// The gaps where the Dock can be cut, along it, each with the Dock's own lines in it, what the blocks in front of
+    /// it and after it would take of it, and how much it is `short` of leaving as much open as a small gap does, where
+    /// it is only the place of such a line.
+    private func gaps(
+        inset: CGFloat
+    ) -> [(space: DockRect, lines: [DockRect], wanted: (before: CGFloat, after: CGFloat), short: CGFloat)] {
+        // A small gap is half as long as an item at rest, which most are: one that comes or goes with its app is
+        // shorter for a moment, and some are longer under the pointer.
+        let lengths = items.map { axes.atDock($0.frame).length }.sorted()
+        let small = lengths.isEmpty ? 0 : lengths[lengths.count / 2] / 2
+        let ownLines = ownLines.map(axes.atDock)
+        return spaces.map(axes.atDock).filter { $0.length >= Self.leastCut }.sorted { $0.start < $1.start }.map { space in
+            let lines = ownLines.filter { $0.start >= space.start - 0.5 && $0.end <= space.end + 0.5 }
+            let wanted = (before: inset + bulge(at: space.start), after: inset + bulge(at: space.end))
+            // Only the line's place, without a gap next to it.
+            guard !lines.isEmpty, space.length < small * 1.25 else { return (space, lines, wanted, 0) }
+            // What the pictures on both sides need more than an app's counts as well. How much room the blocks take
+            // does not: they take it of every gap.
+            return (space, lines, wanted, max(small + wanted.before + wanted.after - 2 * inset - space.length, 0))
+        }
+    }
+
+    /// How much further from the apps the folders and the Trash have to be for the cut in front of them to be like one
+    /// at a small gap, with as much room in the blocks on both sides of it. 0 where that is so already.
+    func lackAtFolders(inset: CGFloat) -> CGFloat {
+        guard let place = foldersPlace.map(axes.atDock) else { return 0 }
+        return gaps(inset: inset).first { $0.space.start - 0.5 < place.start && place.end < $0.space.end + 0.5 }?.short ?? 0
+    }
+
+    /// This Dock as it is seen with the folders and the Trash `more` further from the apps, and the end of the bar with
+    /// them: the place of the Dock's line in front of them is that much longer. See `BlockCover.Look.moved`.
+    func opened(by more: CGFloat) -> DockGeometry {
+        guard more > 0, let foldersPlace else { return self }
+        let line = axes.atDock(foldersPlace)
+        func stretched(_ rect: CGRect) -> CGRect {
+            var place = axes.atDock(rect)
+            place.length += more
+            if axes.runsDown { place.start -= more }
+            return axes.onScreen(place)
+        }
+        /// Only what comes after the line.
+        func moved(_ rect: CGRect) -> CGRect {
+            var place = axes.atDock(rect)
+            guard axes.runsDown ? place.end < line.start + 0.5 : place.start > line.end - 0.5 else { return rect }
+            place.start += axes.runsDown ? -more : more
+            return axes.onScreen(place)
+        }
+        var geometry = self
+        geometry.bar = stretched(bar)
+        geometry.foldersPlace = stretched(foldersPlace)
+        geometry.spaces = spaces.map { $0.insetBy(dx: -0.5, dy: -0.5).contains(foldersPlace) ? stretched($0) : moved($0) }
+        for index in items.indices { geometry.items[index].frame = moved(items[index].frame) }
+        geometry.bulges = bulges.map { Bulge(frame: moved($0.frame), amount: $0.amount) }
+        return geometry
+    }
+
+    /// How much less each block reaches beyond its items, at both its ends alike, where the cuts between them are
+    /// `short` of so much room. The cuts keep the rest of it. What is asked of a block at one end is made up for at its
+    /// other end by the next one, which so takes a little more, and so on, less each time: no cut and no block
+    /// is far from what it would be. The least squares of all of these, with those of the cuts counted
+    /// four times, as two cuts are more easily compared than the room in two blocks.
+    static func shared(_ short: [CGFloat]) -> [CGFloat] {
+        let weight: CGFloat = 4
+        var less = [CGFloat](repeating: 0, count: short.count + 1)
+        guard short.contains(where: { $0 > 0 }) else { return less }
+        // Each block against its neighbours: a row of equations with three unknowns each, solved from end to end.
+        var (factors, sums) = (less, less)
+        for index in less.indices {
+            let hasBefore = index > 0, hasAfter = index < short.count
+            let own = 1 + (hasBefore ? weight : 0) + (hasAfter ? weight : 0) - (hasBefore ? weight * factors[index - 1] : 0)
+            let sum = weight * ((hasBefore ? short[index - 1] - sums[index - 1] : 0) + (hasAfter ? short[index] : 0))
+            (factors[index], sums[index]) = (weight / own, sum / own)
+        }
+        for index in less.indices.reversed() {
+            less[index] = sums[index] - (index < short.count ? factors[index] * less[index + 1] : 0)
+        }
+        return less
+    }
+}
+
+extension DockGeometry {
+    /// What has to be moved `by` so much for a Dock that is `opened` by it, which this is. Nil where the end of the bar
+    /// would be too near the end of the `screen`.
+    fileprivate func move(by more: CGFloat, in screen: CGRect) -> EndMove.Place? {
+        let (bar, screen) = (axes.atDock(bar), axes.atDock(screen))
+        guard let place = foldersPlace.map(axes.atDock), bar.start - BlockCover.margin > screen.start,
+              bar.end + BlockCover.margin < screen.end,
+              let line = ownLines.map(axes.atDock).first(where: { $0.start > place.start - 0.5 && $0.end < place.end + 0.5 }) else { return nil }
+        // The Dock's line itself stays where it is, under the cut: what is moved is what comes after it, and begins
+        // that much further on. There is only bar there, and mostly the cover on it. It ends under the cover, just
+        // beyond the bar. On whole points, as it is made of the pixels behind it. At the bar's long sides the cover lies
+        // on the last of the bar.
+        let before = more.rounded(.up) + 1
+        let (near, far) = (bar.near.rounded(.up), bar.far.rounded(.down))
+        let frame = axes.runsDown
+            ? DockRect(from: (bar.start - 2).rounded(.down), to: (line.start - more).rounded(.down) + before, near: near, far: far)
+            : DockRect(from: (line.end + more).rounded(.up) - before, to: (bar.end + 2).rounded(.up), near: near, far: far)
+        return EndMove.Place(frame: axes.onScreen(frame), before: before, by: more)
     }
 }
 

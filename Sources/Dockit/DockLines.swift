@@ -31,6 +31,9 @@ final class DockLines {
     private var lastState = ""
     private var arrangement: [String]?
     private var rest = DockRest()
+    private var extras = SettledExtras()
+    /// Before this the gaps are not tidied, as windows were minimized when it was last tried.
+    private var tidiesFrom = -Double.infinity
 
     init(watcher: DockWatcher, model: DockModel) {
         self.watcher = watcher
@@ -53,6 +56,7 @@ final class DockLines {
             self?.watchPointer()
             FrontChanges.listen { self?.frontChanged() }
         }
+        model.openApps = { [weak watcher] in watcher?.openApps }
         schedule(DockPace(wait: 0, isFast: false))
     }
 
@@ -138,9 +142,7 @@ final class DockLines {
         if !needs.any { watcher.refreshArrangement() }
         let scene = watcher.look(for: needs)
         lookedAt = scene.time
-        rest.note(scene, isKnown: needs.any && Permissions.shared.mayReadDock, isLeftAlone: watcher.isLeftAlone)
-        let rests = model.canCloseGaps ? rest.remaining(at: scene.time) : nil
-        if rests == 0 { Task { await model.closeGaps { [watcher] in watcher.isLeftAlone } } }
+        let rests = tidyGaps(scene, isKnown: needs.any)
         let slide = scene.slide
         // What the blocks come to on this Dock: where it is cut, and which of the lines are still drawn.
         let cut = blocks.drawn(drawing.lines, showsRecents: scene.showsRecents, arrangement: scene.arrangement)
@@ -167,6 +169,33 @@ final class DockLines {
         schedule(pace)
         // Sent to the screen now, and not when the app next comes to rest: every moment counts.
         if scene.isGrowing { CATransaction.flush() }
+    }
+
+    /// Has the gaps tidied that are wrong in the Dock, once that has been away for a while. Tells how much longer that
+    /// takes. Nil with nothing to tidy, or while the Dock is not away. `isKnown` is whether the Dock is looked at.
+    private func tidyGaps(_ scene: DockScene, isKnown: Bool) -> TimeInterval? {
+        let mayTidyEnd = DockWatcher.mayTidyEnd
+        if model.applied.mayTidyEnd != mayTidyEnd { model.applied.mayTidyEnd = mayTidyEnd }
+        rest.note(scene, isKnown: isKnown && Permissions.shared.mayReadDock, isLeftAlone: watcher.isLeftAlone)
+        let hasExtras = extras.note(model.applied.followsExtras ? watcher.hasExtras() : nil, at: scene.time)
+        // In this order: whether there is something to tidy takes working the arrangement out.
+        guard scene.time >= tidiesFrom, let rests = rest.remaining(at: scene.time), model.canTidyGaps(hasExtras: hasExtras) else { return nil }
+        if rests == 0 {
+            Task {
+                await model.tidyGaps(hasExtras: hasExtras) { [weak self, watcher] in
+                    // The Dock shows the open apps to switch between while ⌘ is down.
+                    guard watcher.isLeftAlone, !NSEvent.modifierFlags.contains(.command) else { return false }
+                    guard hasExtras == nil || watcher.hasExtras(isFresh: true) == hasExtras else { return false }
+                    guard watcher.mayStartAgain else {
+                        self?.tidiesFrom = scene.time + 5
+                        return false
+                    }
+                    Self.log.notice("tidying gaps extras=\(hasExtras.map(String.init) ?? "unsettled", privacy: .public)")
+                    return true
+                }
+            }
+        }
+        return rests
     }
 
     // MARK: Drawing

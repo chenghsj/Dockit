@@ -9,7 +9,7 @@ extension DockModel {
     }
 
     /// What the Dock would be made of.
-    private var plan: DockPlan { arrangement.plan(on: applied.site(side: timing.side)) }
+    private var plan: DockPlan { arrangement.plan(on: applied.site(for: timing)) }
 
     private func folder(for category: DockCategory) -> DockFolder {
         arrangement.folder(for: category, in: storage.folderDirectory)
@@ -72,9 +72,10 @@ extension DockModel {
     @discardableResult
     func apply() async -> Bool {
         guard canApply else { return false }
-        // Only what is drawn on top of the Dock, which stays as it is.
-        guard changes.changesDock else {
-            applied.take(arrangement)
+        // Only what is drawn on top of the Dock, which stays as it is, or a gap that it does without for now.
+        let isSame = !isPlainForNow && timing == applied.timing && plan(of: arrangement, for: timing).signature == applied.signature
+        guard changes.changesDock, !isSame else {
+            applied.take(arrangement, isArranged: isSame)
             revertible = nil
             sorted = nil
             save()
@@ -87,9 +88,22 @@ extension DockModel {
         return true
     }
 
+    /// What the Dock is written with for an arrangement: with the gap after the last app only where an app is open that
+    /// it sets apart. It would have to go again otherwise, and is a hole until then.
+    private func plan(of arrangement: Arrangement, for timing: DockTiming) -> DockPlan {
+        let plan = arrangement.plan(on: applied.site(for: timing))
+        guard let hasExtras = hasExtras(beside: plan.apps) else { return plan }
+        return arrangement.plan(on: applied.site(for: timing, chosen: arrangement, hasExtras: hasExtras))
+    }
+
+    /// Whether apps are open that would have no place of their own in a Dock with these. Nil where nothing tells.
+    private func hasExtras(beside apps: [[String: Any]]) -> Bool? {
+        openApps().map { DockContents(apps: apps, others: []).extras(among: $0) > 0 }
+    }
+
     /// Arranges the Dock like this, with all that it takes.
     private func put(_ arrangement: Arrangement, timing: DockTiming?, backsUp: Bool) async -> Bool {
-        let plan = arrangement.plan(on: applied.site(side: (timing ?? applied.timing).side))
+        let plan = plan(of: arrangement, for: timing ?? applied.timing)
         do {
             for helper in plan.helpers { try create(helper) }
         } catch {
@@ -114,23 +128,26 @@ extension DockModel {
         }
     }
 
-    /// Whether `closeGaps` has something to do. A Dock that did not keep it is not asked again and again:
-    /// the gap then waits for "apply" like any other change.
-    var canCloseGaps: Bool {
-        applied.hasLeftoverGaps && applied.signature != keptGaps && !isApplying && !isPlainForNow && dragOrigin == nil
+    /// Whether `tidyGaps` has something to do. A Dock that did not keep it is not asked again and again:
+    /// a leftover gap then waits for "apply" like any other change.
+    func canTidyGaps(hasExtras: Bool? = nil) -> Bool {
+        (applied.hasLeftoverGaps || hasExtras.map(applied.isEndWrong) ?? false)
+            && applied.signature != keptGaps && !isApplying && !isPlainForNow && dragOrigin == nil
     }
 
-    /// Takes out what a category leaves in the Dock when its last app is taken out or moved there. This is the
-    /// arrangement that was applied already, so it does not wait for "apply". What does wait here is not touched.
+    /// Takes out what a category leaves in the Dock when its last app is taken out or moved there. With `hasExtras`,
+    /// which is whether apps are open that have no place of their own, the gap that sets those apart is put in or
+    /// taken out as well: see `AppliedDock.followsExtras`. This is the arrangement that was applied already, so it does
+    /// not wait for "apply". What does wait here is not touched.
     /// `isGoodTime` is asked again right before the Dock is written and starts again. Where it never is, as with
     /// a Dock that does not hide, the gap goes with the next "apply".
-    func closeGaps(_ isGoodTime: () -> Bool = { true }) async {
-        guard canCloseGaps, !writer.hasPlainRecord else { return }
+    func tidyGaps(hasExtras: Bool? = nil, _ isGoodTime: () -> Bool = { true }) async {
+        guard canTidyGaps(hasExtras: hasExtras), !writer.hasPlainRecord else { return }
         let known = applied.signature
         reload()
         // Something else was done in the Dock just now, by someone who may not be done.
-        guard canCloseGaps, applied.signature == known else { return }
-        let plan = applied.arrangement.plan(on: applied.site(side: applied.timing.side))
+        guard canTidyGaps(hasExtras: hasExtras), applied.signature == known else { return }
+        let plan = applied.arrangement.plan(on: applied.site(for: applied.timing, hasExtras: hasExtras))
         // The dividers are numbered, so those after the gap can be other ones now.
         let areMade = (try? plan.helpers.forEach(create)) != nil
         guard isGoodTime() else { return }
@@ -196,7 +213,7 @@ extension DockModel {
             } else {
                 let arranged = applied.arrangement
                 // Nothing to arrange is as good as done.
-                let isArranged = arranged.plan(on: applied.site(side: applied.timing.side)).signature == applied.signature
+                let isArranged = arranged.plan(on: applied.site(for: applied.timing)).signature == applied.signature
                 isDone = if arranged.tiles.isEmpty || isArranged { await turnDotsOff(before, in: current) } else {
                     // With the dots off where they were turned on meanwhile, as `readDock` has it.
                     await put(arranged, timing: before.returnedDots ? applied.timing : nil, backsUp: false)
@@ -226,9 +243,10 @@ extension DockModel {
             let before = snapshot
             // What is a preference and no part of that arrangement stays as it is in the Dock, and here as chosen.
             let kept = contents.settings
+            let apps = kept.map { applied.apps(contents.apps, arrangedWith: $0, hasExtras: hasExtras(beside: contents.apps)) }
             let outcome = await write(kept?.keepingPreferences(of: applied.settings), message: localized("已還原 Dock。")) {
                 await writer.restore(
-                    apps: contents.apps, others: contents.others, timing: contents.timing, over: foundDock,
+                    apps: apps ?? contents.apps, others: contents.others, timing: contents.timing, over: foundDock,
                     settings: applied.isKnown ? applied.settings : nil, isArrangement: kept != nil
                 )
             }

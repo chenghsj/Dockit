@@ -34,6 +34,7 @@ public struct DockPreferences: DockStore {
     private static let duration = "autohide-time-modifier"
     private static let indicators = "show-process-indicators"
     public static let recents = "show-recents"
+    private static let minimizesIntoApps = "minimize-to-application"
     private static let side = "orientation"
     private static let magnifies = "magnification"
     private static let tileSize = "tilesize"
@@ -72,6 +73,8 @@ public struct DockPreferences: DockStore {
     public var hides: Bool { CFPreferencesGetAppBooleanValue(Self.hides as CFString, cfDomain, nil) }
     /// Whether items grow under the pointer.
     public var isMagnified: Bool { value(Self.magnifies) as? Bool == true }
+    /// Whether windows are minimized into their app's icon, and not to a place of their own at the Dock's right side.
+    public var minimizesIntoApps: Bool { value(Self.minimizesIntoApps) as? Bool == true }
     /// How large an item's picture is, in points.
     public var tileSize: Double { value(Self.tileSize) as? Double ?? 64 }
     /// Whether the Dock shows suggested and recent apps. On unless turned off.

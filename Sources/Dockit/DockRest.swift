@@ -21,3 +21,24 @@ struct DockRest {
         since.map { max($0 + Self.needed - now, 0) }
     }
 }
+
+/// Whether apps are open that have no place of their own in the Dock, once that has been so for a while. The Dock has
+/// a gap in front of them, and has to start again for it to come or go: see `AppliedDock.followsExtras`. So an app that
+/// is only open for a moment should make no difference.
+struct SettledExtras {
+    /// Shorter for the last app that quits, which leaves a hole that is seen the next time the Dock comes. It is no
+    /// longer than `DockRest.needed`, so that the gap is gone as soon as the Dock may start again.
+    static let needed = (toCome: 3.0, toGo: 1.0)
+    private var last: (hasExtras: Bool, since: TimeInterval)?
+
+    /// Nil while it is not known, or has not been so for long enough.
+    mutating func note(_ hasExtras: Bool?, at now: TimeInterval) -> Bool? {
+        guard let hasExtras else {
+            last = nil
+            return nil
+        }
+        if last?.hasExtras != hasExtras { last = (hasExtras, now) }
+        guard let last, now - last.since >= (hasExtras ? Self.needed.toCome : Self.needed.toGo) else { return nil }
+        return hasExtras
+    }
+}
