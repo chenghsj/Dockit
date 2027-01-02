@@ -139,10 +139,11 @@
 "寬線在 Dock 上佔一個 app 的寬度，滑過會顯示「分隔線」。" = "Un trait large occupe la largeur d’une app dans le Dock et affiche « Trait de séparation » au passage du pointeur.";
 "細線由這個 app 畫在 Dock 上，app 要開著才看得到，否則只會看到間隔。" = "Les traits fins sont dessinés sur le Dock par cette app et ne sont visibles que lorsqu’elle est ouverte. Sinon, seul un espace apparaît.";
 "恢復預設" = "Rétablir les réglages par défaut";
-"全部跟隨整體" = "Tout aligner sur le réglage général";
+"重設個別分隔" = "Réinitialiser les emplacements";
 "「%@」前面" = "Avant « %@ »";
 "依類別" = "Selon la catégorie";
 "自訂顏色" = "Couleur personnalisée";
+"跟隨整體" = "Réglage général";
 "跟隨整體（%@）" = "Réglage général (%@)";
 "細線" = "Trait fin";
 "寬線" = "Trait large";
@@ -311,6 +312,7 @@
 "%@ 個圖示" = "%@× icône";
 "%@ %@ · %@ %@ 個圖示" = "%@ %@ · %@ %@ (× icône)";
 "寬線佔一個圖示，線在正中間。" = "Un trait large occupe la largeur d’une icône, avec le trait au milieu.";
+"這裡沒有寬線，跟隨整體時用細線。" = "Il n’y a pas de trait large ici : un trait fin le remplace.";
 "兩塊看起來相距約 %@ 個圖示。" = "L’écart visible entre deux blocs est d’environ %@× une icône.";
 "一塊裡面圖示和圖示的距離由 Dock 決定，這裡改不了。" = "L’écart entre les icônes d’un même bloc est déterminé par le Dock et ne peut pas être modifié ici.";
 "還原" = "Annuler";
@@ -326,7 +328,8 @@
 "開著但不在排列裡的 app 會排在最後面，子群組和資料夾裡的 app 也是。" = "Les apps ouvertes absentes de la disposition se placent à la fin, tout comme celles des groupes et des dossiers.";
 "Dock 顯示最近使用的 app 時，這裡用的是 Dock 自己的線，選什麼都一樣。" = "Tant que le Dock affiche les apps récentes, son propre trait de séparation apparaît ici, quel que soit votre choix.";
 "間隔處斷開，細線和無則連成一塊。" = "Le Dock s’interrompt aux espaces. Un trait fin ou l’absence de séparateur garde les deux côtés dans un même bloc.";
-"細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。" = "Le trait fin est celui du Dock. Un espace le recouvre et réunit les dossiers et la corbeille dans un bloc à part.";
+"間隔會蓋掉 Dock 自己的線，資料夾和垃圾桶自成一塊。" = "Un espace recouvre le trait du Dock et réunit les dossiers et la corbeille dans un bloc à part.";
+"Dock 的線" = "Trait du Dock";
 "只開著固定在 Dock 上的 app 時，這條線也會蓋掉。" = "Si seules des apps gardées dans le Dock sont ouvertes, ce trait est recouvert aussi.";
 "正在分類…" = "Tri en cours…";
 "正在分類：%@" = "Tri en cours : %@";

@@ -30,8 +30,8 @@ import Testing
         settings.splitsDock = true
         settings.blockCorner = corner
         settings.blockPadding = inset / ((dock.thickness - 16) / 2)
-        settings.separatesRunning = running != .none
-        settings.blockSeparators = [DockLook.beforeRunning: running, DockLook.beforeFolders: folders]
+        settings.blockRunning = running == .line ? .line : running == .none ? .none : .gap
+        settings.blockSeparators = [DockLook.beforeFolders: folders]
         return BlockLook(settings.look, isAllowed: true)
     }
 

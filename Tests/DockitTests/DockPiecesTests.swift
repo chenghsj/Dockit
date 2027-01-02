@@ -41,7 +41,7 @@ extension DockPieces {
         let gaps = { (settings: inout SorterSettings) in
             settings.currentSpacer = .regular
             settings.currentSeparators[DockLook.afterFinder] = .small
-            settings.separatesRunning = true
+            settings.currentRunning = .overall
         }
         #expect(pieces { $0.splitsDock = false; gaps(&$0) }.contents == whole)
         // Nor is one that was to be in blocks and may not be.
@@ -87,17 +87,16 @@ extension DockPieces {
 
     @Test func theRunningAppsAndTheFoldersAreApartWhereChosen() {
         // As wide as the gaps between the categories.
-        let both = pieces(count: 1) { $0.separatesRunning = true; $0.currentSpacer = .large }
+        let both = pieces(count: 1) { $0.currentRunning = .overall; $0.currentSpacer = .large }
         #expect(both.contents == [["Finder", "browser"], ["running"], ["folders"]] && halves(both) == [nil, 3, 1])
         #expect(both.pieces.map(\.cut?.place) == [nil, .end(.running), .end(.folders)])
         let running = pieces(count: 1) {
-            $0.separatesRunning = true
+            $0.currentRunning = .overall
             $0.currentSeparators[DockLook.beforeFolders] = .line
         }
         #expect(running.contents == [["Finder", "browser"], ["running", "folders"]])
         let neither = pieces(count: 1) {
-            $0.separatesRunning = true
-            $0.currentSeparators[DockLook.beforeRunning] = .line
+            $0.currentRunning = .line
             $0.currentSeparators[DockLook.beforeFolders] = .line
         }
         #expect(neither.contents == [["Finder", "browser", "running", "folders"]])

@@ -139,10 +139,11 @@
 "寬線在 Dock 上佔一個 app 的寬度，滑過會顯示「分隔線」。" = "A wide line takes the width of an app in the Dock and shows “Divider” under the pointer.";
 "細線由這個 app 畫在 Dock 上，app 要開著才看得到，否則只會看到間隔。" = "Thin lines are drawn on the Dock by this app. They only show while it is running. Otherwise there is just a gap.";
 "恢復預設" = "Restore Defaults";
-"全部跟隨整體" = "All Same as Overall";
+"重設個別分隔" = "Reset Single Places";
 "「%@」前面" = "Before “%@”";
 "依類別" = "By Category";
 "自訂顏色" = "Custom Color";
+"跟隨整體" = "Same as Overall";
 "跟隨整體（%@）" = "Same as Overall (%@)";
 "細線" = "Thin Line";
 "寬線" = "Wide Line";
@@ -315,6 +316,7 @@
 "%@ 個圖示" = "%@× icon";
 "%@ %@ · %@ %@ 個圖示" = "%@ %@ · %@ %@ (× icon)";
 "寬線佔一個圖示，線在正中間。" = "A wide line takes the width of one icon, with the line in the middle.";
+"這裡沒有寬線，跟隨整體時用細線。" = "There is no wide line here. A thin line is used in its place.";
 "兩塊看起來相距約 %@ 個圖示。" = "Two blocks look about %@× an icon apart.";
 "一塊裡面圖示和圖示的距離由 Dock 決定，這裡改不了。" = "How far the icons within a block are apart is up to the Dock and cannot be changed here.";
 "沒有固定的執行中 app 前面" = "Before running apps that are not kept in the Dock";
@@ -326,7 +328,8 @@
 "開著但不在排列裡的 app 會排在最後面，子群組和資料夾裡的 app 也是。" = "Open apps that are not in the arrangement come last, and so do apps inside groups and folders.";
 "Dock 顯示最近使用的 app 時，這裡用的是 Dock 自己的線，選什麼都一樣。" = "While the Dock shows recent apps, its own line is used here, whatever is chosen.";
 "間隔處斷開，細線和無則連成一塊。" = "The Dock breaks at a gap. A thin line or nothing keeps the two in one block.";
-"細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。" = "The thin line is the Dock’s own. A gap covers it, and makes the folders and the Trash a block of their own.";
+"間隔會蓋掉 Dock 自己的線，資料夾和垃圾桶自成一塊。" = "A gap covers the Dock’s own line, and makes the folders and the Trash a block of their own.";
+"Dock 的線" = "Dock’s Line";
 "只開著固定在 Dock 上的 app 時，這條線也會蓋掉。" = "When only apps kept in the Dock are open, this line is covered as well.";
 "正在分類…" = "Sorting…";
 "正在分類：%@" = "Sorting: %@";

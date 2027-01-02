@@ -46,7 +46,7 @@ struct ReturnedDotsTests {
         defer { fixture.tearDown() }
         fixture.model.setSpacer(.none)
         fixture.model.setSplitsDock(false)
-        fixture.model.setRunningSeparator(.none)
+        fixture.model.setRunning(.none)
         fixture.model.setMarks(.own)
         await fixture.model.apply()
         let arranged = try fixture.dock

@@ -12,19 +12,17 @@ public struct DockLook: Equatable, Sendable {
     /// The place between the Finder and the first app. Not a category's own, so that it stays there
     /// when the categories change places.
     public static let afterFinder = "@finder"
-    /// The place after the last app, in front of the apps that are open without a place of their own: a gap
-    /// or a thin line there, where one was chosen. It only counts with `separatesRunning`.
-    public static let beforeRunning = "@running"
     /// The place of the Dock's own line, in front of the folders and the Trash, in a Dock in blocks: a gap
     /// there has the Dock cut at that line, which is what it is unless chosen, and a line leaves the Dock's own.
     public static let beforeFolders = "@folders"
-    public static let ends: Set<String> = [beforeRunning, beforeFolders]
     /// The same two for a Dock in blocks, which has its own: a gap is where it is cut, so how wide the gaps
     /// are is how far the blocks are apart. A gap with a thin line in it is left whole, within a block.
     public var blockSpacer: Separator = .small
     public var blockSeparators: [String: Separator] = [:]
-    /// Whether a line goes after the last app, in front of the running apps that have no place of their own.
-    public var separatesRunning = false
+    /// What goes after the last app, in front of the apps that are open without a place of their own. Nothing
+    /// unless chosen: in a Dock that stays on the screen a gap there is a hole while no such app is open.
+    public var running = RunningChoice.none
+    public var blockRunning = RunningChoice.none
     public var dividerStyle = DividerStyle()
     /// A colour behind the Dock, as six hexadecimal digits, and how much of it shows. Nil leaves the Dock as it is.
     public var dockColor: String?
@@ -59,19 +57,13 @@ public struct DockLook: Equatable, Sendable {
         set { if splitsDock { blockSeparators = newValue } else { separators = newValue } }
     }
 
-    /// What goes in front of the apps that are open without a place of their own. Unless chosen, that is a
-    /// thin line in a Dock in one piece and a gap in a Dock in blocks. A gap there is as wide as the gaps
-    /// between the categories, where those have gaps.
-    public var runningSeparator: Separator {
-        guard separatesRunning else { return .none }
-        let between = currentSpacer
-        let gap = Separator(.gap, halves: between.kind == .gap ? between.halves : Separator.line.halves)
-        switch currentSeparators[Self.beforeRunning]?.kind {
-        case .gap: return gap
-        case .line: return .line
-        default: return splitsDock ? gap : .line
-        }
+    public var currentRunning: RunningChoice {
+        get { splitsDock ? blockRunning : running }
+        set { if splitsDock { blockRunning = newValue } else { running = newValue } }
     }
+
+    /// What goes in front of the apps that are open without a place of their own, as it was chosen.
+    public var runningSeparator: Separator { currentRunning.separator(between: currentSpacer) }
 
     /// Whether a Dock in blocks is cut at its own line in front of the folders and the Trash, which leaves
     /// those a block of their own.
@@ -101,7 +93,7 @@ public struct DockLook: Equatable, Sendable {
         var look = self
         (look.spacer, look.separators) = (other.spacer, other.separators)
         (look.blockSpacer, look.blockSeparators) = (other.blockSpacer, other.blockSeparators)
-        look.separatesRunning = other.separatesRunning
+        (look.running, look.blockRunning) = (other.running, other.blockRunning)
         return look
     }
 
@@ -113,7 +105,8 @@ public struct DockLook: Equatable, Sendable {
         .init("separators", \.separators) { $0.mapValues(\.earlierName) },
         .init("blockSpacer", \.blockSpacer) { $0.earlierName },
         .init("blockSeparators", \.blockSeparators) { $0.mapValues(\.earlierName) },
-        .init("separatesRunning", \.separatesRunning, .separators),
+        .init("running", \.running, .separators),
+        .init("blockRunning", \.blockRunning, .separators),
         .init("dividerStyle", \.dividerStyle, .lines),
         .init("dockColor", \.dockColor, .colour, keep: { $0.dockColor = $1.dockColor }),
         .init("dockOpacity", \.dockOpacity, .colour, keep: { $0.dockOpacity = $1.dockOpacity }),
@@ -194,20 +187,71 @@ extension DockLook: Codable {
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: Key.self)
         for setting in Self.settings { try setting.read(&self, values) }
-        guard !values.contains(Key("blockSpacer")) else { return }
-        // A Dock in blocks used to have the separators of a Dock in one piece, with every gap as wide
-        // as one more setting said. It looks the same with these.
-        let gap: Separator = switch try values.decodeIfPresent(String.self, forKey: Key("blockDistance")) {
-        case "medium": .regular
-        case "large": .large
-        default: .small
+        if !values.contains(Key("blockSpacer")) {
+            // A Dock in blocks used to have the separators of a Dock in one piece, with every gap as wide
+            // as one more setting said. It looks the same with these.
+            let gap: Separator = switch try values.decodeIfPresent(String.self, forKey: Key("blockDistance")) {
+            case "medium": .regular
+            case "large": .large
+            default: .small
+            }
+            blockSpacer = spacer.isGap ? gap : spacer
+            blockSeparators = separators.mapValues { $0.isGap ? gap : $0 }
         }
-        blockSpacer = spacer.isGap ? gap : spacer
-        blockSeparators = separators.mapValues { $0.isGap ? gap : $0 }
+        // There for earlier versions only, where this one wrote the file.
+        let earlier = separators.removeValue(forKey: RunningChoice.earlierPlace)
+        let earlierInBlocks = blockSeparators.removeValue(forKey: RunningChoice.earlierPlace)
+        guard !values.contains(Key("running")) else { return }
+        guard try values.decodeIfPresent(Bool.self, forKey: Key(RunningChoice.earlierSwitch)) == true else { return }
+        running = RunningChoice(earlier: earlier?.kind ?? .line, between: spacer)
+        blockRunning = RunningChoice(earlier: earlierInBlocks?.kind ?? .gap, between: blockSpacer)
     }
 
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: Key.self)
-        for setting in Self.settings { try setting.write(self, &values) }
+        // Earlier versions find what they know of the choice for the running apps among the separators, and one
+        // switch for both kinds of Dock. That is as it is for the one that is shown.
+        var look = self
+        look.separators[RunningChoice.earlierPlace] = running.earlier(between: spacer)
+        look.blockSeparators[RunningChoice.earlierPlace] = blockRunning.earlier(between: blockSpacer)
+        for setting in Self.settings { try setting.write(look, &values) }
+        try values.encode(runningSeparator.kind != .none, forKey: Key(RunningChoice.earlierSwitch))
+    }
+}
+
+/// What is chosen for the place after the last app, in front of the apps that are open without a place of their own.
+public enum RunningChoice: String, Codable, Sendable {
+    /// Whatever goes between the categories, as wide as there and with its line in the same place.
+    case overall
+    case line, gap, none
+
+    /// A divider that is an app cannot go there: it would stay when the apps it sets apart have gone. A thin line
+    /// takes its place. A gap is as wide as those between the categories also where it was chosen by itself.
+    public func separator(between spacer: Separator) -> Separator {
+        switch self {
+        case .overall: spacer.kind == .divider ? .line : spacer
+        case .line: .line
+        case .gap: Separator(.gap, halves: spacer.kind == .gap ? spacer.halves : Separator.line.halves)
+        case .none: .none
+        }
+    }
+
+    // MARK: Earlier versions
+
+    /// Where versions up to 0.9.3 keep it, among the separators, and whether there is to be one at all.
+    static let earlierPlace = "@running"
+    static let earlierSwitch = "separatesRunning"
+
+    /// From a version that had no `overall`. Where its choice was the same as what is between the categories, that is
+    /// what it becomes. The Dock looks as before either way.
+    init(earlier kind: Separator.Kind, between spacer: Separator) {
+        let own: RunningChoice = kind == .gap ? .gap : .line
+        self = own.separator(between: spacer) == spacer ? .overall : own
+    }
+
+    /// What those versions are to find. They know a thin line there, in the middle of a small gap, and a gap.
+    func earlier(between spacer: Separator) -> Separator? {
+        let kind = separator(between: spacer).kind
+        return kind == .none ? nil : Separator(kind)
     }
 }

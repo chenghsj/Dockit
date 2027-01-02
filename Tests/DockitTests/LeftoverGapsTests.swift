@@ -29,7 +29,7 @@ private let gap = "spacer:small-spacer-tile"
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }
         let model = fixture.model
-        model.setSeparatesRunning(true)
+        model.setRunning(.overall)
         await model.apply()
         let backups = model.backups.count
         try takeOut(id, from: fixture)
@@ -218,7 +218,7 @@ private let gap = "spacer:small-spacer-tile"
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }
         let model = fixture.model
-        model.setSeparatesRunning(true)
+        model.setRunning(.overall)
         await model.apply()
         CFPreferencesSetAppValue(DockPreferences.recents as CFString, kCFBooleanTrue, fixture.preferences.domain as CFString)
         try write(fixture.dock.filter { $0 != "app:com.apple.Safari" }, to: fixture)

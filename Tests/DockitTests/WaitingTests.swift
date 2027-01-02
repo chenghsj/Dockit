@@ -109,14 +109,14 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(!model.applied.drawing.look.cutsAtFolders && !model.hasChanges)
         #expect(try fixture.dock == dock)
         // In front of the running apps there is a gap to put into the Dock.
-        model.setRunningSeparator(.gap)
+        model.setRunning(.gap)
         #expect(model.changes.changesDock && model.changeCount == 1)
         #expect(model.applied.drawing.look.runningSeparator == .none && model.applied.drawing.lines.allSatisfy { $0.url != nil })
         await model.apply()
         #expect(model.applied.drawing.look.runningSeparator.kind == .gap && !model.hasChanges)
         #expect(try fixture.dock == dock + ["spacer:small-spacer-tile"])
         // A gap or a line there is as wide here: which of them it is waits all the same.
-        model.setRunningSeparator(.line)
+        model.setRunning(.line)
         #expect(!model.changes.changesDock && model.changeCount == 1)
         #expect(model.applied.drawing.look.runningSeparator.kind == .gap)
         await model.apply()

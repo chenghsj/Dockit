@@ -139,10 +139,11 @@
 "寬線在 Dock 上佔一個 app 的寬度，滑過會顯示「分隔線」。" = "Eine breite Linie ist im Dock so breit wie eine App und zeigt unter dem Zeiger „Trennlinie“.";
 "細線由這個 app 畫在 Dock 上，app 要開著才看得到，否則只會看到間隔。" = "Dünne Linien zeichnet diese App auf das Dock. Sie sind nur sichtbar, solange die App geöffnet ist. Sonst ist dort nur eine Lücke.";
 "恢復預設" = "Standard wiederherstellen";
-"全部跟隨整體" = "Alle wie allgemein";
+"重設個別分隔" = "Einzelne Stellen zurücksetzen";
 "「%@」前面" = "Vor „%@“";
 "依類別" = "Nach Kategorie";
 "自訂顏色" = "Eigene Farbe";
+"跟隨整體" = "Wie allgemein";
 "跟隨整體（%@）" = "Wie allgemein (%@)";
 "細線" = "Dünne Linie";
 "寬線" = "Breite Linie";
@@ -311,6 +312,7 @@
 "%@ 個圖示" = "%@ × Symbol";
 "%@ %@ · %@ %@ 個圖示" = "%@ %@ · %@ %@ (× Symbol)";
 "寬線佔一個圖示，線在正中間。" = "Eine breite Linie ist so breit wie ein Symbol, mit der Linie in der Mitte.";
+"這裡沒有寬線，跟隨整體時用細線。" = "Hier gibt es keine breite Linie. Stattdessen wird eine dünne verwendet.";
 "兩塊看起來相距約 %@ 個圖示。" = "Der Abstand zwischen zwei Blöcken wirkt etwa %@-mal so breit wie ein Symbol.";
 "一塊裡面圖示和圖示的距離由 Dock 決定，這裡改不了。" = "Den Abstand der Symbole innerhalb eines Blocks bestimmt das Dock. Er lässt sich hier nicht ändern.";
 "還原" = "Widerrufen";
@@ -326,7 +328,8 @@
 "開著但不在排列裡的 app 會排在最後面，子群組和資料夾裡的 app 也是。" = "Geöffnete Apps, die nicht zur Anordnung gehören, stehen am Ende, ebenso Apps aus Gruppen und Ordnern.";
 "Dock 顯示最近使用的 app 時，這裡用的是 Dock 自己的線，選什麼都一樣。" = "Solange das Dock zuletzt verwendete Apps anzeigt, erscheint hier unabhängig von deiner Auswahl seine eigene Trennlinie.";
 "間隔處斷開，細線和無則連成一塊。" = "An Lücken ist das Dock unterbrochen. Bei „Dünne Linie“ und „Ohne“ bleibt es ein Block.";
-"細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。" = "Die dünne Linie ist die des Docks. Eine Lücke verdeckt sie, und die Ordner und der Papierkorb bilden einen eigenen Block.";
+"間隔會蓋掉 Dock 自己的線，資料夾和垃圾桶自成一塊。" = "Eine Lücke verdeckt die eigene Linie des Docks, und die Ordner und der Papierkorb bilden einen eigenen Block.";
+"Dock 的線" = "Linie des Docks";
 "只開著固定在 Dock 上的 app 時，這條線也會蓋掉。" = "Sind nur Apps geöffnet, die im Dock behalten werden, wird auch diese Linie verdeckt.";
 "正在分類…" = "Wird sortiert …";
 "正在分類：%@" = "Wird sortiert: %@";

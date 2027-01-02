@@ -18,7 +18,7 @@ private let bare = [safari, gap, mail, gap, tv]
         let model = fixture.model
         model.applied.mayTidyEnd = true
         model.reload()
-        model.setSeparatesRunning(true)
+        model.setRunning(.overall)
         choose(model)
         await model.apply()
         #expect(!model.hasChanges)
@@ -67,17 +67,17 @@ private let bare = [safari, gap, mail, gap, tv]
     }
 
     @Test func aWideGapAndOneWithALineDoTheSame() async throws {
-        for kind in [Separator.Kind.gap, .line] {
+        for (choice, spacer, gaps) in [(RunningChoice.gap, Separator.large, 2), (.line, .small, 1), (.overall, Separator(.line, halves: 3), 2)] {
             let fixture = try await arranged { model in
                 model.setSplitsDock(true)
-                // In blocks the gaps are as wide as those between the categories, and the line is a small one.
-                model.setRunningSeparator(kind)
-                if kind == .gap { model.setSpacer(.large) }
+                // As wide as between the categories, but for a line that was chosen by itself: that is in a small gap.
+                model.setRunning(choice)
+                model.setSpacer(spacer)
             }
             defer { fixture.tearDown() }
             let whole = try fixture.dock
             let end = whole.reversed().prefix { $0.hasPrefix("spacer:") }.count
-            #expect(end == (kind == .line ? 1 : 2))
+            #expect(end == gaps)
             await fixture.model.tidyGaps(hasExtras: false)
             #expect(try fixture.dock == Array(whole.dropLast(end)) && !fixture.model.hasChanges)
             await fixture.model.tidyGaps(hasExtras: true)
@@ -134,10 +134,10 @@ private let bare = [safari, gap, mail, gap, tv]
         await model.apply()
         #expect(try fixture.dock == [safari, tv, gap, mail] && !model.hasChanges)
         // No gap there any more, and one again.
-        model.setSeparatesRunning(false)
+        model.setRunning(.none)
         await model.apply()
         #expect(!model.hasChanges && !model.canTidyGaps(hasExtras: true))
-        model.setSeparatesRunning(true)
+        model.setRunning(.overall)
         #expect(model.hasChanges)
         await model.apply()
         #expect(try fixture.dock == [safari, tv, gap, mail, gap] && !model.hasChanges)
@@ -152,11 +152,11 @@ private let bare = [safari, gap, mail, gap, tv]
         // Chosen again after it was not, as when someone tries what there is.
         for (open, end) in [(kept, []), (kept + ["com.apple.calculator"], [gap]), (kept + [nil], [gap]), ([], [])] {
             model.openApps = { nil }
-            model.setSeparatesRunning(false)
+            model.setRunning(.none)
             await model.apply()
             #expect(try fixture.dock == bare && !model.hasChanges)
             model.openApps = { open }
-            model.setSeparatesRunning(true)
+            model.setRunning(.overall)
             #expect(model.changeCount == 1)
             let backups = model.backups.count
             #expect(await model.apply())
@@ -200,7 +200,10 @@ private let bare = [safari, gap, mail, gap, tv]
 
     @Test func theGapOfAnEmptiedCategoryGoesAtTheSameTime() async throws {
         for (lacks, hasExtras) in [(true, true), (true, false), (false, true), (false, false)] {
-            let fixture = try await arranged { $0.setSpacer(.regular) }
+            let fixture = try await arranged { model in
+                model.setSpacer(.regular)
+                model.setRunning(.line)
+            }
             defer { fixture.tearDown() }
             let model = fixture.model
             if lacks { await model.tidyGaps(hasExtras: false) }

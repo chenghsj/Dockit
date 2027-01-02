@@ -74,14 +74,6 @@ struct SeparatorSettings: View {
                     }
                 }
                 SeparatorFit(model: model, separator: model.settings.currentSpacer) { model.setSpacer($0) }
-                if !separated.isEmpty {
-                    LabeledContent {
-                        Button("全部跟隨整體") { model.resetSeparators() }.disabled(!model.hasOwnSeparators)
-                    } label: {
-                        Text("個別的地方")
-                        Text("要讓某一處不一樣，在上面的預覽點那一處。Finder 後面也可以點，那裡原本什麼都不放。")
-                    }
-                }
                 LabeledContent {
                     EndSeparatorPicker(model: model, place: .running)
                 } label: {
@@ -89,10 +81,7 @@ struct SeparatorSettings: View {
                     // Together, as a third text of a label would be smaller than the second.
                     VStack(alignment: .leading, spacing: 0) {
                         Text("開著但不在排列裡的 app 會排在最後面，子群組和資料夾裡的 app 也是。")
-                        // See `Arrangement.trailingGapHalves`.
-                        if model.applied.showsRecents, !model.settings.splitsDock {
-                            Text("Dock 顯示最近使用的 app 時，這裡用的是 Dock 自己的線，選什麼都一樣。")
-                        }
+                        if let note = model.runningNote { Text(note) }
                     }
                 }
                 // In one piece the Dock has its own line there, and that is all.
@@ -102,9 +91,17 @@ struct SeparatorSettings: View {
                     } label: {
                         Text(EndPlace.folders.name)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。")
+                            Text("間隔會蓋掉 Dock 自己的線，資料夾和垃圾桶自成一塊。")
                             if model.coversFoldersLine { Text("只開著固定在 Dock 上的 app 時，這條線也會蓋掉。") }
                         }
+                    }
+                }
+                if !separated.isEmpty {
+                    LabeledContent {
+                        Button("重設個別分隔") { model.resetSeparators() }.disabled(!model.hasOwnSeparators)
+                    } label: {
+                        Text("個別的地方")
+                        Text("要讓某一處不一樣，在上面的預覽點那一處。Finder 後面也可以點，那裡原本什麼都不放。")
                     }
                 }
             }
@@ -288,16 +285,50 @@ struct EndSeparatorPicker: View {
     var isList = false
 
     var body: some View {
-        let kinds = place == .running ? model.runningSeparatorKinds : model.foldersSeparatorKinds
-        let picker = Picker(place.name, selection: Binding {
-            place == .running ? model.settings.runningSeparator.kind : model.foldersSeparatorKind
-        } set: { kind in
-            if place == .running { model.setRunningSeparator(kind) } else { model.setFoldersSeparator(kind) }
-        }) {
-            ForEach(kinds, id: \.self) { Text($0.name).tag($0) }
+        switch place {
+        case .running:
+            shown(Picker(place.name, selection: Binding { model.settings.currentRunning } set: { model.setRunning($0) }) {
+                ForEach(model.runningChoices, id: \.self) { choice in
+                    // In a list there is room to say what that comes to, as for a single category.
+                    Text(choice == .overall && isList
+                        ? String(localized: "跟隨整體（\(choice.separator(between: model.settings.currentSpacer).kind.name)）", bundle: .shown)
+                        : choice.name).tag(choice)
+                }
+            })
+        case .folders:
+            shown(Picker(place.name, selection: Binding { model.foldersSeparatorKind } set: { model.setFoldersSeparator($0) }) {
+                // The line there is not one that this app draws, and has no style to choose.
+                ForEach(model.foldersSeparatorKinds, id: \.self) { Text($0 == .line ? localized("Dock 的線") : $0.name).tag($0) }
+            })
         }
-        .labelsHidden()
-        if isList { picker.pickerStyle(.radioGroup) } else { picker.pickerStyle(.segmented).fixedSize() }
+    }
+
+    @ViewBuilder
+    private func shown(_ picker: some View) -> some View {
+        if isList { picker.labelsHidden().pickerStyle(.radioGroup) } else { picker.labelsHidden().pickerStyle(.segmented).fixedSize() }
+    }
+}
+
+extension DockModel {
+    /// Where the place in front of the running apps is not as its choice says.
+    var runningNote: String? {
+        // See `Arrangement.trailingGapHalves`.
+        if applied.showsRecents, !settings.splitsDock {
+            return localized("Dock 顯示最近使用的 app 時，這裡用的是 Dock 自己的線，選什麼都一樣。")
+        }
+        return settings.currentRunning == .overall && settings.currentSpacer.kind == .divider
+            ? localized("這裡沒有寬線，跟隨整體時用細線。") : nil
+    }
+}
+
+extension RunningChoice {
+    var name: String {
+        switch self {
+        case .overall: localized("跟隨整體")
+        case .line: Separator.Kind.line.name
+        case .gap: Separator.Kind.gap.name
+        case .none: Separator.Kind.none.name
+        }
     }
 }
 
