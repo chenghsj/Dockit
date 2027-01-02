@@ -78,8 +78,9 @@ final class Permissions {
         switch (readsDock, mayTellDock) {
         case (true, true): .given
         case _ where reach == .all: .needsReopening
-        case (true, false), (false, true): .partly
-        case (false, false): reach == .some ? .partly : .missing
+        case (true, _): .partly
+        // Whatever the other answer is, which may be from before the permission was taken back.
+        case (false, _): reach == .some ? .partly : .missing
         }
     }
 
@@ -92,7 +93,10 @@ final class Permissions {
 
     /// Asks the system now, whatever is kept.
     func look(at use: Use) {
+        let readDock = readsDock
         note(system.isGiven(use), for: use)
+        // Taken back. The other one is under the same switch, and nobody may ask for it for long.
+        if readDock, !readsDock, mayTellDock { note(system.isGiven(.tellingDock), for: .tellingDock) }
         guard use != .recordingScreen else { return }
         let reach = system.reach
         if reach != self.reach { self.reach = reach }
