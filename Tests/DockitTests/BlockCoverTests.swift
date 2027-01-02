@@ -101,6 +101,7 @@ import Testing
     // MARK: Where the Dock is cut
 
     @Test func aDockWithRecentAppsAndLinesOfBothKindsIsCutAtTheRestOnly() throws {
+        func rounded(_ cut: [CGFloat]) -> [CGFloat] { cut.map { ($0 * 1000).rounded() / 1000 } }
         let mail = URL(fileURLWithPath: "/Applications/Mail.app")
         // An app, a gap, another, a gap with a thin line, Mail, the Dock's line at the recent apps and one of those,
         // and the line in front of the folders, a folder and the Trash.
@@ -112,10 +113,10 @@ import Testing
         // Cutting at the recent apps does not bring back the gap with the thin line, nor the place of the line in
         // front of the folders, which are left whole.
         let kept = blocks(on: dock, running: .small, folders: .line)
-        #expect(cuts(try look(dock, kept, showsRecents: true, linesBefore: [mail]), dock) == [[660, 677.5], [825, 839.75]])
-        // With nothing left whole it is cut at all four.
+        #expect(cuts(try look(dock, kept, showsRecents: true, linesBefore: [mail]), dock).map(rounded) == [[660.677, 678.346], [824.154, 841.273]])
+        // With nothing left whole it is cut at all four, and about as wide at the Dock's own lines as at the gaps.
         let all = blocks(on: dock, running: .small)
-        #expect(cuts(try look(dock, all, showsRecents: true), dock) == [[660, 677.5], [742.5, 760], [825, 839.75], [904.75, 919.5]])
+        #expect(cuts(try look(dock, all, showsRecents: true), dock).map(rounded) == [[659.7, 677.124], [742.876, 760.545], [824.455, 841.65], [902.85, 920.18]])
     }
 
     @Test func aDockThatIsNotInBlocksHasNoCover() {
@@ -158,6 +159,30 @@ import Testing
         let plain = Array(apps.prefix(2)) + [place(.separator, 710, 24.75), place(.item(nil), 734.75, 55), place(.item(nil), 789.75, 55)]
         #expect(try cuts(plain, endsWithGap: false, .small, .small) == [[715, 729.75]])
         #expect(try cuts(plain, endsWithGap: false, .small, .line).isEmpty)
+    }
+
+    /// The gap in front of the apps without a place is taken out of the Dock while none is open. What is chosen looks
+    /// the same then as with the gap: see `theTwoPlacesAfterTheLastAppAreCutAsChosen`.
+    @Test func theLastCategoryIsABlockOfItsOwnWithoutTheGapToo() throws {
+        let apps = [place(.item(nil), 600, 55), place(.spacer, 655, 27.5), place(.item(nil), 682.5, 55)]
+        let folders = [place(.separator, 737.5, 24.75), place(.item(nil), 762.25, 55), place(.item(nil), 817.25, 55)]
+        func cuts(_ places: [DockMeasure.Place], _ running: Separator, _ folders: Separator, showsRecents: Bool = false) throws -> Int {
+            let dock = dock(places, from: 592, length: 368, thickness: 66)
+            let blocks = blocks(on: dock, running: running, folders: folders)
+            let scene = scene(dock) { ($0.arrangement, $0.showsRecents) = (["app:a", "spacer:small-spacer-tile", "app:b"], showsRecents) }
+            var cover = BlockCover(canMend: true)
+            return self.cuts(try look(with: &cover, at: 100, scene, blocks, followed: 0), dock).count
+        }
+        // Between the two categories, and in front of the folders.
+        #expect(try cuts(apps + folders, .small, .small) == 2 && cuts(apps + folders, .small, .line) == 2)
+        #expect(try cuts(apps + folders, .line, .small) == 2)
+        // Neither is a gap, or none was chosen in front of those apps.
+        #expect(try cuts(apps + folders, .line, .line) == 1 && cuts(apps + folders, .none, .line) == 1)
+        // With recent apps in between, the Dock is cut in front of those, and the line after them is left as chosen.
+        let recent = [place(.separator, 737.5, 24.75), place(.item(nil), 762.25, 55), place(.separator, 817.25, 24.75), place(.item(nil), 842, 55)]
+        #expect(try cuts(apps + recent, .small, .line, showsRecents: true) == 2 && cuts(apps + recent, .small, .small, showsRecents: true) == 3)
+        // Without any for now there is only the one line.
+        #expect(try cuts(apps + folders, .small, .line, showsRecents: true) == 2)
     }
 
     @Test func theDocksOwnLineInFrontOfRecentAppsIsCutToo() throws {
@@ -302,25 +327,81 @@ import Testing
     @Test func aBlockAtTheEndHasAsMuchRoomBesideTheTrashAsAtItsCut() throws {
         let downloads = URL(fileURLWithPath: "/Users/someone/Downloads")
         // An app, the Dock's line, a folder and the Trash, in a bar that goes on 8 points beyond its items.
-        // The folder's picture takes 3.795 points more of its place at each side than an app's, and the Trash's 2.53 less.
+        // The folder's picture takes 2.9325 points more of its place at each side than an app's, and the Trash's 1.4025 less.
         let dock = dock([place(.item(nil), 600, 55), place(.separator, 655, 25), place(.item(downloads), 680, 55), place(.item(nil), 735, 55)],
                         from: 592, length: 206, thickness: 71, folderShare: 0.92)
-        // The bar would end 8 points beyond the Trash's place, and the block ends 5 less those 2.53 beyond it.
+        // The bar would end 8 points beyond the Trash's place, and the block 5 less those 1.4025 beyond it. But it gives
+        // way by 2.4144 at the Dock's line, where there is less room than at a small gap, and so by as much here.
         let cover = try look(dock, blocks(on: dock, corner: 0.3)).path
-        #expect(!cover.contains(CGPoint(x: 792, y: 40)) && cover.contains(CGPoint(x: 793, y: 40)))
-        #expect(cover.contains(CGPoint(x: 670.5, y: 40)) && !cover.contains(CGPoint(x: 672, y: 40)))
+        #expect(!cover.contains(CGPoint(x: 790.9, y: 40)) && cover.contains(CGPoint(x: 791.5, y: 40)))
+        #expect(cover.contains(CGPoint(x: 674, y: 40)) && !cover.contains(CGPoint(x: 675, y: 40)))
         // Blocks that would take more than the Dock's line leaves in front of the folder take as little more
         // beyond the Trash: the block has as much room at both its ends, whatever is asked.
         let roomy = try look(dock, blocks(on: dock, inset: 12, corner: 0.3)).path
-        #expect(!roomy.contains(CGPoint(x: 792, y: 40)) && roomy.contains(CGPoint(x: 793, y: 40)))
+        #expect(!roomy.contains(CGPoint(x: 794.1, y: 40)) && roomy.contains(CGPoint(x: 794.7, y: 40)))
         // Without ends of the cover's making the bar ends where it does.
         #expect(!(try look(dock, blocks(on: dock)).path.contains(CGPoint(x: 795, y: 40))))
+    }
+
+    @Test(arguments: [DockEdge.Side.bottom, .left, .right]) func theEndOfTheDockIsSeenFurtherFromTheApps(side: DockEdge.Side) throws {
+        let (mail, downloads) = (URL(fileURLWithPath: "/Applications/Mail.app"), URL(fileURLWithPath: "/Users/someone/Downloads"))
+        // An app, the Dock's line, a folder and the Trash: from the left, or from the top down. It is 5.4325 points short
+        // of a gap in front of the folder.
+        let starts: [CGFloat] = side == .bottom ? [600, 655, 680, 735] : [735, 710, 655, 600]
+        let kinds: [(DockMeasure.Place.Kind, CGFloat)] = [(.item(mail), 55), (.separator, 25), (.item(downloads), 55), (.item(nil), 55)]
+        let places = zip(kinds, starts).map { place($0.0, $1, $0.1) }
+        let dock = DockGeometry(measure: DockMeasure(start: 592, length: 206, thickness: 71, places: places), side: side, endsWithGap: false,
+                                screen: screen) { $0 == downloads ? 0.92 : nil }
+        func look(corner: Double = 0.3, folders: Separator? = nil, isMagnified: Bool = false, canMend: Bool = true,
+                  in room: (screen: CGRect, scale: CGFloat)?) throws -> BlockCover.Look {
+            let blocks = folders.map { blocks(on: dock, corner: corner, folders: $0) } ?? blocks(on: dock, corner: corner)
+            let scene = scene(dock, isMagnified: isMagnified)
+            var cover = BlockCover(canMend: canMend)
+            let look = cover.look(at: { 100 }, scene, blocks, drawn(blocks, scene), in: room, followed: { 0 })
+            return try #require(look)
+        }
+        let wide = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        for (scale, by) in [(1, 5), (2, 5.5)] as [(CGFloat, CGFloat)] {
+            let look = try look(in: (wide, scale))
+            let moved = try #require(look.moved)
+            let (place, bar) = (dock.axes.atDock(moved.frame), dock.axes.atDock(dock.bar))
+            #expect(moved.by == by && moved.before >= by)
+            #expect(abs(place.near - bar.near) < 1 && abs(place.far - bar.far) < 1 && place.near >= bar.near && place.far <= bar.far, "\(place), \(bar)")
+            // On whole points, from under the cut to beyond where the bar is then seen to end.
+            #expect([place.start, place.end].allSatisfy { $0 == $0.rounded() })
+            let from = side == .bottom ? place.start + moved.before : place.end - moved.before
+            let line = dock.axes.atDock(try #require(dock.ownLines.first))
+            let cut = try #require(cuts(look, dock.opened(by: by)).first { $0[0] < line.start && line.end < $0[1] })
+            // The Dock's line is not moved out of the cut, which no picture of an item is in either.
+            #expect(side == .bottom ? from - by >= line.end && from < 680 + by : from + by <= line.start && from > 710 - by, "\(line), \(from)")
+            #expect(side == .bottom ? place.end >= bar.end + by + 1 : place.start <= bar.start - by - 1)
+            // The cut is as wide as one at a small gap, and both blocks have their room. So has the Trash.
+            #expect(abs(cut[1] - cut[0] - 17.5) < 0.15)
+        }
+        // Also with so much room for the blocks that the cut is no wider than the line.
+        for inset in [12, 24] as [Double] {
+            let (blocks, scene) = (blocks(on: dock, inset: inset, corner: 0.3), scene(dock))
+            var cover = BlockCover(canMend: true)
+            let seen = cover.look(at: { 100 }, scene, blocks, drawn(blocks, scene), in: (wide, 1), followed: { 0 })
+            let look = try #require(seen)
+            let moved = try #require(look.moved)
+            let line = dock.axes.atDock(try #require(dock.ownLines.first))
+            let place = dock.axes.atDock(moved.frame)
+            #expect(side == .bottom ? place.start + moved.before - moved.by >= line.end : place.end - moved.before + moved.by <= line.start)
+            #expect(moved.by == 5 && look.path.contains(CGPoint(x: dock.ownLines[0].midX, y: dock.ownLines[0].midY)))
+        }
+        // Not where it cannot be, or need not.
+        #expect(try look(in: nil).moved == nil && look(canMend: false, in: (wide, 1)).moved == nil)
+        #expect(try look(isMagnified: true, in: (wide, 1)).moved == nil && look(corner: 0.1, in: (wide, 1)).moved == nil)
+        #expect(try look(folders: .line, in: (wide, 1)).moved == nil)
+        let narrow = side == .bottom ? CGRect(x: 0, y: 0, width: 805, height: 1080) : CGRect(x: 0, y: 590, width: 1920, height: 400)
+        #expect(try look(in: (narrow, 1)).moved == nil)
     }
 
     @Test func aBlockAtTheEndHasAsMuchRoomBesideAFolderAsAtItsCut() throws {
         let downloads = URL(fileURLWithPath: "/Users/someone/Downloads")
         /// From where to where the block of the folder is, which is the last thing in the bar, after a gap. Its
-        /// picture takes 3.795 points more of its place at each side than an app's.
+        /// picture takes 2.9325 points more of its place at each side than an app's.
         func block(inset: Double, gap: CGFloat, side: DockEdge.Side = .bottom) throws -> [CGFloat] {
             let lengths = [55, gap, 55]
             let starts = side == .bottom ? [600, 655, 655 + gap] : [655 + gap, 655, 600]
@@ -336,14 +417,14 @@ import Testing
             let last = side == .bottom ? blocks[1] : blocks[0]
             return [last.start, last.end].map { ($0 * 1000).rounded() / 1000 }
         }
-        // The folder is from 680 to 735, and the block 2 and those 3.795 points beyond it at both ends.
-        #expect(try block(inset: 2, gap: 25) == [674.205, 740.795])
-        // In a gap of 8 the two sides give way alike, for 4 to stay open: 2.55 are left for the folder's, of the
-        // 8.795 it would take. It takes no more at the end of the Dock.
-        #expect(try block(inset: 5, gap: 8) == [660.45, 720.55])
+        // The folder is from 680 to 735, and the block 2 and those 2.9325 points beyond it at both ends.
+        #expect(zip(try block(inset: 2, gap: 25), [675.0675, 739.9325]).allSatisfy { abs($0 - $1) < 0.002 })
+        // In a gap of 8 the two sides give way alike, for 4 to stay open: 2.45 are left for the folder's, of the
+        // 7.9325 it would take. It takes no more at the end of the Dock.
+        #expect(try block(inset: 5, gap: 8) == [660.546, 720.454])
         // A Dock at a side has the folder at the lower end.
-        #expect(try block(inset: 2, gap: 25, side: .right) == [594.205, 660.795])
-        #expect(try block(inset: 5, gap: 8, side: .left) == [597.45, 657.55])
+        #expect(try block(inset: 2, gap: 25, side: .right) == [595.068, 659.933])
+        #expect(try block(inset: 5, gap: 8, side: .left) == [597.546, 657.454])
     }
 
     // MARK: Items that grow

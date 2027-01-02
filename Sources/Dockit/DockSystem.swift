@@ -30,6 +30,8 @@ protocol DockSystem {
     var isShown: Bool { get }
     /// The apps that are open and show in the Dock, by identifier: nil for one that has none. Takes long.
     var runningApps: [String?] { get }
+    /// Whether the Dock has minimized windows. Nil where it does not say. Takes long.
+    var hasMinimizedWindows: Bool? { get }
 }
 
 /// What comes of asking the Dock where its items are.
@@ -78,4 +80,6 @@ struct RealDock: DockSystem {
         NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !$0.isTerminated }
             .map(\.bundleIdentifier)
     }
+
+    var hasMinimizedWindows: Bool? { DockMeasure.hasMinimizedWindows() }
 }

@@ -10,7 +10,7 @@ struct DockGeometry: Equatable {
         /// Where that is, in the one way of writing it that places are compared by. Worked out once for each time
         /// the Dock is read: what is drawn goes by it for every item, as often as the screen is drawn.
         let path: String
-        let frame: CGRect
+        var frame: CGRect
 
         init(url: URL, frame: CGRect) {
             (self.url, self.frame) = (url, frame)
@@ -20,14 +20,16 @@ struct DockGeometry: Equatable {
 
     /// Items reach down to the edge of the screen, like the area that takes clicks.
     /// The visible bar, in the coordinates of `NSScreen`.
-    let bar: CGRect
-    let items: [Item]
+    var bar: CGRect
+    var items: [Item]
     /// Between places on the screen, which all of these are, and places at this Dock. Those are what everything
     /// about it is worked out in: along the Dock, and in from the screen's edge.
     let axes: DockAxes
     /// The middle of a gap after the last app, when running apps without a place of their own follow it.
     /// A wide gap is several side by side, and counts as one.
     let runningGap: CGFloat?
+    /// Whether the places are the Dock's own word, and not worked out from its settings.
+    var isMeasured = false
     /// How far the bar goes on beyond its first item and beyond its last, along the Dock: as far at both ends
     /// but for rounding, so the lesser of the two.
     var endRoom: CGFloat = 0
@@ -53,7 +55,7 @@ struct DockGeometry: Equatable {
     /// that part: the middle of the line's place. And the gaps with that place among them.
     var recentsLine: CGRect?
     var spacesWithRecents: [CGRect] = []
-    /// The place of the Dock's own line in front of the folders and the Trash: see `ends(cutsRunning:cutsFolders:)`.
+    /// The place of the Dock's own line in front of the folders and the Trash: see `ends(cutsRunning:lacksRunningGap:cutsFolders:)`.
     var foldersPlace: CGRect?
     /// Lines of the Dock's own that are in a gap where it is cut, and so under the cover whatever room
     /// the blocks on both sides take: the line in front of the folders and the Trash, a line next to a gap,

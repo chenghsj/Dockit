@@ -289,6 +289,59 @@ import Testing
         #expect(spans(open.cuts(inset: 5)) == [[715, 732.5], [797.5, 812.25]])
     }
 
+    @Test(arguments: [0, 1, 2] as [CGFloat])
+    func everyBlockHasItsPicturesInTheMiddleAlsoWhereTheDockLeavesLessRoom(scale: CGFloat) {
+        // With a scale, as the Dock is seen with its end moved by whole pixels: then all of them are alike.
+        // A Dock as it was found, in blocks of 3, 5, 7, 5 and 1 apps, with its own line, a folder and the Trash last. From
+        // one picture to the next there are 39.36 points at a gap, and 5.36 less at the line.
+        var (places, start, pictures) = ([DockMeasure.Place](), CGFloat(298.3), [(first: CGFloat, last: CGFloat)]())
+        func add(_ kind: DockMeasure.Place.Kind, _ length: CGFloat) {
+            places.append(DockMeasure.Place(kind: kind, start: start, length: length))
+            start += length
+        }
+        func add(pictures widths: [CGFloat]) {
+            pictures.append((start + (52 - widths[0]) / 2, start + 52 * CGFloat(widths.count) - (52 - widths.last!) / 2))
+        }
+        let (app, downloads) = (URL(fileURLWithPath: "/Applications/Some.app"), URL(fileURLWithPath: "/Users/someone/Downloads"))
+        for count in [3, 5, 7, 5, 1] {
+            if !places.isEmpty { add(.spacer, 26) }
+            add(pictures: Array(repeating: 48 * 0.805, count: count))
+            for _ in 0..<count { add(.item(app), 52) }
+        }
+        add(.separator, 23.4)
+        add(pictures: [48 * 0.92, 48 * 0.75])
+        add(.item(downloads), 52)
+        add(.item(nil), 52)
+        var dock = DockGeometry(measure: DockMeasure(start: 290, length: 1340, thickness: 68, places: places), endsWithGap: false, screen: screen) {
+            $0 == downloads ? 0.92 : nil
+        }
+        let inset = dock.inset(taking: 0.185)
+        // The same whatever room the blocks take, and while an app's place is still growing.
+        #expect([inset, 0, 13, 26].allSatisfy { abs(dock.lackAtFolders(inset: $0) - 5.36) < 0.001 })
+        var growing = dock
+        growing.items[4].frame.size.width = 20
+        #expect(abs(growing.lackAtFolders(inset: inset) - 5.36) < 0.001)
+        if scale > 0 {
+            let more = (dock.lackAtFolders(inset: inset) * scale).rounded() / scale
+            dock = dock.opened(by: more)
+            pictures[5] = (pictures[5].first + more, pictures[5].last + more)
+            #expect(dock.bar == CGRect(x: 290, y: dock.bar.minY, width: 1340 + more, height: 68))
+        }
+        let cuts = dock.cuts(inset: inset)
+        #expect(cuts.count == 5)
+        for index in 1..<cuts.count {
+            let before = pictures[index].first - cuts[index - 1].maxX, after = cuts[index].minX - pictures[index].last
+            #expect(abs(before - after) < 0.01 && before > 9, "block \(index): \(before), \(after)")
+            #expect(abs(cuts[index].width - cuts[index - 1].width) < 1.4, "\(cuts.map(\.width))")
+        }
+        #expect(cuts.allSatisfy { abs($0.width - 16.38) < (scale > 0 ? 0.2 : 1) }, "\(cuts.map(\.width))")
+        // The room in a block, 11.49 points of it, is then the same everywhere as well.
+        if scale > 0 {
+            let rooms = (1...5).map { pictures[$0].first - cuts[$0 - 1].maxX }
+            #expect(rooms.allSatisfy { abs($0 - 11.49) < 0.25 }, "\(rooms)")
+        }
+    }
+
     @Test func aBlockReachesAsFarBeyondThePicturesAtItsEnds() {
         func place(_ kind: DockMeasure.Place.Kind, _ start: CGFloat, _ length: CGFloat = 55) -> DockMeasure.Place {
             DockMeasure.Place(kind: kind, start: start, length: length)
@@ -301,30 +354,35 @@ import Testing
                          side: side, endsWithGap: false, screen: screen) { _ in share }
         }
         func spans(_ cuts: [CGRect]) -> [[CGFloat]] { cuts.map { [($0.minX * 1000).rounded() / 1000, ($0.maxX * 1000).rounded() / 1000] } }
-        // An app's picture takes 0.782 of its place. A folder that fills its place takes 0.92, which is 3.795
-        // points more at each side, and the Trash 0.69, which is 2.53 less.
+        // An icon is drawn in a square 4 points shorter than its place, and an app's picture takes 0.805 of that. A
+        // folder's takes 0.92, which is 2.9325 points more at each side, and the Trash's 0.75, which is 1.4025 less.
         let folder = geometry(places, share: 0.92)
-        #expect(folder.bulges.map { ($0.amount * 1000).rounded() / 1000 } == [3.795, -2.53])
+        #expect(folder.bulges.map { ($0.amount * 1000).rounded() / 1000 } == [2.932, -1.403])
         #expect(folder.bulges.map(\.frame.minX) == [680, 735])
-        // The block of the two begins 5 points in front of where an app's picture would be in the folder's
-        // place: so much further in front of the place, and no further than where the Dock's line is, which
-        // stays under the cut. After the app the cut is where it would be.
-        #expect(spans(folder.cuts(inset: 5)) == [[660, 671.25]])
-        #expect(spans(folder.cuts(inset: 4)) == [[659, 672.205]])
+        // The block of the two would begin 5 points in front of where an app's picture would be in the folder's
+        // place. But that would leave 5.4325 points less open than of a small gap, which is 27.5 points here: each
+        // of the two blocks gives way by four ninths of that, whatever room they take, and the cut by the last.
+        #expect(spans(folder.cuts(inset: 5)) == [[657.586, 674.482]])
+        #expect(spans(folder.cuts(inset: 4)) == [[656.586, 675.482]])
+        for inset in [0, 3, 5, 8] as [CGFloat] {
+            #expect(folder.cuts(inset: inset).allSatisfy { abs($0.width - (27.5 - 2 * inset - 5.4325 / 9)) < 0.001 }, "\(inset)")
+        }
+        // With more room for the blocks than that leaves, the least of it stays open, and all of the Dock's line.
+        #expect(folder.cuts(inset: 20).allSatisfy { $0.width >= DockGeometry.leastCut && $0.minX <= 663.75 && $0.maxX >= 671.25 })
         // A gap without a line in it, with a folder after it: with more room for the blocks than the gap has,
         // both sides give way alike, and the least of it stays open.
         let gap = geometry([place(.item(nil), 600), place(.spacer, 655, 25), place(.item(downloads), 680)], share: 0.92)
-        #expect(spans(gap.cuts(inset: 5)) == [[660, 671.205]] && spans(gap.cuts(inset: 7)) == [[662, 669.205]])
+        #expect(spans(gap.cuts(inset: 5)) == [[660, 672.068]] && spans(gap.cuts(inset: 7)) == [[662, 670.068]])
         let tight = gap.cuts(inset: 20)
         #expect(tight.count == 1 && abs(tight[0].width - DockGeometry.leastCut) < 0.001 && tight[0].minX < 665.5)
         // A folder that is shown as a pile of what is in it is taken for an app.
         let pile = geometry(places, share: nil)
-        #expect(pile.bulges.count == 1 && spans(pile.cuts(inset: 5)) == [[660, 675]])
-        // The Trash alone is as far from both ends of its block.
+        #expect(pile.bulges.count == 1 && spans(pile.cuts(inset: 5)) == [[658.889, 676.111]])
+        // The Trash alone is as far from both ends of its block. With no app that is known, nor is how long a small gap is.
         let alone = geometry([places[0], places[1], place(.item(nil), 680)], share: 0.92)
-        #expect(spans(alone.cuts(inset: 5)) == [[660, 677.53]])
+        #expect(spans(alone.cuts(inset: 5)) == [[660, 676.403]])
         // At a side the places are from the bottom up, and so are the cuts.
-        #expect(geometry(places, share: 0.92, side: .right).cuts(inset: 4).map { [$0.minY, ($0.maxY * 1000).rounded() / 1000] } == [[659, 672.205]])
+        #expect(geometry(places, share: 0.92, side: .right).cuts(inset: 4).map { [($0.minY * 1000).rounded() / 1000, ($0.maxY * 1000).rounded() / 1000] } == [[656.586, 675.482]])
         // What a picture takes of its square is told from the icon: half of it here, and nothing of an empty one.
         let icon = NSImage(size: CGSize(width: 32, height: 32), flipped: false) { _ in
             NSColor.black.setFill()

@@ -327,6 +327,7 @@
 "Dock 顯示最近使用的 app 時，這裡用的是 Dock 自己的線，選什麼都一樣。" = "Tant que le Dock affiche les apps récentes, son propre trait de séparation apparaît ici, quel que soit votre choix.";
 "間隔處斷開，細線和無則連成一塊。" = "Le Dock s’interrompt aux espaces. Un trait fin ou l’absence de séparateur garde les deux côtés dans un même bloc.";
 "細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。" = "Le trait fin est celui du Dock. Un espace le recouvre et réunit les dossiers et la corbeille dans un bloc à part.";
+"只開著固定在 Dock 上的 app 時，這條線也會蓋掉。" = "Si seules des apps gardées dans le Dock sont ouvertes, ce trait est recouvert aussi.";
 "正在分類…" = "Tri en cours…";
 "正在分類：%@" = "Tri en cours : %@";
 "可以繼續調整，移過的 app 不會動。" = "Vous pouvez continuer ; les apps déplacées ne bougent plus.";

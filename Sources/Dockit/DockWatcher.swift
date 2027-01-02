@@ -360,12 +360,30 @@ final class DockWatcher {
         return shares
     }
 
+    /// Whether apps are open that have no place of their own in the Dock, also while that is away. `isFresh` asks
+    /// again about everything, for right before the Dock is changed. Nil while the Dock cannot be read.
+    func hasExtras(isFresh: Bool = false) -> Bool? {
+        if isFresh { extras = nil }
+        if let extras, now - extras.at < 5 { return extras.count > 0 }
+        return system.contents.map { extras($0) > 0 }
+    }
+
+    /// The apps that are open and show in the Dock, by identifier.
+    var openApps: [String?] { system.runningApps }
+
+    /// Whether the Dock can start again without harm, for when nobody asked for it: that brings all minimized windows
+    /// back onto the screen.
+    var mayStartAgain: Bool { system.hasMinimizedWindows == false }
+
+    /// Whether the gap after the last app may come and go by itself, each time with a start of the Dock. Windows
+    /// that are minimized into their app's icon are nowhere to be seen in the Dock, so not where they are.
+    static var mayTidyEnd: Bool { Permissions.shared.mayReadDock && !DockPreferences().minimizesIntoApps }
+
     private func extras(_ contents: DockContents) -> Int {
         let identifiers = contents.bundleIdentifiers
         // An app can also leave the Dock or come to it while it runs, which nothing tells. So not kept for long.
         if let extras, extras.kept == identifiers, now - extras.at < 5 { return extras.count }
-        let kept = Set(identifiers + ["com.apple.finder"])
-        let count = system.runningApps.filter { !kept.contains($0 ?? "") }.count
+        let count = contents.extras(among: system.runningApps)
         extras = (count, identifiers, now)
         return count
     }

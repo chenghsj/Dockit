@@ -121,6 +121,22 @@ struct DockMeasure: Equatable {
         return abs(place.start - asked.places[index].start) > 0.01 || abs(place.length - asked.places[index].length) > 0.01
     }
 
+    /// Whether the Dock has minimized windows at its right side. Nil without the permission or an answer.
+    @MainActor static func hasMinimizedWindows() -> Bool? {
+        guard Permissions.shared.mayReadDock, let dock = DockWatcher.dockPID else { return nil }
+        let app = AXUIElementCreateApplication(dock)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        guard let list = (value(app, kAXChildrenAttribute) as? [AXUIElement])?.first,
+              let items = value(list, kAXChildrenAttribute) as? [AXUIElement], !items.isEmpty else { return nil }
+        // From the end, where they are. The Dock answers for all of its items or for none.
+        for item in items.reversed() {
+            guard let kind = value(item, kAXSubroleAttribute) as? String else { return nil }
+            if kind == "AXMinimizedWindowDockItem" { return true }
+            if kind == "AXSeparatorDockItem" { break }
+        }
+        return false
+    }
+
     private static func value(_ element: AXUIElement, _ name: String) -> AnyObject? {
         var value: AnyObject?
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
@@ -146,7 +162,7 @@ struct DockMeasure: Equatable {
 
 extension DockGeometry {
     /// From what the Dock says. `endsWithGap` is whether a gap sets running apps apart at the end.
-    /// `folderShare` is how much of its place the picture of the folder at this URL takes along the Dock, where
+    /// `folderShare` is how much of its square the picture of the folder at this URL takes along the Dock, where
     /// that is known: see `bulges`.
     init(
         measure: DockMeasure, side: DockEdge.Side = .bottom, endsWithGap: Bool, screen: CGRect,
@@ -158,6 +174,7 @@ extension DockGeometry {
             axes.onScreen(DockRect(start: start, length: length, near: near, depth: depth))
         }
         self.axes = axes
+        isMeasured = true
         bar = rect(measure.start, measure.length, from: Self.barMargin, depth: thickness)
         items = measure.places.compactMap { place in
             guard case .item(let url?) = place.kind else { return nil }
@@ -192,12 +209,11 @@ extension DockGeometry {
         foldersPlace = separators.last.map { rect(measure.places[$0].start, measure.places[$0].length, from: 0, depth: measure.barReach) }
         // The Trash is last, after that line. Whatever else has a place is taken for an app, as a folder is
         // that the Dock shows as a pile of what is in it.
-        let app = Self.shownShare(grownBy: 1)
         bulges = measure.places.enumerated().compactMap { index, place in
             guard case .item(let url) = place.kind else { return nil }
             let isTrash = index == measure.places.count - 1 && separators.last.map { $0 < index } == true
             guard let share = isTrash ? Self.trashShare : url.flatMap(folderShare) else { return nil }
-            return Bulge(frame: rect(place.start, place.length, from: 0, depth: measure.barReach), amount: place.length * (share - app) / 2)
+            return Bulge(frame: rect(place.start, place.length, from: 0, depth: measure.barReach), amount: (place.length - Self.aroundIcon) * (share - Self.appShare) / 2)
         }
         // With suggested and recent apps the Dock has two lines of its own, the first in front of those.
         if separators.count > 1, let first = separators.first {
@@ -262,14 +278,17 @@ extension DockGeometry {
             : gap(before: items[index].frame, at: line.position, margin: reach)
     }
 
-    /// How much of its place along the Dock the Trash's picture takes, which is less than an app's does:
-    /// measured on a picture of the screen, 38 points of 55.
-    static let trashShare: CGFloat = 0.69
+    /// How much longer an item's place along the Dock is than the square its icon is drawn in: 52 points for 48.
+    private static let aroundIcon: CGFloat = 4
+    /// How much of its square an app's picture takes, and how much the Trash's does, with its rim: see
+    /// `pictureShare`. On a picture of the screen they are 38.6 points wide and 36, of 48.
+    private static let appShare: CGFloat = 0.805
+    private static let trashShare: CGFloat = 0.75
 
-    /// How much of its square an icon's picture takes from side to side, which is how much of its place it
-    /// takes along the Dock: by what of it is not see-through. A folder's is 0.92 and an app's 0.81.
+    /// How much of its square an icon's picture takes from side to side: by what of it is not see-through. A
+    /// folder's is 0.92.
     /// Nil for an icon without a picture.
-    static func pictureShare(of icon: NSImage, side: Int = 64) -> CGFloat? {
+    static func pictureShare(of icon: NSImage, side: Int = 128) -> CGFloat? {
         guard let bitmap = NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
             isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: side * 4, bitsPerPixel: 32
@@ -316,7 +335,7 @@ extension DockGeometry {
     /// them out: before it, they would have done so for nothing.
     func cut(for blocks: BlockLook, _ drawn: BlockLook.Drawn) -> DockGeometry {
         cut(atRecents: drawn.cutsRecents)
-            .ends(cutsRunning: blocks.cutsAtRunning, cutsFolders: blocks.cutsAtFolders)
+            .ends(cutsRunning: blocks.cutsAtRunning, lacksRunningGap: drawn.lacksRunningGap, cutsFolders: blocks.cutsAtFolders)
             .whole(before: drawn.whole)
     }
 
@@ -337,13 +356,16 @@ extension DockGeometry {
     /// that line not left as it is, with those in the block before them.
     ///
     /// With no such app open the two are next to each other, and one place: cut when either is, as the Dock's
-    /// line would be the first thing in a block otherwise.
-    private func ends(cutsRunning: Bool, cutsFolders: Bool) -> DockGeometry {
+    /// line would be the first thing in a block otherwise. So it is where that gap is not in the Dock for now,
+    /// which `lacksRunningGap` says: the folders would be in one block with the last category. Suggested and recent
+    /// apps are between the two, and set apart by themselves.
+    private func ends(cutsRunning: Bool, lacksRunningGap: Bool, cutsFolders: Bool) -> DockGeometry {
         var geometry = self
         func isIn(_ rect: CGRect, _ space: CGRect) -> Bool { space.insetBy(dx: -0.5, dy: -0.5).contains(rect) }
         if let place = foldersPlace, let index = spaces.firstIndex(where: { isIn(place, $0) }) {
             let isWithGap = axes.atDock(spaces[index]).length > axes.atDock(place).length + 1
-            if !cutsFolders, !(isWithGap && cutsRunning) {
+            let isOnePlace = isWithGap || lacksRunningGap && recentsLine == nil
+            if !cutsFolders, !(isOnePlace && cutsRunning) {
                 geometry.spaces.remove(at: index)
                 geometry.ownLines.removeAll { isIn($0, place) }
             }

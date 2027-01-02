@@ -101,7 +101,10 @@ struct SeparatorSettings: View {
                         EndSeparatorPicker(model: model, place: .folders)
                     } label: {
                         Text(EndPlace.folders.name)
-                        Text("細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。")
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("細線是 Dock 自己的那條線。間隔把它蓋掉，資料夾和垃圾桶自成一塊。")
+                            if model.coversFoldersLine { Text("只開著固定在 Dock 上的 app 時，這條線也會蓋掉。") }
+                        }
                     }
                 }
             }

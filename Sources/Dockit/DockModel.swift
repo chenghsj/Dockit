@@ -49,8 +49,11 @@ final class DockModel {
     var isPlainForNow: Bool
     /// What the Dock was really made of when it was last read, plain or not. It is only written to while it still is.
     private(set) var foundDock: [String] = []
-    /// The Dock that leftover gaps could not be taken out of: see `closeGaps`.
+    /// The Dock whose gaps could not be tidied: see `tidyGaps`.
     @ObservationIgnored var keptGaps: [String]?
+    /// The apps that are open and show in the Dock, by identifier, for whether the gap in front of those without a place
+    /// of their own is to be in a Dock that is written. Nil where nothing tells: the gap then stays as it is.
+    @ObservationIgnored var openApps: () -> [String?]? = { nil }
     /// Lets some time pass, for the Dock to start.
     let wait: DockWriter.Wait
     private let appFolders: [URL]
@@ -65,12 +68,12 @@ final class DockModel {
         let directory = scratch ?? DataFolder.inUse.current
         self.init(
             preferences: DockPreferences(domain: environment["DOCKIT_DOMAIN"] ?? DockPreferences.systemDomain),
-            storage: Storage(directory: directory)
+            storage: Storage(directory: directory), mayTidyEnd: DockWatcher.mayTidyEnd
         )
     }
 
     init(
-        preferences: DockPreferences, storage: Storage, appFolders: [URL] = InstalledApps.folders,
+        preferences: DockPreferences, storage: Storage, mayTidyEnd: Bool = false, appFolders: [URL] = InstalledApps.folders,
         wait: @escaping DockWriter.Wait = { try? await Task.sleep(for: $0) }
     ) {
         self.appFolders = appFolders
@@ -81,7 +84,7 @@ final class DockModel {
         isPlainForNow = writer.hasPlainRecord
         let settings = storage.loadSettings()
         arrangement = Arrangement(settings: settings)
-        applied = AppliedDock(storage: storage, chosen: settings)
+        applied = AppliedDock(storage: storage, chosen: settings, mayTidyEnd: mayTidyEnd)
         storage.adoptOriginal()
         loadBackups()
         load()

@@ -51,6 +51,9 @@ struct BlockLook: Equatable {
         /// With suggested and recent apps the Dock has a line of its own where those begin, which is cut too
         /// when the apps without a place are set apart: see `Arrangement.trailingGapHalves`.
         let cutsRecents: Bool
+        /// Whether the gap that sets the apps without a place apart is not in the Dock, as with none of them open:
+        /// see `AppliedDock.followsExtras`. The last of the other apps are to be a block of their own all the same.
+        let lacksRunningGap: Bool
         /// Whether the Dock is cut among its apps. In front of the folders and the Trash it always is: see
         /// `DockGeometry.spaces`.
         let splits: Bool
@@ -66,18 +69,22 @@ struct BlockLook: Equatable {
     /// A gap in front of the running apps sets them apart, and so has no line.
     /// `arrangement` is what the Dock is made of, as `DockLayout.signature` gives it.
     func drawn(_ lines: [DockLine], showsRecents: Bool, arrangement: [String]) -> Drawn {
+        func isGap(_ item: String) -> Bool { item.hasPrefix("spacer:") && item.hasSuffix("spacer-tile") }
         let cutsRecents = cutsAtRunning && showsRecents
-        let splits = isOn
-            && (cutsRecents || arrangement.contains { $0.hasPrefix("spacer:") && $0.hasSuffix("spacer-tile") })
+        let splits = isOn && (cutsRecents || arrangement.contains(where: isGap))
         let lines = lines.filter { $0.url != nil || drawsRunningLine }
         return Drawn(
-            cutsRecents: cutsRecents, splits: splits, covers: splits || roundsEnds || trimsEdge,
+            cutsRecents: cutsRecents, lacksRunningGap: cutsAtRunning && arrangement.last.map { !isGap($0) } == true, splits: splits, covers: splits || roundsEnds || trimsEdge,
             lines: lines, whole: splits ? lines.compactMap(\.path) : []
         )
     }
 }
 
 extension DockModel {
+    /// Whether a line that is chosen in front of the folders is covered while no app is open that has no place of its
+    /// own: see `DockGeometry.ends`.
+    var coversFoldersLine: Bool { foldersSeparatorKind == .line && settings.splitsDock && settings.runningSeparator.kind == .gap }
+
     /// How the blocks will look, with what is chosen.
     var blockLook: BlockLook { BlockLook(settings.look, isAllowed: Permissions.shared.mayRecordScreen) }
 }

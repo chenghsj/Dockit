@@ -61,7 +61,7 @@ enum EdgeMend {
         }
     }
 
-    private static func shift(by reach: CGFloat) -> NSObject? {
+    fileprivate static func shift(by reach: CGFloat, map: CGImage? = EdgeMend.map) -> NSObject? {
         let maker = NSSelectorFromString("filterWithType:")
         guard let filters = NSClassFromString("CAFilter") as? NSObject.Type, filters.responds(to: maker),
               (filters.value(forKey: "filterTypes") as? [String])?.contains("displacementMap") == true,
@@ -75,18 +75,48 @@ enum EdgeMend {
     /// What the filter goes by, across the strip: red is how far along its x the picture is taken from, as a
     /// share of the filter's amount, green the same along y, and blue how much of that picture is shown.
     /// All of the amount in the first half and none in the second, with next to nothing in between.
-    private static let map: CGImage? = {
-        let count = 64
+    private static let map = map(of: 64, moved: 32)
+
+    /// Such a picture `count` wide, with all of the amount in the first `moved` of it.
+    fileprivate static func map(of count: Int, moved: Int) -> CGImage? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
             data: nil, width: count, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: space,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else { return nil }
         for index in 0..<count {
-            context.setFillColor(CGColor(srgbRed: index < count / 2 ? 1 : 0, green: 0, blue: 1, alpha: 1))
+            context.setFillColor(CGColor(srgbRed: index < moved ? 1 : 0, green: 0, blue: 1, alpha: 1))
             context.fill(CGRect(x: index, y: 0, width: 1, height: 1))
         }
         return context.makeImage()
-    }()
+    }
+}
+
+/// Has the end of the Dock be seen a few points further from the apps than it is: the folders, the Trash and the end of
+/// the bar. The Dock's own line in front of them has less room than a gap, and nothing moves an item in the Dock. In a
+/// Dock in blocks that would be seen as a cut that is narrower than the others, or as blocks with less room in them.
+///
+/// The system moves the picture of what is behind this layer as it puts the screen together, as for an `EdgeMend`, so
+/// it is never behind what the Dock does there. It begins and ends under the cover. What is clicked is where the Dock
+/// has it: an item's place goes on beyond its picture by about as much.
+@MainActor
+enum EndMove {
+    struct Place: Equatable {
+        /// On the screen, with the Dock at its place.
+        let frame: CGRect
+        /// How much of it, at the end by the apps, is seen as it is: what is moved has to come from somewhere.
+        let before: CGFloat
+        let by: CGFloat
+    }
+
+    /// Has `layer`, which is one for an `EdgeMend`, show what is behind it at `place` on a Dock at `side`.
+    static func set(_ place: Place, on layer: CALayer, side: DockEdge.Side) {
+        let (along, across) = side == .bottom ? (place.frame.width, place.frame.height) : (place.frame.height, place.frame.width)
+        layer.bounds = CGRect(x: 0, y: 0, width: along, height: across)
+        // Its own x runs from the end of the Dock back to the apps, where what is shown comes from.
+        layer.transform = side == .bottom ? CATransform3DMakeScale(-1, 1, 1) : CATransform3DMakeRotation(.pi / 2, 0, 0, 1)
+        let map = EdgeMend.map(of: Int(along), moved: Int(along - place.before))
+        layer.filters = EdgeMend.shift(by: place.by, map: map).map { [$0] }
+    }
 }
 
 /// When the cover looks at the windows for those to leave out of its recording.
@@ -163,6 +193,9 @@ final class DockCover: NSObject {
     private static let mostMends = BlockCover.mostMends
     /// Where each strip is, in the window, and at which side of the screen. Nil while it is not shown.
     private var mended = [(strip: CGRect, side: DockEdge.Side)?](repeating: nil, count: mostMends.inner + mostMends.outer)
+    /// What has the end of the Dock seen a little further along, under the cover, and where: see `EndMove`.
+    private let mover = EdgeMend.layer()
+    private var moved: (place: EndMove.Place, side: DockEdge.Side, recorded: CGRect)?
     /// What covers the Dock at each look.
     private var cover: BlockCover
     /// Waits to look again at a Dock that has only just come to rest: see `BlockCover.Look.next`.
@@ -195,7 +228,7 @@ final class DockCover: NSObject {
         picture.contentsGravity = .resize
         shape.addSublayer(parts)
         picture.mask = shape
-        for mend in mends { panel.contentView?.layer?.addSublayer(mend) }
+        for layer in mends + [mover].compactMap({ $0 }) { panel.contentView?.layer?.addSublayer(layer) }
         panel.contentView?.layer?.addSublayer(picture)
     }
 
@@ -222,7 +255,8 @@ final class DockCover: NSObject {
         keepRecording(strip, on: screen)
         guard let recorded = recording.strip, hasPicture, recording.leavesOutOwn, !awaitsPicture(scene),
               let look = cover.look(
-                  at: { ProcessInfo.processInfo.systemUptime }, scene, blocks, cut, followed: { follower.away() }
+                  at: { ProcessInfo.processInfo.systemUptime }, scene, blocks, cut,
+                  in: (screen.frame, screen.backingScaleFactor), followed: { follower.away() }
               ) else { return hide() }
         if let next = look.next {
             settling = Task { [weak self] in
@@ -256,6 +290,7 @@ final class DockCover: NSObject {
             let strip = at < strips.count ? strips[at].offsetBy(dx: -recorded.minX, dy: -recorded.minY) : nil
             lay(strip, as: index, side: look.side, otherwise: look.distance)
         }
+        move(look.moved, side: look.side, otherwise: look.distance, in: recorded)
         if !panel.isVisible { panel.orderFrontRegardless() }
         // Only while the cover is shown: `hide` ends it.
         glance(byItself: WindowLooks.glancesByItself(dockHides: scene.hides))
@@ -311,6 +346,29 @@ final class DockCover: NSObject {
         follower.carry(mend, home: CGPoint(x: strip.midX, y: strip.midY), side: side, otherwise: fallback)
     }
 
+    /// Has the end of the Dock seen where `place` says, sliding with the Dock, or where it is.
+    private func move(_ place: EndMove.Place?, side: DockEdge.Side, otherwise fallback: CGFloat, in recorded: CGRect) {
+        guard let mover else { return }
+        guard let place else {
+            guard moved != nil else { return }
+            moved = nil
+            follower.drop(mover)
+            mover.isHidden = true
+            return
+        }
+        if moved?.place != place || moved?.side != side || moved?.recorded != recorded {
+            moved = (place, side, recorded)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            EndMove.set(place, on: mover, side: side)
+            mover.isHidden = false
+            CATransaction.commit()
+            Self.log.debug("end moved by \(place.by) at \(NSStringFromRect(place.frame), privacy: .public)")
+        }
+        let frame = place.frame.offsetBy(dx: -recorded.minX, dy: -recorded.minY)
+        follower.carry(mover, home: CGPoint(x: frame.midX, y: frame.midY), side: side, otherwise: fallback)
+    }
+
     /// The Dock's part of the screen going by its settings, which is what its places give for a Dock
     /// whose items do not grow under the pointer.
     /// The part of `screen` to record for a Dock at `geometry`: the one that is `recorded` already for as
@@ -339,7 +397,7 @@ final class DockCover: NSObject {
         settling?.cancel()
         glance(byItself: false)
         follower.drop(parts)
-        for mend in mends { follower.drop(mend) }
+        for layer in mends + [mover].compactMap({ $0 }) { follower.drop(layer) }
         if panel.isVisible { panel.orderOut(nil) }
     }
 

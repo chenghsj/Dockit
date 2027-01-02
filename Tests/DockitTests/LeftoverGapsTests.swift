@@ -34,10 +34,10 @@ private let gap = "spacer:small-spacer-tile"
         let backups = model.backups.count
         try takeOut(id, from: fixture)
         model.reload()
-        #expect(model.canCloseGaps && model.changeCount == 1)
-        await model.closeGaps()
+        #expect(model.canTidyGaps() && model.changeCount == 1)
+        await model.tidyGaps()
         #expect(try fixture.dock == left)
-        #expect(!model.hasChanges && !model.canCloseGaps && model.backups.count == backups)
+        #expect(!model.hasChanges && !model.canTidyGaps() && model.backups.count == backups)
         #expect(try fixture.others == ["Downloads"])
 
         // Put back and taken out again, it is the same Dock once more.
@@ -47,7 +47,7 @@ private let gap = "spacer:small-spacer-tile"
         await model.apply()
         try takeOut(id, from: fixture)
         model.reload()
-        await model.closeGaps()
+        await model.tidyGaps()
         #expect(try fixture.dock == left)
     }
 
@@ -58,7 +58,7 @@ private let gap = "spacer:small-spacer-tile"
         await model.apply()
         try takeOut("com.apple.Safari", "com.google.Chrome", from: fixture)
         model.reload()
-        await model.closeGaps()
+        await model.tidyGaps()
         #expect(try fixture.dock == ["app:com.apple.mail", gap, "app:com.apple.TV"])
     }
 
@@ -70,7 +70,7 @@ private let gap = "spacer:small-spacer-tile"
         await model.apply()
         try takeOut("com.apple.mail", from: fixture)
         model.reload()
-        await model.closeGaps()
+        await model.tidyGaps()
         let dock = try fixture.dock
         #expect(dock.count == 4 && dock[2].hasPrefix("spacer:") && dock[3] == "app:com.apple.TV" && !model.hasChanges)
     }
@@ -85,7 +85,7 @@ private let gap = "spacer:small-spacer-tile"
         model.setSpacer(.large)
         model.move(tileID: "com.google.Chrome", to: "browser", before: "com.apple.Safari")
         let chosen = model.arrangement
-        await model.closeGaps()
+        await model.tidyGaps()
         #expect(try fixture.dock == ["app:com.apple.Safari", "app:com.google.Chrome", gap, "app:com.apple.TV"])
         #expect(model.arrangement == chosen && model.hasChanges && model.applied.settings.spacer == .line)
         #expect(start(fixture).arrangement == chosen, "It still waits after quitting")
@@ -97,8 +97,8 @@ private let gap = "spacer:small-spacer-tile"
         await fixture.model.apply()
         try takeOut("com.apple.mail", from: fixture)
         let again = start(fixture)
-        #expect(again.canCloseGaps)
-        await again.closeGaps()
+        #expect(again.canTidyGaps())
+        await again.tidyGaps()
         #expect(try fixture.dock == ["app:com.apple.Safari", "app:com.google.Chrome", gap, "app:com.apple.TV"])
     }
 
@@ -111,20 +111,20 @@ private let gap = "spacer:small-spacer-tile"
         try takeOut("com.apple.mail", from: fixture)
         model.reload()
         let dock = try fixture.dock
-        await model.closeGaps { false }
-        #expect(try fixture.dock == dock && model.canCloseGaps, "It is tried again later")
+        await model.tidyGaps { false }
+        #expect(try fixture.dock == dock && model.canTidyGaps(), "It is tried again later")
         // Put back between the gaps meanwhile, which nobody has read yet.
         try fixture.preferences.write(DockContents(apps: whole.apps, others: whole.others))
-        await model.closeGaps()
+        await model.tidyGaps()
         #expect(try fixture.dock == DockLayout.signature(whole.apps))
-        #expect(model.placement["com.apple.mail"] == "communication" && !model.hasChanges && !model.canCloseGaps)
+        #expect(model.placement["com.apple.mail"] == "communication" && !model.hasChanges && !model.canTidyGaps())
         // Another app went as well since the last look: its user may not be done.
         try takeOut("com.apple.mail", from: fixture)
         model.reload()
         try takeOut("com.apple.Safari", from: fixture)
-        await model.closeGaps()
-        #expect(try fixture.dock.filter { $0 == gap }.count == 2 && model.canCloseGaps)
-        await model.closeGaps()
+        await model.tidyGaps()
+        #expect(try fixture.dock.filter { $0 == gap }.count == 2 && model.canTidyGaps())
+        await model.tidyGaps()
         #expect(try fixture.dock == ["app:com.google.Chrome", gap, "app:com.apple.TV"])
     }
 
@@ -132,20 +132,20 @@ private let gap = "spacer:small-spacer-tile"
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }
         let model = fixture.model
-        #expect(!model.canCloseGaps, "Never arranged")
+        #expect(!model.canTidyGaps(), "Never arranged")
         await model.apply()
         // The category still has an app.
         try takeOut("com.apple.Safari", from: fixture)
         model.reload()
-        #expect(!model.canCloseGaps && !model.hasChanges)
+        #expect(!model.canTidyGaps() && !model.hasChanges)
         // A gap that its user added.
         var contents = try fixture.preferences.read()
         contents.apps += DockItem.gaps(halves: 1).map(\.raw)
         try fixture.preferences.write(DockContents(apps: contents.apps, others: contents.others))
         model.reload()
-        #expect(model.hasChanges && !model.canCloseGaps)
+        #expect(model.hasChanges && !model.canTidyGaps())
         let dock = try fixture.dock
-        await model.closeGaps()
+        await model.tidyGaps()
         #expect(try fixture.dock == dock)
     }
 }
@@ -172,14 +172,14 @@ private let gap = "spacer:small-spacer-tile"
         // The only app of the one in the middle, into the first.
         try write([safari, mail, chrome, gap, gap, tv], to: fixture)
         model.reload()
-        #expect(model.placement["com.apple.mail"] == "browser" && model.canCloseGaps)
+        #expect(model.placement["com.apple.mail"] == "browser" && model.canTidyGaps())
         // And another one before the gap is gone: into the category that is empty now.
         try write([safari, mail, gap, chrome, gap, tv], to: fixture)
         model.reload()
-        #expect(model.placement["com.google.Chrome"] == "communication" && !model.canCloseGaps && !model.hasChanges)
+        #expect(model.placement["com.google.Chrome"] == "communication" && !model.canTidyGaps() && !model.hasChanges)
         try write([safari, mail, gap, gap, tv, chrome], to: fixture)
         model.reload()
-        await model.closeGaps()
+        await model.tidyGaps()
         #expect(try fixture.dock == [safari, mail, gap, tv, chrome])
         #expect(ids(model, "entertainment") == ["com.apple.TV", "com.google.Chrome"] && !model.hasChanges)
     }
@@ -195,8 +195,8 @@ private let gap = "spacer:small-spacer-tile"
         let group = dock.remove(at: try #require(dock.firstIndex { $0.hasPrefix("group:") }))
         try write(dock + [group], to: fixture)
         model.reload()
-        #expect(model.groups(in: "entertainment").count == 1 && model.canCloseGaps)
-        await model.closeGaps()
+        #expect(model.groups(in: "entertainment").count == 1 && model.canTidyGaps())
+        await model.tidyGaps()
         let now = try fixture.dock
         #expect(now.filter { $0 == gap }.count == 1 && now.last?.hasPrefix("group:") == true && !model.hasChanges)
     }
@@ -210,7 +210,7 @@ private let gap = "spacer:small-spacer-tile"
         let dock = try fixture.dock
         try write(dock.filter { $0 != "app:com.apple.mail" } + ["app:com.apple.mail"], to: fixture)
         model.reload()
-        await model.closeGaps()
+        await model.tidyGaps()
         #expect(try fixture.dock == Array(dock[..<4]) + ["app:com.apple.TV", "app:com.apple.mail"])
     }
 
@@ -223,7 +223,7 @@ private let gap = "spacer:small-spacer-tile"
         CFPreferencesSetAppValue(DockPreferences.recents as CFString, kCFBooleanTrue, fixture.preferences.domain as CFString)
         try write(fixture.dock.filter { $0 != "app:com.apple.Safari" }, to: fixture)
         model.reload()
-        #expect(model.hasChanges && !model.canCloseGaps, "That gap waits for apply, as before")
+        #expect(model.hasChanges && !model.canTidyGaps(), "That gap waits for apply, as before")
     }
 
     @Test func theChosenOrderOutlastsAChangeInTheDock() async throws {
