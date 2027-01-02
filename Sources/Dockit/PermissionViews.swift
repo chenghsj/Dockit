@@ -21,12 +21,12 @@ struct AccessibilitySheet: View {
     let use: Permissions.Use
     @Environment(\.dismiss) private var dismiss
 
-    /// Not for a Dock that was arranged here before: what is missing there is said under the preview.
-    static func showAtFirst(_ model: DockModel, _ state: WindowState) {
-        let defaults = UserDefaults.standard
+    /// Goes by the permission alone. What was arranged before says nothing about it: that may come from another copy
+    /// of the app, or from before this one was removed.
+    static func showAtFirst(_ state: WindowState, permissions: Permissions = .shared, defaults: UserDefaults = .standard) {
         guard !defaults.bool(forKey: wasShown) else { return }
         defaults.set(true, forKey: wasShown)
-        if !model.applied.isKnown, !Permissions.shared.mayReadDock { state.asking = .readingDock }
+        if !permissions.mayReadDock { state.asking = .readingDock }
     }
 
     var body: some View {

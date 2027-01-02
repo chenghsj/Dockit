@@ -93,7 +93,7 @@ struct GeneralSettings: View {
             Button("取消", role: .cancel) {}
         } message: {
             if let other = Uninstaller.otherCopy {
-                Text("\(other) 還在這台 Mac 上，兩者共用 Dock 的排列、設定和備份，所以這些會留著。這一份自己的偏好設定和權限會刪掉，app 會丟進垃圾桶。")
+                Text("會拿掉 Dock 裡的所有分隔，子群組和資料夾裡的 app 會放回 Dock。\(other) 還在這台 Mac 上，兩者共用的排列、設定和備份會留著，下次打開它會自動套用回來。這一份自己的偏好設定和權限會刪掉，app 會丟進垃圾桶。")
             } else {
                 Text("會拿掉 Dock 裡的所有分隔，子群組和資料夾裡的 app 會放回 Dock。設定和所有備份會刪掉，系統給的權限會重設，app 會丟進垃圾桶。這無法復原。")
             }

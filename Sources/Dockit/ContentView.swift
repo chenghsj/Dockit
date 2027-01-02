@@ -80,7 +80,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $state.confirmsReset) { ReturnSheet(model: model) }
         .sheet(item: $state.asking) { AccessibilitySheet(use: $0) }
-        .onAppear { AccessibilitySheet.showAtFirst(model, state) }
+        .onAppear { AccessibilitySheet.showAtFirst(state) }
         .confirmationDialog("要還原到使用這個 app 之前的 Dock 嗎？", isPresented: $confirmsOriginal) {
             Button("還原 Dock") {
                 if let original = model.originalBackup { Task { await model.restore(original) } }

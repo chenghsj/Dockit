@@ -300,7 +300,7 @@
 "從這台 Mac 移除 %@" = "%@ von diesem Mac entfernen";
 "把 Dock 還原，刪掉設定、備份和系統給的權限，再把 app 丟進垃圾桶。" = "Stellt das Dock wieder her, löscht die Einstellungen, die Backups und die vom System erteilten Berechtigungen und bewegt die App dann in den Papierkorb.";
 "要從這台 Mac 移除 %@ 嗎？" = "%@ von diesem Mac entfernen?";
-"%@ 還在這台 Mac 上，兩者共用 Dock 的排列、設定和備份，所以這些會留著。這一份自己的偏好設定和權限會刪掉，app 會丟進垃圾桶。" = "%@ ist noch auf diesem Mac. Beide teilen sich die Anordnung des Docks, die Einstellungen und die Backups, daher bleiben diese erhalten. Die eigenen Einstellungen und Berechtigungen dieser Kopie werden gelöscht und die App wird in den Papierkorb bewegt.";
+"會拿掉 Dock 裡的所有分隔，子群組和資料夾裡的 app 會放回 Dock。%@ 還在這台 Mac 上，兩者共用的排列、設定和備份會留著，下次打開它會自動套用回來。這一份自己的偏好設定和權限會刪掉，app 會丟進垃圾桶。" = "Alle Trenner werden aus dem Dock entfernt, und die Apps aus Gruppen und Ordnern kommen zurück ins Dock. %@ ist noch auf diesem Mac. Die gemeinsame Anordnung, die Einstellungen und die Backups bleiben daher erhalten, und beim nächsten Öffnen dieser App wird das Dock wieder angeordnet. Die eigenen Einstellungen und Berechtigungen der entfernten Kopie werden gelöscht und sie wird in den Papierkorb bewegt.";
 "會拿掉 Dock 裡的所有分隔，子群組和資料夾裡的 app 會放回 Dock。設定和所有備份會刪掉，系統給的權限會重設，app 會丟進垃圾桶。這無法復原。" = "Alle Trenner werden aus dem Dock entfernt, und die Apps aus Gruppen und Ordnern kommen zurück ins Dock. Die Einstellungen und alle Backups werden gelöscht, die vom System erteilten Berechtigungen werden zurückgesetzt und die App wird in den Papierkorb bewegt. Dies kann nicht widerrufen werden.";
 "間隔" = "Lücke";
 "寬度" = "Breite";

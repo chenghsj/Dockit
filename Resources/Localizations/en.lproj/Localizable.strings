@@ -304,7 +304,7 @@
 "從這台 Mac 移除 %@" = "Remove %@ from this Mac";
 "把 Dock 還原，刪掉設定、備份和系統給的權限，再把 app 丟進垃圾桶。" = "Restores the Dock, deletes the settings, the backups and the permissions from the system, then moves the app to the Trash.";
 "要從這台 Mac 移除 %@ 嗎？" = "Remove %@ from this Mac?";
-"%@ 還在這台 Mac 上，兩者共用 Dock 的排列、設定和備份，所以這些會留著。這一份自己的偏好設定和權限會刪掉，app 會丟進垃圾桶。" = "%@ is still on this Mac, and the two share the Dock’s arrangement, the settings and the backups, so those stay. This copy’s own preferences and permissions are deleted, and the app is moved to the Trash.";
+"會拿掉 Dock 裡的所有分隔，子群組和資料夾裡的 app 會放回 Dock。%@ 還在這台 Mac 上，兩者共用的排列、設定和備份會留著，下次打開它會自動套用回來。這一份自己的偏好設定和權限會刪掉，app 會丟進垃圾桶。" = "All separators are taken out of the Dock, and the apps in groups and folders are put back in it. %@ is still on this Mac, so the arrangement, the settings and the backups that the two share stay, and the Dock is arranged again the next time you open it. This copy’s own preferences and permissions are deleted, and the app is moved to the Trash.";
 "會拿掉 Dock 裡的所有分隔，子群組和資料夾裡的 app 會放回 Dock。設定和所有備份會刪掉，系統給的權限會重設，app 會丟進垃圾桶。這無法復原。" = "All separators are taken out of the Dock, and the apps in groups and folders are put back in it. The settings and all backups are deleted, the permissions from the system are reset, and the app is moved to the Trash. This cannot be undone.";
 "間隔" = "Gap";
 "寬度" = "Width";
