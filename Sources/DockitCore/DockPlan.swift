@@ -31,7 +31,7 @@ public struct DockPlan {
 }
 
 /// What an arrangement in the Dock depends on besides itself.
-public struct DockSite {
+struct DockSite {
     /// Where the lines that are apps are kept, and where the groups and folders.
     let dividers, folders: URL
     /// Whether the Dock is at the left or right of the screen.
@@ -52,7 +52,7 @@ public struct DockSite {
 
 // What an arrangement comes to in the Dock.
 extension Arrangement {
-    public func plan(on site: DockSite) -> DockPlan {
+    func plan(on site: DockSite) -> DockPlan {
         DockPlan(
             sections: sections(on: site), folders: collapsedCategories.map { folder(for: $0, in: site.folders) },
             trailingGap: trailingGapHalves(on: site)
@@ -126,7 +126,7 @@ extension Arrangement {
     }
 
     /// What this app draws on top of a Dock that is arranged like this.
-    public func drawing(on site: DockSite) -> DockDrawing {
+    func drawing(on site: DockSite) -> DockDrawing {
         let style = settings.dividerStyle
         var lines = zip(expandedCategories, sections(on: site)).enumerated().compactMap { index, pair -> DockLine? in
             let (category, section) = pair

@@ -266,6 +266,32 @@ private let bare = [safari, gap, mail, gap, tv]
         #expect(try fixture.dock == bare + [gap] && !model.hasChanges)
     }
 
+    /// What is put back says by itself whether the Dock will hide, and not the Dock that it replaces.
+    @Test func goingBackToADockThatHidesOrNotGoesByThatOne() async throws {
+        let fixture = try await arranged()
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        model.openApps = { [] }
+        model.timing.hides = false
+        #expect(await model.apply())
+        #expect(try fixture.dock == bare + [gap])
+        model.timing.hides = true
+        #expect(await model.apply())
+        #expect(try fixture.dock == bare)
+        await model.revertApply()
+        #expect(try !model.applied.timing.hides && fixture.dock == bare + [gap] && !model.hasChanges)
+        // The other way around: it was there for an app that is not open any more.
+        model.openApps = { ["com.apple.calculator"] }
+        model.timing.hides = true
+        await model.apply()
+        model.timing.hides = false
+        await model.apply()
+        #expect(try fixture.dock == bare + [gap])
+        model.openApps = { [] }
+        await model.revertApply()
+        #expect(try model.applied.timing.hides && fixture.dock == bare && !model.hasChanges)
+    }
+
     @Test func appsThatComeAndGoAtOnceMakeNoDifference() {
         var extras = SettledExtras()
         #expect(extras.note(false, at: 0) == nil && extras.note(false, at: 0.5) == nil && extras.note(false, at: 1) == false)
