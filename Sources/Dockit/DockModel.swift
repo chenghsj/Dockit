@@ -49,8 +49,6 @@ final class DockModel {
     var isPlainForNow: Bool
     /// What the Dock was really made of when it was last read, plain or not. It is only written to while it still is.
     private(set) var foundDock: [String] = []
-    /// The Dock whose gaps could not be tidied: see `tidyGaps`.
-    @ObservationIgnored var keptGaps: [String]?
     /// The apps that are open and show in the Dock, by identifier, for whether the gap in front of those without a place
     /// of their own is to be in a Dock that is written. Nil where nothing tells: the gap then stays as it is.
     @ObservationIgnored var openApps: () -> [String?]? = { nil }
@@ -59,7 +57,8 @@ final class DockModel {
     private let appFolders: [URL]
     @ObservationIgnored var icons: [String: NSImage] = [:]
 
-    convenience init() {
+    /// `watcher` tells which apps are open, and whether the gap in front of those may come and go by itself.
+    convenience init(watcher: DockWatcher) {
         // Test runs point these at a scratch domain and folder so the real Dock is never touched.
         let environment = ProcessInfo.processInfo.environment
         let scratch = environment["DOCKIT_DATA_DIR"].map { URL(fileURLWithPath: $0) }
@@ -68,8 +67,9 @@ final class DockModel {
         let directory = scratch ?? DataFolder.inUse.current
         self.init(
             preferences: DockPreferences(domain: environment["DOCKIT_DOMAIN"] ?? DockPreferences.systemDomain),
-            storage: Storage(directory: directory), mayTidyEnd: DockWatcher.mayTidyEnd
+            storage: Storage(directory: directory), mayTidyEnd: watcher.mayTidyEnd
         )
+        openApps = { [weak watcher] in watcher?.openApps }
     }
 
     init(

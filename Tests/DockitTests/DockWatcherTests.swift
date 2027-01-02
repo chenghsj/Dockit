@@ -19,7 +19,7 @@ private func measure(start: CGFloat = 300) -> DockMeasure {
 
 /// Stands in for the system, with a Dock at the bottom that hides itself. Writes down what it is asked.
 @MainActor
-private final class Standin: DockSystem {
+final class Standin: DockSystem {
     enum Question { case pointer, contents, places, shown, apps }
 
     // Places of the pointer: at the very edge, at the Dock and not at the edge, and elsewhere.
@@ -40,10 +40,13 @@ private final class Standin: DockSystem {
     var now: TimeInterval = 100
     var place = Standin.away
     var pressedButtons = 0
+    var isCommandDown = false
     var screen: CGRect? = CGRect(x: 0, y: 0, width: 1000, height: 800)
     var edge = DockEdge(side: .bottom, thickness: 89)
     var isMagnified = false
     var tileSize = 64.0
+    var minimizesIntoApps = false
+    var mayReadDock = true
 
     func count(_ question: Question) -> Int { asked.count { $0 == question } }
 

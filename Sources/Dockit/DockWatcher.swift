@@ -182,7 +182,7 @@ final class DockWatcher {
     /// Whether nobody is at the Dock or about to be, as of now and not of the last look.
     var isLeftAlone: Bool { !isKept && !isStirred && system.pressedButtons == 0 }
 
-    private var now: TimeInterval { system.now }
+    var now: TimeInterval { system.now }
 
     var isPointerNearDock: Bool { isPointerNearDock(within: 3) }
 
@@ -377,7 +377,12 @@ final class DockWatcher {
 
     /// Whether the gap after the last app may come and go by itself, each time with a start of the Dock. Windows
     /// that are minimized into their app's icon are nowhere to be seen in the Dock, so not where they are.
-    static var mayTidyEnd: Bool { Permissions.shared.mayReadDock && !DockPreferences().minimizesIntoApps }
+    var mayTidyEnd: Bool { system.mayReadDock && !system.minimizesIntoApps }
+
+    var mayReadDock: Bool { system.mayReadDock }
+    var isCommandDown: Bool { system.isCommandDown }
+    /// Whether the Dock is on the screen, whatever brought it there, asked of the system itself.
+    var isOnScreen: Bool { system.isShown }
 
     private func extras(_ contents: DockContents) -> Int {
         let identifiers = contents.bundleIdentifiers

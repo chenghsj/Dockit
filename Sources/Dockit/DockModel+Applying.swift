@@ -113,40 +113,42 @@ extension DockModel {
         }
     }
 
-    /// Whether `tidyGaps` has something to do. A Dock that did not keep it is not asked again and again:
-    /// a leftover gap then waits for "apply" like any other change.
+    /// Whether `tidyGaps` has something to do.
     func canTidyGaps(hasExtras: Bool? = nil) -> Bool {
         (applied.hasLeftoverGaps || hasExtras.map(applied.isEndWrong) ?? false)
-            && applied.signature != keptGaps && !isApplying && !isPlainForNow && dragOrigin == nil
+            && !isApplying && !isPlainForNow && dragOrigin == nil
     }
 
     /// Takes out what a category leaves in the Dock when its last app is taken out or moved there. With `hasExtras`,
     /// which is whether apps are open that have no place of their own, the gap that sets those apart is put in or
     /// taken out as well: see `AppliedDock.followsExtras`. This is the arrangement that was applied already, so it does
     /// not wait for "apply". What does wait here is not touched.
-    /// `isGoodTime` is asked again right before the Dock is written and starts again. Where it never is, as with
-    /// a Dock that does not hide, the gap goes with the next "apply".
-    func tidyGaps(hasExtras: Bool? = nil, _ isGoodTime: () -> Bool = { true }) async {
-        guard canTidyGaps(hasExtras: hasExtras), !writer.hasPlainRecord else { return }
+    /// `isGoodTime` is asked right before the Dock is written and starts again. Where it never is, as with a Dock that
+    /// does not hide, the gap goes with the next "apply". When to try is for `GapTidier`.
+    /// Returns whether the Dock kept it. Nil where that was not tried.
+    @discardableResult
+    func tidyGaps(hasExtras: Bool? = nil, _ isGoodTime: () -> Bool = { true }) async -> Bool? {
+        guard canTidyGaps(hasExtras: hasExtras), !writer.hasPlainRecord else { return nil }
         let known = applied.signature
         reload()
         // Something else was done in the Dock just now, by someone who may not be done.
-        guard canTidyGaps(hasExtras: hasExtras), applied.signature == known else { return }
+        guard canTidyGaps(hasExtras: hasExtras), applied.signature == known else { return nil }
         let plan = applied.tidyPlan(hasExtras: hasExtras)
         // The dividers are numbered, so those after the gap can be other ones now.
         let areMade = (try? plan.helpers.forEach(create)) != nil
-        guard isGoodTime() else { return }
-        // Until it has worked.
-        keptGaps = known
-        guard areMade else { return }
+        guard isGoodTime() else { return nil }
+        guard areMade else { return false }
         isApplying = true
         let outcome = await writer.apply(plan, over: foundDock, settings: nil, backsUp: false)
         isApplying = false
         // The apps are the same, in the same order, so all that is chosen here still goes with them.
-        guard outcome == .success, let contents = try? readDock(), foundDock == plan.signature else { return reload() }
-        keptGaps = nil
+        guard outcome == .success, let contents = try? readDock(), foundDock == plan.signature else {
+            reload()
+            return false
+        }
         show(contents, .written(applied.settings))
         noteChanges()
+        return true
     }
 
     /// Takes back the last "apply": the Dock and the arrangement here are as they were before it.

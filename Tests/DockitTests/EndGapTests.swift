@@ -291,12 +291,4 @@ private let bare = [safari, gap, mail, gap, tv]
         await model.revertApply()
         #expect(try model.applied.timing.hides && fixture.dock == bare && !model.hasChanges)
     }
-
-    @Test func appsThatComeAndGoAtOnceMakeNoDifference() {
-        var extras = SettledExtras()
-        #expect(extras.note(false, at: 0) == nil && extras.note(false, at: 0.5) == nil && extras.note(false, at: 1) == false)
-        #expect(extras.note(true, at: 11) == nil && extras.note(true, at: 13.5) == nil && extras.note(false, at: 13.8) == nil)
-        #expect(extras.note(true, at: 14) == nil && extras.note(true, at: 17) == true)
-        #expect(extras.note(nil, at: 18) == nil && extras.note(true, at: 19) == nil && extras.note(true, at: 22) == true)
-    }
 }
