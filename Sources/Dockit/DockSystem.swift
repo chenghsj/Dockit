@@ -13,6 +13,7 @@ protocol DockSystem {
     /// Where the pointer is now, in the coordinates of the screen, and which of its buttons are down, one bit for each.
     var pointer: CGPoint { get }
     var pressedButtons: Int { get }
+    var isCommandDown: Bool { get }
     /// The screen that the coordinates begin at.
     var screen: CGRect? { get }
     /// Whether this is so for any of the screens.
@@ -23,7 +24,11 @@ protocol DockSystem {
     var contents: DockContents? { get }
     var isMagnified: Bool { get }
     var tileSize: Double { get }
+    /// Whether windows are minimized into their app's icon, where nothing tells of them.
+    var minimizesIntoApps: Bool { get }
 
+    /// Whether the permission under Accessibility is there, without which the Dock says nothing of itself.
+    var mayReadDock: Bool { get }
     /// Where the Dock says its items are.
     func places(side: DockEdge.Side, screen: CGRect) -> DockAnswer
     /// Whether the Dock is on the screen. Takes a thousandth of a second or two.
@@ -51,6 +56,7 @@ struct RealDock: DockSystem {
 
     var pointer: CGPoint { NSEvent.mouseLocation }
     var pressedButtons: Int { NSEvent.pressedMouseButtons }
+    var isCommandDown: Bool { NSEvent.modifierFlags.contains(.command) }
     var screen: CGRect? { NSScreen.screens.first?.frame }
     func hasScreen(where isSo: (CGRect) -> Bool) -> Bool { NSScreen.screens.contains { isSo($0.frame) } }
 
@@ -58,11 +64,14 @@ struct RealDock: DockSystem {
     var contents: DockContents? { try? preferences.read() }
     var isMagnified: Bool { preferences.isMagnified }
     var tileSize: Double { preferences.tileSize }
+    var minimizesIntoApps: Bool { preferences.minimizesIntoApps }
+
+    var mayReadDock: Bool { Permissions.shared.mayReadDock }
 
     func places(side: DockEdge.Side, screen: CGRect) -> DockAnswer {
         if let measure = DockMeasure.read(side: side, screen: screen) { return .places(measure) }
         // Only asked once there is no answer: the places are wanted for every picture while items grow.
-        return Permissions.shared.mayReadDock ? .silent : .notAllowed
+        return mayReadDock ? .silent : .notAllowed
     }
 
     /// The Dock only has windows on the screen while the Dock is on the screen.

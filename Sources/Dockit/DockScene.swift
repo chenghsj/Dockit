@@ -48,7 +48,7 @@ struct DockScene {
     var isToRecord: Bool { slide.shown != nil || slide.isLeaving || isCalled && isKept || isUnexplained }
 }
 
-/// What is to be drawn at the Dock, for how closely it has to be looked at.
+/// What the Dock is looked at for, which is mostly what is to be drawn at it, and how closely that has to be.
 struct DockNeeds {
     /// The colour behind the Dock follows one that is being picked.
     var hasTint = false
@@ -58,9 +58,11 @@ struct DockNeeds {
     var hasBlocks = false
     /// Whether the Dock's items may still be moving to new places, after an app has come or gone.
     var isSettling = false
+    /// Whether it has gaps to tidy once it has been away for a while: see `GapTidier`. Nothing is drawn for that.
+    var hasWrongGaps = false
 
     /// Whether the Dock has to be looked at at all.
-    var any: Bool { hasTint || hasLines || hasBlocks }
+    var any: Bool { hasTint || hasLines || hasBlocks || hasWrongGaps }
     /// Whether what covers it has to follow items that move by themselves.
     var followsItems: Bool { hasBlocks && isSettling }
 }

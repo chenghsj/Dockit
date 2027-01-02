@@ -15,9 +15,9 @@ struct DockitApp: App {
     @AppStorage(AppAppearance.key) private var appearance: AppAppearance?
 
     init() {
-        let model = DockModel()
-        _model = State(initialValue: model)
         let watcher = DockWatcher()
+        let model = DockModel(watcher: watcher)
+        _model = State(initialValue: model)
         _hover = State(initialValue: DockHover(folder: model.groupFolder, watcher: watcher))
         _lines = State(initialValue: DockLines(watcher: watcher, model: model))
         AppDelegate.model = model
