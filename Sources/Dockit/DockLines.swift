@@ -97,6 +97,7 @@ final class DockLines {
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         window.setAccessibilityElement(false)
         window.contentView = NSView()
+        DockSpace.take(window)
         return window
     }
 
