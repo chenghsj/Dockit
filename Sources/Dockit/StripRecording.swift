@@ -68,7 +68,8 @@ final class StripRecording: NSObject {
                 try await record(strip, on: screen, leavingOut: ids, upTo: rate)
             } catch {
                 log.error("recording failed: \(error.localizedDescription, privacy: .public)")
-                stream = nil
+                // One that could not be changed still records what it did before.
+                stop()
                 onEvent(.failed)
             }
             isChanging = false

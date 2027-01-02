@@ -146,6 +146,24 @@ import Testing
         #expect(permissions.mayReadDock && permissions.readsDock && permissions.accessibility == .partly)
     }
 
+    /// It said "for some apps only", which has other steps to follow, as the other answer was still the one from before.
+    @Test(arguments: [false, true]) func takenBackItIsMissing(stillSaysItMayTell: Bool) {
+        let system = Fake()
+        let permissions = Permissions(system: system)
+        (system.given, system.reach) = ([.readingDock, .tellingDock], .all)
+        for use in [Permissions.Use.readingDock, .tellingDock] { permissions.look(at: use) }
+        #expect(permissions.accessibility == .given)
+        // Only whether the Dock may be read is asked all the time.
+        (system.given, system.reach) = (stillSaysItMayTell ? [.tellingDock] : [], .none)
+        #expect(!permissions.mayReadDock && permissions.accessibility == .missing)
+        #expect(permissions.mayTellDock == stillSaysItMayTell)
+        let asked = system.asked.filter { $0 == .tellingDock }.count
+        #expect(!permissions.mayReadDock && system.asked.filter { $0 == .tellingDock }.count == asked, "Asked once, as it takes long")
+        // Given again for some apps only.
+        system.reach = .some
+        #expect(!permissions.mayReadDock && permissions.accessibility == .partly)
+    }
+
     /// As the system has it in an app that was open when its user allowed everything.
     @Test func allThatIsGivenToARunningAppCountsOnceItIsOpenedAgain() {
         let system = Fake()
