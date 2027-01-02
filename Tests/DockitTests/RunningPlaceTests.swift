@@ -117,4 +117,46 @@ import Testing
         model.reload()
         #expect(try red(model).count == 1 && model.runningNote != nil)
     }
+
+    /// It was missed in the strip under the preview, and the permission that this asks for would not have brought it.
+    @Test func theDocksOwnLineIsNotMissedAsOneOfOurs() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        model.setSpacer(.small)
+        model.setRunning(.line)
+        await model.apply()
+        #expect(model.applied.drawnThings == [.lines] && model.runningPlace.mark == .line)
+        func setRecents(_ shows: Bool) {
+            CFPreferencesSetAppValue(DockPreferences.recents as CFString, shows as CFBoolean, fixture.preferences.domain as CFString)
+            model.reload()
+        }
+        setRecents(true)
+        #expect(model.applied.drawnThings.isEmpty && model.runningPlace.mark == .docksLine)
+        // What the Dock is made of stays the same with these turned off again, and the line is back.
+        await model.apply()
+        setRecents(false)
+        #expect(model.applied.drawnThings == [.lines])
+        // A gap alone has no line to draw, and nothing to look at the Dock for.
+        model.setRunning(.gap)
+        await model.apply()
+        #expect(model.applied.drawing.lines.isEmpty && model.applied.drawnThings.isEmpty)
+    }
+
+    @Test func theLineAtTheFoldersIsOnlySaidToBeCoveredWhereItIs() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        model.setSplitsDock(true)
+        model.setRunning(.gap)
+        #expect(!model.coversFoldersLine)
+        model.setFoldersSeparator(.line)
+        #expect(model.coversFoldersLine)
+        // Those are between the two places.
+        CFPreferencesSetAppValue(DockPreferences.recents as CFString, kCFBooleanTrue, fixture.preferences.domain as CFString)
+        model.reload()
+        #expect(!model.coversFoldersLine)
+        model.setRunning(.line)
+        #expect(!model.coversFoldersLine)
+    }
 }

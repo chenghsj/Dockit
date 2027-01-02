@@ -14,7 +14,7 @@ public struct AppliedDock {
     public private(set) var timing = DockTiming()
     /// What the Dock is made of, to tell whether it has been changed.
     public private(set) var signature: [String] = []
-    /// Whether the Dock shows suggested and recent apps. See `Arrangement.trailingGapHalves`.
+    /// Whether the Dock shows suggested and recent apps. See `RunningPlace`.
     public private(set) var showsRecents = false
     /// Whether this arrangement is one to go back to. Not before the first "apply", nor with a Dock that was put
     /// back as it was before any arrangement from here.

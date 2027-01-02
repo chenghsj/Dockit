@@ -109,15 +109,9 @@ extension Arrangement {
         DockFolder(category: category, tiles: tiles(in: category.id), in: directory)
     }
 
-    /// The gap that is put after the last app, in halves of an item, for `DockLook.runningSeparator`. A Dock that shows suggested and recent apps has a line
-    /// of its own there, in a place about half an item wide. In one piece that line is the separator, and no
-    /// gap is added. In blocks the line's place is cut as well, see `DockGeometry.cut(atRecents:)`, so the gap
-    /// is that much narrower.
+    /// The gap that is put after the last app, in halves of an item: see `RunningPlace`.
     public func trailingGapHalves(showsRecents: Bool) -> Int {
-        let running = settings.runningSeparator
-        guard showsRecents else { return running.halves }
-        // A thin line there is the Dock's own in a Dock in blocks as well.
-        return settings.splitsDock && running.kind == .gap ? max(running.halves - 1, 0) : 0
+        settings.look.runningPlace(showsRecents: showsRecents, maySplit: true).halves
     }
 
     /// The same for the Dock as it is, which may do without that gap for now.
@@ -134,8 +128,10 @@ extension Arrangement {
             guard separator.kind == .line, let url = section.items.first?.url else { return nil }
             return DockLine(url: url, category: category, style: style, position: separator.position)
         }
-        // Whether it is drawn is for `BlockLook` to tell: not where a gap sets those apps apart.
-        if settings.runningSeparator.kind != .none, !tiles.isEmpty, !expandedCategories.isEmpty {
+        // Where one may be there. Whether it is depends on the Dock at the time it is drawn, which can begin to show recent
+        // apps without any change to what it is made of, and on a permission: see `BlockLook.drawn`.
+        let mayHaveLine = [true, false].contains { settings.look.runningPlace(showsRecents: false, maySplit: $0).mark == .line }
+        if mayHaveLine, !tiles.isEmpty, !expandedCategories.isEmpty {
             lines.append(DockLine(url: nil, category: .other, style: style, position: settings.runningSeparator.position))
         }
         let colors = Dictionary(categories.map { ($0.id, $0.color) }) { first, _ in first }
