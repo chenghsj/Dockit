@@ -276,6 +276,27 @@ private let apps = [("com.apple.mail", "Mail"), ("com.apple.Safari", "Safari"), 
         #expect(try fixture.dock == arranged)
     }
 
+    /// As the app does it when it is removed, whatever is chosen for quitting. The data stays for the other copy.
+    @Test func removingLeavesAPlainDockAndTheOtherCopyArrangesItAgain() async throws {
+        let fixture = try Fixture(apps)
+        defer { fixture.tearDown() }
+        let model = fixture.model
+        model.setSpacer(.small)
+        model.createGroup(with: "com.apple.Safari")
+        model.setLeavesDockPlain(false)
+        await model.apply()
+        let arranged = try fixture.dock
+        await model.makeDockPlain(always: true)
+        #expect(try Set(fixture.dock) == ["app:com.apple.Safari", "app:com.google.Chrome", "app:com.apple.mail"])
+
+        let other = DockModel(
+            preferences: fixture.preferences, storage: Storage(directory: fixture.directory), appFolders: [], wait: Fixture.noWait
+        )
+        await other.arrangeDockAgain()
+        #expect(try fixture.dock == arranged)
+        #expect(!other.hasChanges)
+    }
+
     @Test func anAppDraggedPastAGapInTheDockChangesCategory() async throws {
         let fixture = try Fixture(apps)
         defer { fixture.tearDown() }

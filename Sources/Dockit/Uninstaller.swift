@@ -13,7 +13,8 @@ enum Uninstaller {
     }
 
     /// The other copy of the app, when it is on this Mac: the released app for a copy built to try things out,
-    /// and the other way round. Both arrange the same Dock from the same data, which then has to stay.
+    /// and the other way round. Both arrange the same Dock from the same data, which then has to stay: the other
+    /// copy arranges the Dock again from it when it is opened next.
     static var otherCopy: String? {
         guard let identifier = Bundle.main.bundleIdentifier, let other = AppIdentity.other(than: identifier),
               let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: other) else { return nil }
@@ -27,8 +28,9 @@ enum Uninstaller {
 
     static func run(_ model: DockModel) async {
         guard isOffered, let leftovers else { return }
-        // The Dock first, while the small apps in it are still there to be told from the others.
-        if otherCopy == nil { await model.makeDockPlain(always: true) }
+        // The Dock first, while the small apps in it are still there to be told from the others. Also where the other
+        // copy stays: that one may not be opened for long, or ever.
+        await model.makeDockPlain(always: true)
         try? await SMAppService.mainApp.unregister()
         // The rest once this copy has ended: until then it would write its preferences back.
         let cleaner = Process()

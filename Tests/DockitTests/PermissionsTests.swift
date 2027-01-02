@@ -38,6 +38,30 @@ import Testing
         }
     }
 
+    @Test func theSheetShowsOnceWhereThePermissionIsMissing() throws {
+        let suite = "dockit-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let permissions = Permissions(system: Fake())
+        let state = WindowState()
+        AccessibilitySheet.showAtFirst(state, permissions: permissions, defaults: defaults)
+        #expect(state.asking == .readingDock)
+        state.asking = nil
+        AccessibilitySheet.showAtFirst(state, permissions: permissions, defaults: defaults)
+        #expect(state.asking == nil)
+    }
+
+    @Test func theSheetStaysAwayWhereThePermissionIsGiven() throws {
+        let suite = "dockit-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let system = Fake()
+        system.given = [.readingDock]
+        let state = WindowState()
+        AccessibilitySheet.showAtFirst(state, permissions: Permissions(system: system), defaults: defaults)
+        #expect(state.asking == nil)
+    }
+
     @Test func whetherTheScreenCanBeRecordedIsAskedRarely() {
         let system = Fake()
         let permissions = Permissions(system: system)
